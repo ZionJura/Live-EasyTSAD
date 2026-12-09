@@ -1,0 +1,41 @@
+[Model_Params.Default]
+window_size = 100
+stride = 1
+batch_size = 128
+model_size = 512
+num_layers = 3
+num_heads = 8
+num_patches = 2
+detector_size = 64
+dropout = 0.1
+is_diagnoal_masked = false
+diver_weight = 0.0
+detec_weight = 100.0
+detec_scores = 1.0
+optimizer = "Adam"
+learning_rate = 0.0007
+scheduler = "StepLR"
+scheduler_step_size = 1
+scheduler_gamma = 0.5
+max_epochs = 3
+min_epochs = 1
+sampling = 1.0
+num_workers = 0
+pin_memory = false
+compile = false
+
+[Model_Params.SMD]
+sampling = 0.1
+
+[Model_Params.PSM]
+learning_rate = 0.0003
+num_layers = 5
+
+[Model_Params.SWaT]
+learning_rate = 0.0001
+
+[Model_Params.HAI]
+learning_rate = 0.0002
+num_layers = 5
+detec_weight = 0.8
+sampling = 0.5

@@ -1,0 +1,15 @@
+# The selected wrapper specifies no additional preprocessing.
+[Data_Params]
+preprocess = "raw"
+diff_order = 0
+
+[Model_Params.Default]
+# statsmodels.tsa.arima.model.ARIMA documented defaults.
+order = [0, 0, 0]
+seasonal_order = [0, 0, 0, 0]
+enforce_stationarity = true
+enforce_invertibility = true
+concentrate_scale = false
+trend_offset = 1
+missing = "none"
+validate_specification = true

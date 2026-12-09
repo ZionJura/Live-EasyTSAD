@@ -1,0 +1,21 @@
+[Model_Params.Default]
+# Audited public API selected in reproduction/source.json.
+n_neighbors = 5
+radius = 1.0
+algorithm = "auto"
+leaf_size = 30
+metric = "minkowski"
+p = 2
+metric_params = "None"
+n_jobs = "None"
+# Series2Graph is unsupervised; the selected estimator has no gradient training.
+training = false
+epochs = "not_applicable"
+optimizer = "not_applicable"
+learning_rate = "not_applicable"
+seed = "unspecified"
+# The adapter scores numeric UTS observations through the public estimator.
+window_size = 1
+stride = 1
+preprocessing = "none"
+score_direction = "higher_is_more_anomalous"

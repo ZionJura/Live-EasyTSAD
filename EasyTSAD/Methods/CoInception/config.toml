@@ -1,0 +1,29 @@
+[Model_Params.Default]
+output_dims = 320
+hidden_dims = 64
+depth = 3
+batch_size = 8
+lr = 0.001
+max_train_length = 3000
+temporal_unit = 0
+iteration_budget_small = 200
+iteration_budget_large = 600
+iteration_size_threshold = 100000
+sliding_length = 1
+sliding_padding = 200
+inference_batch_size = 256
+causal = true
+score_moving_average_window = 21
+score_moving_average_shift = 1
+score_train_warmup = 22
+threshold_std_multiplier = 4.0
+
+[Model_Params.yahoo]
+seed = 1
+max_threads = 8
+delay = 3
+
+[Model_Params.kpi]
+seed = 1
+max_threads = 8
+delay = 7

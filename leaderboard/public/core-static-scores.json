@@ -1,0 +1,817 @@
+{
+  "version": 1,
+  "benchmarkRevision": "41fd6efd9810396211f6df28dc64ac476ff1452be78137e3367ae39392b78572",
+  "benchmarkSha256": "ece29f733863f6ac52e9a92d797727d7615ab6df9df71adaddd868625b2534e4",
+  "methods": {
+    "AE": {
+      "coreStaticScore": 0.0,
+      "evidenceStatus": "missing_reference",
+      "subscores": {
+        "loss": null,
+        "model_structure": null,
+        "training_flow_and_hyperparameters": null
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "AFMF": {
+      "coreStaticScore": 81.1,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "model_structure": 93.71,
+        "training_flow_and_hyperparameters": 55.404,
+        "loss": 89.25
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "ALoRa_T": {
+      "coreStaticScore": 51.2,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "loss": 71.465,
+        "model_structure": 38.98,
+        "training_flow_and_hyperparameters": 52.629
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "AR": {
+      "coreStaticScore": 0.0,
+      "evidenceStatus": "missing_reference",
+      "subscores": {
+        "loss": null,
+        "model_structure": null,
+        "training_flow_and_hyperparameters": null
+      },
+      "sourceBinding": "local_candidate_only"
+    },
+    "ARIMA": {
+      "coreStaticScore": 0.0,
+      "evidenceStatus": "missing_reference",
+      "subscores": {
+        "model_structure": null,
+        "training_flow_and_hyperparameters": null,
+        "loss": null
+      },
+      "sourceBinding": "local_candidate_only"
+    },
+    "Adversarial_HMM_augmentation": {
+      "coreStaticScore": 34.15,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "loss": null,
+        "model_structure": 41.89333333333333,
+        "training_flow_and_hyperparameters": 51.0
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "AutoTSAD": {
+      "coreStaticScore": 32.48,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "loss": null,
+        "model_structure": 72.1725,
+        "training_flow_and_hyperparameters": null
+      },
+      "sourceBinding": "local_candidate_only"
+    },
+    "AxonAD": {
+      "coreStaticScore": 54.0,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "model_structure": 68.905,
+        "training_flow_and_hyperparameters": 53.964,
+        "loss": 27.22
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "CAD": {
+      "coreStaticScore": 46.36,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "loss": 10.0,
+        "model_structure": 68.45666666666666,
+        "training_flow_and_hyperparameters": 43.5
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "CANDI": {
+      "coreStaticScore": 54.64,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "loss": 72.5,
+        "model_structure": 41.14666666666667,
+        "training_flow_and_hyperparameters": 60.0
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "CBLOF": {
+      "coreStaticScore": 0.0,
+      "evidenceStatus": "missing_reference",
+      "subscores": {
+        "model_structure": null,
+        "training_flow_and_hyperparameters": null,
+        "loss": null
+      },
+      "sourceBinding": "local_candidate_only"
+    },
+    "CGAD": {
+      "coreStaticScore": 48.92,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "model_structure": 68.70666666666666,
+        "training_flow_and_hyperparameters": 60.0,
+        "loss": null
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "COCA": {
+      "coreStaticScore": 35.25,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "loss": null,
+        "model_structure": 38.333333333333336,
+        "training_flow_and_hyperparameters": 60.0
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "COUTA": {
+      "coreStaticScore": 17.81,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "loss": null,
+        "model_structure": 39.583333333333336,
+        "training_flow_and_hyperparameters": null
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "CST_GL": {
+      "coreStaticScore": 59.88,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "model_structure": 93.06,
+        "training_flow_and_hyperparameters": 60.0,
+        "loss": null
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "CoAD": {
+      "coreStaticScore": 37.55,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "loss": 10.0,
+        "model_structure": 37.88,
+        "training_flow_and_hyperparameters": 60.0
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "CoInception": {
+      "coreStaticScore": 57.82,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "model_structure": 88.49333333333334,
+        "training_flow_and_hyperparameters": 60.0,
+        "loss": null
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "ContrastAD": {
+      "coreStaticScore": 58.73,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "model_structure": 92.57,
+        "training_flow_and_hyperparameters": 56.907,
+        "loss": null
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "CrossAD": {
+      "coreStaticScore": 55.18,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "loss": null,
+        "model_structure": 85.52,
+        "training_flow_and_hyperparameters": 55.638
+      },
+      "sourceBinding": "local_candidate_only"
+    },
+    "CutAddPaste": {
+      "coreStaticScore": 42.53,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "loss": 18.445,
+        "model_structure": 44.27,
+        "training_flow_and_hyperparameters": 60.0
+      },
+      "sourceBinding": "local_candidate_only"
+    },
+    "DCdetector": {
+      "coreStaticScore": 98.36,
+      "evidenceStatus": "comparable",
+      "subscores": {
+        "model_structure": 96.405,
+        "training_flow_and_hyperparameters": 99.925,
+        "loss": 100.0
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "DIFR": {
+      "coreStaticScore": 65.64,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "loss": null,
+        "model_structure": 79.19,
+        "training_flow_and_hyperparameters": 100.0
+      },
+      "sourceBinding": "local_candidate_only"
+    },
+    "DLinear": {
+      "coreStaticScore": 61.0,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "loss": 100.0,
+        "model_structure": 43.056666666666665,
+        "training_flow_and_hyperparameters": 55.425
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "DTAAD": {
+      "coreStaticScore": 51.81,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "loss": null,
+        "model_structure": 75.12333333333333,
+        "training_flow_and_hyperparameters": 60.0
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "DecomposedTransAD": {
+      "coreStaticScore": 46.76,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "model_structure": 63.906666666666666,
+        "training_flow_and_hyperparameters": 60.0,
+        "loss": null
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "Diff": {
+      "coreStaticScore": 0.0,
+      "evidenceStatus": "missing_reference",
+      "subscores": {
+        "loss": null,
+        "model_structure": null,
+        "training_flow_and_hyperparameters": null
+      },
+      "sourceBinding": "local_candidate_only"
+    },
+    "Donut": {
+      "coreStaticScore": 55.2,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "loss": 39.75,
+        "model_structure": 65.59,
+        "training_flow_and_hyperparameters": 52.5
+      },
+      "sourceBinding": "local_candidate_only"
+    },
+    "DyEdgeGAT": {
+      "coreStaticScore": 43.01,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "model_structure": 95.56666666666666,
+        "training_flow_and_hyperparameters": null,
+        "loss": null
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "EncDecAD": {
+      "coreStaticScore": 53.0,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "loss": 50.0,
+        "model_structure": 50.0,
+        "training_flow_and_hyperparameters": 60.0
+      },
+      "sourceBinding": "local_candidate_only"
+    },
+    "FCVAE": {
+      "coreStaticScore": 37.01,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "model_structure": 82.25,
+        "training_flow_and_hyperparameters": null,
+        "loss": null
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "FITS": {
+      "coreStaticScore": 93.46,
+      "evidenceStatus": "comparable",
+      "subscores": {
+        "model_structure": 96.36,
+        "training_flow_and_hyperparameters": 91.564,
+        "loss": 90.5
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "GTA": {
+      "coreStaticScore": 65.5,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "model_structure": 50.0,
+        "training_flow_and_hyperparameters": 60.0,
+        "loss": 100.0
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "HBOS": {
+      "coreStaticScore": 45.0,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "loss": null,
+        "model_structure": 100.0,
+        "training_flow_and_hyperparameters": 0.0
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "HCFM": {
+      "coreStaticScore": 33.68,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "loss": 0.0,
+        "model_structure": 40.833333333333336,
+        "training_flow_and_hyperparameters": 51.0
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "HYDRA": {
+      "coreStaticScore": 18.83,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "loss": null,
+        "model_structure": 41.85333333333333,
+        "training_flow_and_hyperparameters": null
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "ICDiffAD": {
+      "coreStaticScore": 34.17,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "loss": null,
+        "model_structure": 40.43666666666667,
+        "training_flow_and_hyperparameters": 53.259
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "IDK_TS": {
+      "coreStaticScore": 27.45,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "loss": null,
+        "model_structure": 61.01,
+        "training_flow_and_hyperparameters": null
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "IMDiffusion": {
+      "coreStaticScore": 45.05,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "loss": 0.0,
+        "model_structure": 60.10666666666667,
+        "training_flow_and_hyperparameters": 60.0
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "KAD_Disformer": {
+      "coreStaticScore": 49.3,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "loss": 85.0,
+        "model_structure": 38.68,
+        "training_flow_and_hyperparameters": 35.484
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "KAN_AD": {
+      "coreStaticScore": 45.08,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "loss": 48.3,
+        "model_structure": 33.333333333333336,
+        "training_flow_and_hyperparameters": 60.0
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "KMeans": {
+      "coreStaticScore": 54.0,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "loss": null,
+        "model_structure": 100.0,
+        "training_flow_and_hyperparameters": 30.0
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "KNN": {
+      "coreStaticScore": 0.0,
+      "evidenceStatus": "missing_reference",
+      "subscores": {
+        "model_structure": null,
+        "training_flow_and_hyperparameters": null,
+        "loss": null
+      },
+      "sourceBinding": "local_candidate_only"
+    },
+    "LODA": {
+      "coreStaticScore": 36.0,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "loss": null,
+        "model_structure": 66.66666666666667,
+        "training_flow_and_hyperparameters": 20.0
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "LOF": {
+      "coreStaticScore": 0.0,
+      "evidenceStatus": "missing_reference",
+      "subscores": {
+        "loss": null,
+        "model_structure": null,
+        "training_flow_and_hyperparameters": null
+      },
+      "sourceBinding": "local_candidate_only"
+    },
+    "LSTMADalpha": {
+      "coreStaticScore": 0.0,
+      "evidenceStatus": "missing_reference",
+      "subscores": {
+        "loss": null,
+        "model_structure": null,
+        "training_flow_and_hyperparameters": null
+      },
+      "sourceBinding": "local_candidate_only"
+    },
+    "LSTMADbeta": {
+      "coreStaticScore": 0.0,
+      "evidenceStatus": "missing_reference",
+      "subscores": {
+        "loss": null,
+        "model_structure": null,
+        "training_flow_and_hyperparameters": null
+      },
+      "sourceBinding": "local_candidate_only"
+    },
+    "LatentFlow": {
+      "coreStaticScore": 44.42,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "loss": 32.8,
+        "model_structure": 42.98,
+        "training_flow_and_hyperparameters": 56.277
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "LeftSTAMPi": {
+      "coreStaticScore": 63.0,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "loss": null,
+        "model_structure": 100.0,
+        "training_flow_and_hyperparameters": 60.0
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "MAD_GAN": {
+      "coreStaticScore": 49.52,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "loss": 60.0,
+        "model_structure": 42.70666666666666,
+        "training_flow_and_hyperparameters": 51.0
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "MAN_QSM": {
+      "coreStaticScore": 33.58,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "loss": null,
+        "model_structure": 38.193333333333335,
+        "training_flow_and_hyperparameters": 54.654
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "MEMTO": {
+      "coreStaticScore": 33.23,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "loss": null,
+        "model_structure": 38.766666666666666,
+        "training_flow_and_hyperparameters": 52.629
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "MTAD_GAT": {
+      "coreStaticScore": 0.0,
+      "evidenceStatus": "missing_reference",
+      "subscores": {
+        "loss": null,
+        "model_structure": null,
+        "training_flow_and_hyperparameters": null
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "MTGFLOW": {
+      "coreStaticScore": 37.17,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "loss": null,
+        "model_structure": 42.59,
+        "training_flow_and_hyperparameters": 60.0
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "MatrixProfile": {
+      "coreStaticScore": 17.25,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "loss": null,
+        "model_structure": 38.333333333333336,
+        "training_flow_and_hyperparameters": null
+      },
+      "sourceBinding": "local_candidate_only"
+    },
+    "NLinear": {
+      "coreStaticScore": 64.52,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "loss": 100.0,
+        "model_structure": 50.87,
+        "training_flow_and_hyperparameters": 55.425
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "NSIBF": {
+      "coreStaticScore": 50.16,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "model_structure": 77.46666666666667,
+        "training_flow_and_hyperparameters": 51.0,
+        "loss": null
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "NeuTraL_AD": {
+      "coreStaticScore": 88.0,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "loss": 100.0,
+        "model_structure": 100.0,
+        "training_flow_and_hyperparameters": 60.0
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "OCSVM": {
+      "coreStaticScore": 0.0,
+      "evidenceStatus": "missing_reference",
+      "subscores": {
+        "loss": null,
+        "model_structure": null,
+        "training_flow_and_hyperparameters": null
+      },
+      "sourceBinding": "local_candidate_only"
+    },
+    "OFA": {
+      "coreStaticScore": 58.55,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "model_structure": 92.68333333333334,
+        "training_flow_and_hyperparameters": 56.139,
+        "loss": null
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "PAI": {
+      "coreStaticScore": 21.02,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "model_structure": 32.70333333333333,
+        "training_flow_and_hyperparameters": 21.0,
+        "loss": null
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "PRISM": {
+      "coreStaticScore": 66.49,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "loss": 83.5,
+        "model_structure": 61.36,
+        "training_flow_and_hyperparameters": 60.0
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "PaAno": {
+      "coreStaticScore": 60.37,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "loss": 86.785,
+        "model_structure": 45.93666666666667,
+        "training_flow_and_hyperparameters": 60.0
+      },
+      "sourceBinding": "local_candidate_only"
+    },
+    "SAND": {
+      "coreStaticScore": 40.36,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "loss": null,
+        "model_structure": 49.693333333333335,
+        "training_flow_and_hyperparameters": 60.0
+      },
+      "sourceBinding": "local_candidate_only"
+    },
+    "SARAD": {
+      "coreStaticScore": 41.09,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "loss": 55.25,
+        "model_structure": 40.626666666666665,
+        "training_flow_and_hyperparameters": 30.0
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "SARIMA": {
+      "coreStaticScore": 57.0,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "loss": null,
+        "model_structure": 100.0,
+        "training_flow_and_hyperparameters": 40.0
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "SLMR": {
+      "coreStaticScore": 88.0,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "model_structure": 100.0,
+        "training_flow_and_hyperparameters": 60.0,
+        "loss": 100.0
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "SRCNN": {
+      "coreStaticScore": 45.0,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "loss": null,
+        "model_structure": 100.0,
+        "training_flow_and_hyperparameters": null
+      },
+      "sourceBinding": "local_candidate_only"
+    },
+    "STGAT_MAD": {
+      "coreStaticScore": 58.7,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "model_structure": 91.4875,
+        "training_flow_and_hyperparameters": 58.425,
+        "loss": null
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "StatThreshold": {
+      "coreStaticScore": 41.55,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "loss": null,
+        "model_structure": 58.333333333333336,
+        "training_flow_and_hyperparameters": 51.0
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "SubLOF": {
+      "coreStaticScore": 0.0,
+      "evidenceStatus": "missing_reference",
+      "subscores": {
+        "loss": null,
+        "model_structure": null,
+        "training_flow_and_hyperparameters": null
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "SubOCSVM": {
+      "coreStaticScore": 0.0,
+      "evidenceStatus": "missing_reference",
+      "subscores": {
+        "loss": null,
+        "model_structure": null,
+        "training_flow_and_hyperparameters": null
+      },
+      "sourceBinding": "local_candidate_only"
+    },
+    "TFAD": {
+      "coreStaticScore": 43.76,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "model_structure": 91.6925,
+        "training_flow_and_hyperparameters": null,
+        "loss": 10.0
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "TimesNet": {
+      "coreStaticScore": 94.32,
+      "evidenceStatus": "comparable",
+      "subscores": {
+        "model_structure": 90.37666666666667,
+        "training_flow_and_hyperparameters": 98.629,
+        "loss": 96.25
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "Torsk": {
+      "coreStaticScore": 69.0,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "loss": null,
+        "model_structure": 100.0,
+        "training_flow_and_hyperparameters": 80.0
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "TranAD": {
+      "coreStaticScore": 87.84,
+      "evidenceStatus": "comparable",
+      "subscores": {
+        "model_structure": 91.7875,
+        "training_flow_and_hyperparameters": 100.0,
+        "loss": 66.14
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "USAD": {
+      "coreStaticScore": 24.01,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "loss": 0.0,
+        "model_structure": 39.35,
+        "training_flow_and_hyperparameters": 21.0
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "VACE": {
+      "coreStaticScore": 57.15,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "model_structure": 87.0025,
+        "training_flow_and_hyperparameters": 60.0,
+        "loss": null
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "VAE": {
+      "coreStaticScore": 45.0,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "loss": null,
+        "model_structure": 100.0,
+        "training_flow_and_hyperparameters": null
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "VANAD": {
+      "coreStaticScore": 50.29,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "loss": 65.65,
+        "model_structure": 40.276666666666664,
+        "training_flow_and_hyperparameters": 52.5
+      },
+      "sourceBinding": "local_candidate_only"
+    },
+    "ZMS": {
+      "coreStaticScore": 19.04,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "loss": null,
+        "model_structure": 42.306666666666665,
+        "training_flow_and_hyperparameters": null
+      },
+      "sourceBinding": "published_candidate_source"
+    },
+    "telemanom": {
+      "coreStaticScore": 30.57,
+      "evidenceStatus": "partial_comparable",
+      "subscores": {
+        "loss": null,
+        "model_structure": 46.526666666666664,
+        "training_flow_and_hyperparameters": 32.124
+      },
+      "sourceBinding": "published_candidate_source"
+    }
+  }
+}

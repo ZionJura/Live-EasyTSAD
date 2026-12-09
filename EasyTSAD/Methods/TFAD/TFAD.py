@@ -21,7 +21,7 @@ from torchmetrics import Metric
 
 from pytorch_lightning.utilities import rank_zero_warn
 from pytorch_lightning.callbacks import ModelCheckpoint
-from pytorch_lightning.loggers import TensorBoardLogger
+from pytorch_lightning.loggers import CSVLogger
 from pytorch_lightning import Trainer
 # from torchmetrics import Accuracy, Precision, Recall, ConfusionMatrix
 
@@ -35,6 +35,7 @@ from .TSDataset import CroppedTimeSeriesDatasetTorch, TimeSeriesDataset, TimeSer
 from .utils.donut_metrics import best_f1_search_grid, k_adjust_predicts
 
 from ...DataFactory import TSData
+from ...Runtime.Progress import report_progress
 from .. import BaseMethod
 
 class TFAD(BaseMethod):
@@ -139,7 +140,7 @@ class TFAD(BaseMethod):
             self.exp_name = f"kpi-{time_now}"
         
         self.log_dir = "pl_log"
-        logger = TensorBoardLogger(save_dir=self.log_dir, name=self.exp_name)
+        logger = CSVLogger(save_dir=self.log_dir, name=self.exp_name)
         
         self.checkpoint_cb = ModelCheckpoint(
             monitor="val_f1",
@@ -164,6 +165,7 @@ class TFAD(BaseMethod):
         
         
     def train_valid_phase(self, tsTrain: TSData):
+        report_progress("prepare_windows")
         train_set = TimeSeriesDataset()
         train_set.append(
             TimeSeries(
@@ -210,14 +212,17 @@ class TFAD(BaseMethod):
             shuffle=False,
         )
         
+        report_progress("fit")
         self.trainer.fit(
             model=self.model,
             train_dataloaders=train_loader,
             val_dataloaders=valid_loader
         )
+        report_progress("fit_finished")
         
         
     def train_valid_phase_all_in_one(self, tsTrains: Dict[str, TSData]):
+        report_progress("prepare_windows")
         train_set = TimeSeriesDataset()
         valid_set = TimeSeriesDataset()
         for curve_name, curve in tsTrains.items():
@@ -263,14 +268,17 @@ class TFAD(BaseMethod):
             batch_size=1,
             shuffle=False,
         )
+        report_progress("fit")
         self.trainer.fit(
             model=self.model,
             train_dataloaders=train_loader,
             val_dataloaders=valid_loader
         )
+        report_progress("fit_finished")
  
      
     def test_phase(self, tsData: TSData):
+        report_progress("prepare_test")
         test_set = TimeSeriesDataset()
         test_set.append(
             TimeSeries(
@@ -287,13 +295,14 @@ class TFAD(BaseMethod):
             shuffle=False,
         )
         
-        ckpt_file = [
-            file for file in os.listdir(self.model_dir)
-            if (file.endswith(".ckpt") and file.startswith("tfad-model-" + self.exp_name))
-        ][-1]
-        ckpt_path = self.model_dir +  "/" +  ckpt_file
-        model = TFADModel.load_from_checkpoint(ckpt_path)
-        evaluation_result = self.trainer.test(dataloaders=test_loader)
+        report_progress("score_windows")
+        # Lightning saves the configured distance, loss and label adjustment
+        # in this model's checkpoint alongside its state dictionary.
+        checkpoint_types = [CosineDistance, LpDistance, BinaryOnX1, nn.BCELoss,
+                            nn.Sequential, nn.Linear, nn.Softplus, k_adjust_predicts]
+        with torch.serialization.safe_globals(checkpoint_types):
+            self.trainer.test(dataloaders=test_loader, ckpt_path="best", weights_only=True)
+        report_progress("score_finished")
         
         scores = np.load(self.test_save_path).reshape(-1)
         self.__anomaly_score = scores
@@ -303,7 +312,7 @@ class TFAD(BaseMethod):
     
     def param_statistic(self, save_file):
         model_stats = torchinfo.summary(self.model, self.input_shape, verbose=0)
-        with open(save_file, 'w') as f:
+        with open(save_file, 'w', encoding='utf-8') as f:
             f.write(str(model_stats))
 
 
@@ -352,9 +361,10 @@ class hp_filter(nn.Module):
         N = x.shape[1]
         D1 = D_matrix(N)
         D2 = D_matrix(N-1)
-        D = torch.mm(D2, D1).to(device='cuda')
+        D = torch.mm(D2, D1).to(device=x.device)
 
-        g = torch.matmul(torch.inverse(torch.eye(N).to(device='cuda') + self.lamb * torch.mm(D.T, D)), x)
+        identity = torch.eye(N, device=x.device)
+        g = torch.matmul(torch.inverse(identity + self.lamb * torch.mm(D.T, D)), x)
         res = x - g
         g = g.permute(0, 2, 1)
         res = res.permute(0, 2, 1)
@@ -624,6 +634,11 @@ class TFADModel(pl.LightningModule):
 
         return {"loss": loss}
 
+    def on_train_batch_end(self, outputs, batch, batch_idx):
+        report_progress("fit", unit="batch", completed=batch_idx + 1,
+                        total=self.trainer.num_training_batches, device=self.device,
+                        epoch=self.current_epoch + 1, epochs=self.trainer.max_epochs)
+
     def on_validation_epoch_start(self):
         # Reset all states in validation metrics
         for key in self.val_metrics.keys():
@@ -648,6 +663,9 @@ class TFADModel(pl.LightningModule):
         target = y
 
         self.val_metrics["cache_preds"](preds=probs_anomaly, target=target)
+        report_progress("validate", unit="batch", completed=batch_idx + 1,
+                        total=self.trainer.num_val_batches[0], device=self.device,
+                        epoch=self.current_epoch + 1, epochs=self.trainer.max_epochs)
 
     def on_validation_epoch_end(self):
         stage = "val"
@@ -680,7 +698,7 @@ class TFADModel(pl.LightningModule):
             # threshold_bounds = [0.01, 0.99],
         )
 
-        self.hparams.classifier_threshold = threshold_best
+        self.hparams.classifier_threshold = float(threshold_best)
         self.log(
             f"classifier_threshold", self.hparams.classifier_threshold, prog_bar=True, logger=True
         )
@@ -717,6 +735,8 @@ class TFADModel(pl.LightningModule):
         # np.savetxt("target"+str(batch_idx)+".csv", y_all.cpu().numpy().reshape(-1, 1), delimiter=',')
         self.time += time2-time1
         self.test_metrics["cache_preds"](preds=probs_anomaly, target=target)
+        report_progress("score_windows", unit="batch", completed=batch_idx + 1,
+                        total=self.trainer.num_test_batches[0], device=self.device)
 
     def on_test_epoch_end(self):
         stage = "test"
@@ -738,7 +758,6 @@ class TFADModel(pl.LightningModule):
             score_np.append(score_i[0, :])
             target_np.append(target_i[0, :])
             
-        print(score_np)
         np.save(self.hparams.save_path, score_np)
         for key in self.test_metrics.keys():
             self.test_metrics[key].reset()
@@ -996,6 +1015,3 @@ class TFADModel(pl.LightningModule):
             y = torch.flatten(y, start_dim=0, end_dim=1)
 
         return x, y
-    
-    
-    

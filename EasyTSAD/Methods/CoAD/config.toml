@@ -1,0 +1,12 @@
+# Official TSB-AD reproduction runner and freq_tf_v2 implementation.
+[Model_Params.Default]
+patch_size = 8
+window_multiple = 4
+batch_size = 128
+epochs = 300
+learning_rate = 0.002
+omega = 10.0
+num_layers = 2
+expansion_ratio = 3
+n_fft = 4
+seed = 46

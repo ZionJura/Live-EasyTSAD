@@ -1,0 +1,25 @@
+[Model_Params.Default]
+k = 1
+temperature = 0.02
+earliest = false
+metric = "vus_pr"
+sliding_window = 100
+min_unique = 10
+min_finite_fraction = 0.5
+min_std = 1e-9
+min_unique_fraction = 0.001
+threshold_candidates = 50
+threshold_quantile_min = 0.5
+threshold_quantile_max = 0.999
+reps = 8
+min_detectors = 10
+pool_seed = 2024
+shard = 0
+nshard = 1
+
+[Model_Params."TSB-AD-U"]
+detectors = ["CBLOF", "COPOD", "EIF", "FFT", "HBOS", "IForest", "KMeansAD_U", "KNN", "LOF", "MatrixProfile", "PCA", "POLY", "SR", "Sub_HBOS", "Sub_IForest", "Sub_KNN", "Sub_LOF", "Sub_PCA"]
+
+[Model_Params."TSB-AD-M"]
+min_detectors = 5
+detectors = ["CBLOF", "COPOD", "EIF", "HBOS", "IForest", "KMeansAD", "KNN", "LOF", "OCSVM", "PCA", "RobustPCA"]

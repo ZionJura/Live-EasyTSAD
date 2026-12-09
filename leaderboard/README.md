@@ -76,7 +76,7 @@ bash leaderboard/scripts/deploy_webhost.sh
 - `metrics.json`：逐序列指标、数据集汇总、跳过的全正常序列等。
 - `manifest.json`：运行状态、随机种子、预处理、超参数、评测 margin、环境与代码版本。
 
-`LiveLeaderBoard/pipeline/export.py` 从最新成功运行生成 `LiveLeaderBoard/results/benchmark.json`；只运行了指定部分序列的实验不进入该网页快照。这个 JSON 已采用前端支持的格式，可通过「导入结果」查看。**当前网站尚未自动加载或同步这个文件**；导入仅影响当前浏览器会话。部署脚本只发布前端静态构建，不会启动训练或发布实验快照。
+`LiveLeaderBoard/pipeline/export.py` 从最新成功运行生成 `LiveLeaderBoard/results/benchmark.json`；只运行了指定部分序列的实验不进入该网页快照。这个 JSON 已采用前端支持的格式，可通过「导入结果」查看。导出器同时更新 `leaderboard/public/benchmark.json`，页面启动时读取发布的 `benchmark.json`；若不存在有效快照则保留演示数据。本地导入仅影响当前浏览器会话。部署脚本只发布前端静态构建，不会启动训练或发布实验快照。
 
 ### 兼容原有 avg.json
 
@@ -132,6 +132,18 @@ python3 leaderboard/scripts/export_results.py \
 5. 搜索 / 方法类别只筛选显示内容，不改变排名；数据集 / 指标变化重算排名。
 6. 数据集最佳数量允许并列，且在全部方法中计算；缺失综合排名的方法仍可能取得单数据集最佳。
 
+「静态得分」取自正式 Verify 归档中已绑定报告、源码、任务与已发布结果的实测静态分。榜单 JSON 使用方法级字段 `staticScore`，无法核对时为 `null`，页面显示「—」。`static-scores.json` 保存逐方法分数、证据与空值原因。原 `reproduction.total` 保留在数据中，正式通过门槛仍按 40% 静态分与 60% 动态分的加权总分严格大于 80 判定。
+
+「探测核验得分」是方法级实验分数，四项检查各 25 分。榜单 JSON 的方法对象可包含整数 `probeVerificationScore`，方法详情由 `probeVerification` 提供。
+
+```bash
+scripts/harness probe-verify --benchmark /path/to/pinned-benchmark.json --artifact-dir /path/to/batch --inventory-only
+scripts/harness probe-verify --artifact-dir /path/to/batch --resume --timeout 65 --workers 2 --warm-imports
+scripts/harness probe-verify --artifact-dir /path/to/batch --resume --publish-scores /path/to/release-benchmark.json
+```
+
+盘点文件固定方法、数据集和曲线顺序。每个方法的 `manifest.json` 记录首个测试窗口、拟合前缀、分数和日志。探针在 CPU 上运行，可以用原批次目录续跑。发布命令会生成带探测核验字段的榜单副本。
+
 ## 验证
 
 ```bash
@@ -152,3 +164,5 @@ scripts/export_results.py  从 Python 评测结果导出快照
 checks/                 数据正确性与端到端验证
 DESIGN.md               中文展示方案及后续接入设计
 ```
+
+排行榜独立于 Harness 终端客户端。Harness 不提供网页聊天或实验控制；交互请在仓库根目录运行 `scripts/harness tui`。

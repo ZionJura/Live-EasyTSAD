@@ -1,0 +1,3 @@
+flowchart LR
+  R[RUN<br/>Harness jobs] --> V[VERIFY<br/>probe · formal · benchmark] --> C[VERSION<br/>catalog + revision] --> P[PUBLISH<br/>public + dist] --> S[SMOKE TEST<br/>HTTP/HTTPS hash parity] --> B[ROLLBACK<br/>restore prior artifact]
+  B -.-> C

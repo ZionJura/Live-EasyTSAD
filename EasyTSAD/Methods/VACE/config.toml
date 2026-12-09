@@ -1,0 +1,15 @@
+[Model_Params.Default]
+patch_size = 96
+stride = 1
+num_iters = 20
+batch_size = 512
+lr = 0.0001
+seed = 2027
+use_revin = true
+encoder = "PatchChannelEncoder"
+channel_expansion = 8
+use_bn = true
+pretext_fraction = 1.0
+use_mahalanobis = true
+velocity_weight = 1.0
+velocity_delta = 48

@@ -1,0 +1,5 @@
+[Model_Params.Default]
+n_bins = 10
+n_random_cuts = 100
+contamination = 0.1
+seed = 2021

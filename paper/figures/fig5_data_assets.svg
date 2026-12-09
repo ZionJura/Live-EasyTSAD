@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="980" viewBox="0 0 1600 980" role="img" aria-labelledby="title desc">
+<title id="title">Benchmark data assets</title><desc id="desc">Read-only recomputation from leaderboard/public/benchmark.json</desc>
+<style>text{font-family:Inter,Arial,sans-serif;fill:#172033} .small{font-size:19px;fill:#536176} .tiny{font-size:15px;fill:#536176} .label{font-size:22px;font-weight:600} .title{font-size:34px;font-weight:700} .box{stroke:#9aa8ba;stroke-width:2} .arrow{stroke:#536176;stroke-width:3;fill:none;marker-end:url(#arrow)}</style>
+<defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#536176"/></marker></defs>
+<rect width="1600" height="980" fill="#f7f8fb"/>
+<text x="70" y="62" class="title" text-anchor="start">Benchmark data assets</text>
+<text x="70" y="96" class="small" text-anchor="start">Coverage and protocol distributions recomputed from 789 result rows</text>
+<rect class="box" x="70" y="150" width="700" height="600" rx="14" fill="#fff" stroke="#2563eb" stroke-width="2"/>
+<text x="100" y="195" class="label" text-anchor="start">Dataset coverage per method</text>
+<text x="100" y="228" class="tiny" text-anchor="start">number of datasets with at least one result</text>
+<rect class="box" x="210" y="654" width="110" height="6" rx="8" fill="#e8efff" stroke="#2563eb" stroke-width="1.5"/>
+<text x="265.0" y="694" class="label" text-anchor="middle">12</text>
+<text x="265.0" y="636" class="label" text-anchor="middle">1</text>
+<text x="265.0" y="726" class="tiny" text-anchor="middle">HYDRA</text>
+<rect class="box" x="390" y="462" width="110" height="198" rx="8" fill="#e8efff" stroke="#2563eb" stroke-width="1.5"/>
+<text x="445.0" y="694" class="label" text-anchor="middle">≥9</text>
+<text x="445.0" y="444" class="label" text-anchor="middle">31</text>
+<text x="445.0" y="726" class="tiny" text-anchor="middle">31 methods</text>
+<rect class="box" x="570" y="340" width="110" height="320" rx="8" fill="#e8efff" stroke="#2563eb" stroke-width="1.5"/>
+<text x="625.0" y="694" class="label" text-anchor="middle">≤6</text>
+<text x="625.0" y="322" class="label" text-anchor="middle">50</text>
+<text x="625.0" y="726" class="tiny" text-anchor="middle">50 methods</text>
+<text x="100" y="720" class="tiny" text-anchor="start">12 datasets in catalog · 81 methods</text>
+<rect class="box" x="820" y="150" width="710" height="600" rx="14" fill="#fff" stroke="#0f766e" stroke-width="2"/>
+<text x="850" y="195" class="label" text-anchor="start">Protocol distribution</text>
+<text x="850" y="228" class="tiny" text-anchor="start">schema field in each benchmark result</text>
+<text x="850" y="310" class="small" text-anchor="start">naive</text>
+<rect class="box" x="1080" y="290" width="360" height="28" rx="6" fill="#eef2f7" stroke="none" stroke-width="0"/>
+<rect class="box" x="1080" y="290" width="360" height="28" rx="6" fill="#e5f6f3" stroke="#0f766e" stroke-width="0"/>
+<text x="1460" y="311" class="label" text-anchor="end">375</text>
+<text x="850" y="382" class="small" text-anchor="start">mts</text>
+<rect class="box" x="1080" y="362" width="360" height="28" rx="6" fill="#eef2f7" stroke="none" stroke-width="0"/>
+<rect class="box" x="1080" y="362" width="203" height="28" rx="6" fill="#e5f6f3" stroke="#0f766e" stroke-width="0"/>
+<text x="1460" y="383" class="label" text-anchor="end">212</text>
+<text x="850" y="454" class="small" text-anchor="start">zero_shot</text>
+<rect class="box" x="1080" y="434" width="360" height="28" rx="6" fill="#eef2f7" stroke="none" stroke-width="0"/>
+<rect class="box" x="1080" y="434" width="97" height="28" rx="6" fill="#e5f6f3" stroke="#0f766e" stroke-width="0"/>
+<text x="1460" y="455" class="label" text-anchor="end">102</text>
+<text x="850" y="526" class="small" text-anchor="start">all_in_one</text>
+<rect class="box" x="1080" y="506" width="360" height="28" rx="6" fill="#eef2f7" stroke="none" stroke-width="0"/>
+<rect class="box" x="1080" y="506" width="95" height="28" rx="6" fill="#e5f6f3" stroke="#0f766e" stroke-width="0"/>
+<text x="1460" y="527" class="label" text-anchor="end">99</text>
+<text x="850" y="598" class="small" text-anchor="start">zero_shot_cross_ds</text>
+<rect class="box" x="1080" y="578" width="360" height="28" rx="6" fill="#eef2f7" stroke="none" stroke-width="0"/>
+<rect class="box" x="1080" y="578" width="0" height="28" rx="6" fill="#e5f6f3" stroke="#0f766e" stroke-width="0"/>
+<text x="1460" y="599" class="label" text-anchor="end">1</text>
+<text x="850" y="670" class="small" text-anchor="start">Total result rows</text>
+<text x="850" y="710" class="title" text-anchor="start">789</text>
+<text x="800" y="900" class="small" text-anchor="middle">Read-only source: leaderboard/public/benchmark.json (version 1, updated 2026-12-08)</text>
+<text x="800" y="930" class="tiny" text-anchor="middle">Recompute with paper/figures/scripts/recompute_fig5.py</text>
+</svg>

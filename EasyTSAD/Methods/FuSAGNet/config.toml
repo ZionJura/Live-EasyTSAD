@@ -1,0 +1,25 @@
+[Model_Params.Default]
+batch = 32
+epoch = 50
+slide_win = 5
+slide_stride = 1
+dim = 64
+out_layer_num = 1
+out_layer_inter_dim = 64
+decay = 0.0
+val_ratio = 0.2
+topk = 15
+lr = 0.001
+random_seed = -999
+alpha = 0.5
+beta = 1.0
+
+# These group sizes require the channels to be in the official process order.
+[Model_Params.swat]
+process_dict = { P1 = 5, P2 = 11, P3 = 9, P4 = 9, P5 = 13, P6 = 4 }
+
+[Model_Params.wadi]
+process_dict = { P1 = 19, P2 = 90, P3 = 15, P4 = 3 }
+
+[Model_Params.hai]
+process_dict = { P1 = 38, P2 = 22, P3 = 7, P4 = 12 }

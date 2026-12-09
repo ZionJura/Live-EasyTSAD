@@ -1,0 +1,5 @@
+[Model_Params.Default]
+k = 20
+window_size = 50
+stride = 1
+seed = 2026

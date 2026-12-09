@@ -7,12 +7,31 @@ export type Schema =
   | "zero_shot_cross_ds";
 export type Metric = "event_f1" | "point_f1" | "auprc";
 export type Family = "深度学习" | "传统方法" | "预训练模型";
+export interface Reproduction {
+  total: number | null;
+}
+export interface CoreStaticEvidence {
+  coreStaticScore: number;
+  evidenceStatus: "comparable" | "partial_comparable" | "missing_reference";
+  subscores: {
+    model_structure: number | null;
+    training_flow_and_hyperparameters: number | null;
+    loss: number | null;
+  };
+  sourceBinding: "published_candidate_source" | "local_candidate_only";
+}
 export interface Method {
   id: string;
   name: string;
   family: Family;
   description: string;
   color: string;
+  reproduction?: Reproduction;
+  staticScore?: number | null;
+  coreStaticScore?: number;
+  coreStaticEvidence?: CoreStaticEvidence;
+  probeVerificationScore?: number;
+  probeVerification?: { reason: string; dataset: string; schema: Schema };
 }
 export interface Dataset {
   id: string;
@@ -29,9 +48,51 @@ export interface Benchmark {
   version: 1;
   demo: boolean;
   updatedAt: string;
+  revision?: string;
   methods: Method[];
   datasets: Dataset[];
   results: Result[];
+}
+
+export function attachCoreStaticScores(data: Benchmark, value: unknown): Benchmark {
+  if (!value || typeof value !== "object" || !data.revision) return data;
+  const sidecar = value as {
+    version?: number;
+    benchmarkRevision?: string;
+    methods?: Record<string, CoreStaticEvidence>;
+  };
+  if (sidecar.version !== 1 || sidecar.benchmarkRevision !== data.revision ||
+      !sidecar.methods || Object.keys(sidecar.methods).length !== data.methods.length)
+    return data;
+  const validScore = (n: unknown): n is number =>
+    typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= 100;
+  const entries = data.methods.map(({ id }) => sidecar.methods![id]);
+  if (entries.some((entry) =>
+    !entry || !validScore(entry.coreStaticScore) ||
+    !["comparable", "partial_comparable", "missing_reference"].includes(entry.evidenceStatus) ||
+    !["published_candidate_source", "local_candidate_only"].includes(entry.sourceBinding) ||
+    !entry.subscores ||
+    [entry.subscores.model_structure, entry.subscores.training_flow_and_hyperparameters, entry.subscores.loss]
+      .some((n) => n !== null && !validScore(n)) ||
+    (entry.evidenceStatus === "missing_reference" && entry.coreStaticScore !== 0)
+  )) return data;
+  return {
+    ...data,
+    methods: data.methods.map((method, index) => ({
+      ...method,
+      coreStaticScore: entries[index].coreStaticScore,
+      coreStaticEvidence: entries[index],
+    })),
+  };
+}
+
+const standardMtsDatasets = ["MSL", "PSM-ffill-v1", "SMAP", "SMD", "SWaT"];
+
+export function defaultDatasetIds(data: Benchmark, task: Task): string[] {
+  const available = data.datasets.filter((dataset) => dataset.task === task).map((dataset) => dataset.id);
+  if (task !== "mts" || data.demo) return available;
+  const standard = standardMtsDatasets.filter((id) => available.includes(id));
+  return standard.length ? standard : available;
 }
 
 export const metrics: Record<
@@ -206,6 +267,7 @@ export const demoBenchmark: Benchmark = {
 };
 
 export interface RankedMethod extends Method {
+  hasSchemaResults: boolean;
   values: Record<string, number | null>;
   score: number | null;
   coverage: number;
@@ -218,10 +280,12 @@ export function rankMethods(
   schema: Schema,
   metric: Metric,
   datasetIds: string[],
+  includeAllMethods = false,
 ): RankedMethod[] {
   const records = data.results.filter((row) => row.schema === schema);
+  const methodsWithResults = new Set(records.map((row) => row.method));
   const rows: RankedMethod[] = data.methods
-    .filter((method) => records.some((row) => row.method === method.id))
+    .filter((method) => includeAllMethods || methodsWithResults.has(method.id))
     .map((method) => {
       const values = Object.fromEntries(
         datasetIds.map((id) => [
@@ -235,6 +299,7 @@ export function rankMethods(
       );
       return {
         ...method,
+        hasSchemaResults: methodsWithResults.has(method.id),
         values,
         score:
           datasetIds.length > 0 && available.length === datasetIds.length
@@ -290,6 +355,41 @@ export function validateBenchmark(value: unknown): Benchmark {
       !/^#[\da-f]{6}$/i.test(m.color)
     )
       throw new Error("方法元数据不合法或 ID 重复。");
+    if (m.reproduction !== undefined) {
+      const reproduction = m.reproduction;
+      if (
+        !reproduction ||
+        (reproduction.total !== null &&
+          (typeof reproduction.total !== "number" ||
+            !Number.isFinite(reproduction.total) ||
+            reproduction.total < 0 ||
+            reproduction.total > 100))
+      )
+        throw new Error("正式 Verify 总分元数据不合法。");
+    }
+    if (
+      m.staticScore != null &&
+      (typeof m.staticScore !== "number" ||
+        !Number.isFinite(m.staticScore) ||
+        m.staticScore < 0 ||
+        m.staticScore > 100)
+    )
+      throw new Error("静态得分必须为 0–100 的数字或空值。");
+    if (
+      m.probeVerificationScore !== undefined &&
+      (!Number.isInteger(m.probeVerificationScore) ||
+        m.probeVerificationScore < 0 ||
+        m.probeVerificationScore > 100)
+    )
+      throw new Error("探测核验得分必须为 0–100 的整数。");
+    if (
+      m.probeVerification !== undefined &&
+      (!m.probeVerification ||
+        typeof m.probeVerification.reason !== "string" ||
+        typeof m.probeVerification.dataset !== "string" ||
+        !Object.hasOwn(schemas, m.probeVerification.schema))
+    )
+      throw new Error("探测核验详情格式不正确。");
     methodIds.add(m.id);
   }
   const datasetIds = new Map<string, Task>();

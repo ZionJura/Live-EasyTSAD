@@ -1,0 +1,139 @@
+[Model_Params.Default]
+lr = 0.0001
+Mlr = 0.00001
+e_layers = 3
+n_heads = 2
+cf_dim = 64
+d_ff = 256
+d_model = 128
+head_dim = 64
+individual = 0
+dropout = 0.2
+head_dropout = 0.1
+auxi_loss = "MAE"
+auxi_type = "complex"
+auxi_mode = "fft"
+auxi_lambda = 0.005
+score_lambda = 0.05
+regular_lambda = 0.5
+temperature = 0.07
+patch_stride = 8
+patch_size = 16
+inference_patch_stride = 1
+inference_patch_size = 32
+dc_lambda = 0.005
+module_first = true
+mask = false
+num_epochs = 3
+batch_size = 128
+patience = 3
+anomaly_ratio = [0.1, 0.5, 1.0, 2.0, 3.0, 5.0, 10.0, 15.0, 20.0, 25.0]
+seq_len = 192
+pct_start = 0.3
+revin = 1
+affine = 0
+subtract_last = 0
+lradj = "type1"
+
+[Model_Params.MSL]
+Mlr = 0.00005
+lr = 0.0005
+num_epochs = 5
+
+[Model_Params.SMAP]
+Mlr = 0.01
+auxi_lambda = 1.0
+cf_dim = 16
+d_ff = 32
+d_model = 64
+dc_lambda = 1.0
+dropout = 0.4
+inference_patch_size = 4
+lr = 0.005
+n_heads = 4
+num_epochs = 10
+score_lambda = 0.000001
+
+[Model_Params.SMD]
+batch_size = 64
+d_ff = 128
+head_dim = 32
+n_heads = 16
+num_epochs = 5
+patch_size = 8
+
+[Model_Params.PSM]
+Mlr = 0.001
+auxi_lambda = 0.01
+cf_dim = 16
+d_ff = 32
+d_model = 16
+dc_lambda = 0.05
+dropout = 0.3
+e_layers = 1
+head_dim = 32
+inference_patch_size = 96
+lr = 0.005
+n_heads = 4
+score_lambda = 0.5
+
+[Model_Params.SWAT]
+auxi_lambda = 0.0
+batch_size = 32
+inference_patch_size = 256
+inference_patch_stride = 32
+patch_size = 256
+patch_stride = 64
+score_lambda = 0.0
+seq_len = 2048
+
+[Model_Params.CICIDS]
+d_ff = 128
+head_dim = 16
+inference_patch_size = 16
+n_heads = 16
+num_epochs = 5
+patch_stride = 16
+
+[Model_Params.Creditcard]
+d_ff = 128
+inference_patch_size = 16
+n_heads = 16
+num_epochs = 5
+patch_size = 32
+patch_stride = 32
+
+[Model_Params.GECCO]
+Mlr = 0.0001
+anomaly_ratio = 1.0
+e_layers = 2
+num_epochs = 1
+patience = 10
+seq_len = 96
+temperature = 0.1
+
+[Model_Params.Genesis]
+Mlr = 0.0001
+batch_size = 4
+d_ff = 128
+n_heads = 16
+num_epochs = 10
+patch_size = 8
+score_lambda = 1.0
+
+[Model_Params.NYC]
+d_model = 256
+num_epochs = 2
+
+[Model_Params.CalIt2]
+auxi_lambda = 0.1
+cf_dim = 128
+d_ff = 128
+dc_lambda = 0.5
+e_layers = 2
+head_dim = 32
+inference_patch_size = 16
+n_heads = 8
+num_epochs = 10
+patch_stride = 16
+score_lambda = 0.5

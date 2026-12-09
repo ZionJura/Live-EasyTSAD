@@ -1,0 +1,17 @@
+[project]
+name = "easytsad-left-environment"
+version = "0.1.0"
+requires-python = ">=3.9,<3.10"
+dependencies = [
+  "torch==1.10.0",
+  "numpy>=1.21,<2",
+  "pandas>=1.3,<3",
+  "scikit-learn>=0.23,<2",
+  "scipy<1.14",
+  "matplotlib>=3.5",
+  "statsmodels",
+  "tqdm>=4.60",
+  "toml>=0.10.2",
+  "joblib",
+  "thop",
+]

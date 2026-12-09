@@ -4,36 +4,119 @@
 
 | Environment | Python | Description | Methods |
 | --- | --- | --- | --- |
-| `torch2` | 3.11 | Default. PyTorch 2.6 + CUDA 12.4, lightning, transformers, sklearn. | AE, AR, AnomalyTransformer, CAD, DCdetector, Diff, Donut, EncDecAD, Example, FCVAE, FITS, LOF, LSTMADalpha, LSTMADbeta, OCSVM, OFA, SRCNN, SubLOF, SubOCSVM, TFAD, TimesNet, TranAD |
+| `torch2` | 3.11 | Default. PyTorch 2.6 + CUDA 12.4, lightning, transformers, sklearn. | AE, AR, AnomalyTransformer, CrossAD, DCdetector, DIFR, Diff, Donut, EncDecAD, Example, FCVAE, FITS, LOF, LSTMADalpha, LSTMADbeta, OCSVM, OFA, SRCNN, SubLOF, SubOCSVM, TFAD, TimesNet, TranAD |
 | `legacy` | 3.9 | Old libraries: tslearn 0.5.x (Cython build), matrixprofile, numpy<1.24. | SAND, MatrixProfile |
+| `method_HYDRA` | ==3.11.* | Method-local UV environment for HYDRA | HYDRA |
+| `method_CANDI` | ==3.11.* | Method-local UV environment for CANDI | CANDI |
+| `method_LatentFlow` | ==3.11.* | Method-local UV environment for LatentFlow | LatentFlow |
+| `method_VANAD` | >=3.10,<3.11 | Method-local UV environment for VANAD | VANAD |
+| `method_PaAno` | >=3.11,<3.12 | Method-local UV environment for PaAno | PaAno |
+| `method_MindTS` | >=3.10,<3.11 | Method-local UV environment for MindTS | MindTS |
+| `method_ICDiffAD` | ==3.11.* | Method-local UV environment for ICDiffAD | ICDiffAD |
+| `method_HCFM` | >=3.10,<3.13 | Method-local UV environment for HCFM | HCFM |
+| `method_DualTF` | >=3.10,<3.11 | Method-local UV environment for DualTF | DualTF |
+| `method_CutAddPaste` | >=3.10,<3.11 | Method-local UV environment for CutAddPaste | CutAddPaste |
+| `method_CoAD` | >=3.9 | Method-local UV environment for CoAD | CoAD |
+| `method_IMDiffusion` | >=3.9 | Method-local UV environment for IMDiffusion | IMDiffusion |
+| `method_CAD` | >=3.9,<3.11 | Method-local UV environment for CAD | CAD |
+| `method_DLinear` | >=3.10,<3.11 | Method-local UV environment for DLinear | DLinear |
+| `method_KAN_AD` | >=3.10 | Method-local UV environment for KAN_AD | KAN_AD |
+| `method_NLinear` | >=3.10,<3.11 | Method-local UV environment for NLinear | NLinear |
+| `method_IDK_TS` | >=3.10,<3.13 | Method-local UV environment for IDK_TS | IDK_TS |
+| `method_VAE` | >=3.9,<3.10 | Method-local UV environment for VAE | VAE |
+| `method_HBOS` | >=3.9,<3.10 | Method-local UV environment for HBOS | HBOS |
+| `method_StatThreshold` | >=3.10,<3.11 | Method-local UV environment for StatThreshold | StatThreshold |
+| `method_PRISM` | >=3.11,<3.12 | Method-local UV environment for PRISM | PRISM |
+| `method_Adversarial_HMM_augmentation` | >=3.10,<3.11 | Method-local UV environment for Adversarial_HMM_augmentation | Adversarial_HMM_augmentation |
+| `method_LODA` | >=3.9,<3.10 | Method-local UV environment for LODA | LODA |
+| `method_ALoRa_T` | >=3.9,<3.10 | Method-local UV environment for ALoRa_T | ALoRa_T |
+| `method_COUTA` | >=3.9,<3.10 | Method-local UV environment for COUTA | COUTA |
+| `method_MSD_Mixer` | >=3.10,<3.11 | Method-local UV environment for MSD_Mixer | MSD_Mixer |
+| `method_KAD_Disformer` | >=3.12,<3.13 | Method-local UV environment for KAD_Disformer | KAD_Disformer |
+| `method_CATCH` | >=3.10,<3.11 | Method-local UV environment for CATCH | CATCH |
+| `method_SARAD` | >=3.10,<3.11 | Method-local UV environment for SARAD | SARAD |
+| `method_LEFT` | >=3.9,<3.10 | Method-local UV environment for LEFT | LEFT |
+| `method_MAN_QSM` | >=3.10,<3.11 | Method-local UV environment for MAN_QSM | MAN_QSM |
+| `method_MEMTO` | >=3.9,<3.10 | Method-local UV environment for MEMTO | MEMTO |
+| `method_MTGFLOW` | >=3.10,<3.11 | Method-local UV environment for MTGFLOW | MTGFLOW |
+| `method_PAD` | >=3.9,<3.10 | Method-local UV environment for PAD | PAD |
+| `method_Time_RCD` | >=3.10,<3.11 | Method-local UV environment for Time_RCD | Time_RCD |
+| `method_DiffAD` | >=3.9 | Method-local UV environment for DiffAD | DiffAD |
+| `method_VETime` | >=3.11,<3.12 | Method-local UV environment for VETime | VETime |
+| `method_TS2Vec` | >=3.9,<3.10 | Method-local UV environment for TS2Vec | TS2Vec |
+| `method_TimeRadar` | >=3.12,<3.13 | Method-local UV environment for TimeRadar | TimeRadar |
 | `harness` | 3.11 | Tooling env for the reproduction harness (DSH runtime, MCP tools, paper ingestion). Runs no methods. |  |
+| `autotsad` | 3.9 | AutoTSAD official deps (numpy<1.24, pandas<2, scikit-learn==1.2.0, optuna, timeeval, stumpy, pyod, pywavelets, pythresh, networkx, pynisher). | AutoTSAD |
 
 ## Method lookup
 
 | Method | Environment | Notes |
 | --- | --- | --- |
+| Adversarial_HMM_augmentation | `method_Adversarial_HMM_augmentation` |  |
 | AE | `torch2` |  |
+| ALoRa_T | `method_ALoRa_T` |  |
 | AnomalyTransformer | `torch2` |  |
 | AR | `torch2` |  |
-| CAD | `torch2` |  |
+| AutoTSAD | `autotsad` |  |
+| CAD | `method_CAD` |  |
+| CANDI | `method_CANDI` |  |
+| CATCH | `method_CATCH` |  |
+| CoAD | `method_CoAD` |  |
+| COUTA | `method_COUTA` |  |
+| CrossAD | `torch2` |  |
+| CutAddPaste | `method_CutAddPaste` |  |
 | DCdetector | `torch2` |  |
 | Diff | `torch2` |  |
+| DiffAD | `method_DiffAD` |  |
+| DIFR | `torch2` |  |
+| DLinear | `method_DLinear` |  |
 | Donut | `torch2` |  |
+| DualTF | `method_DualTF` |  |
 | EncDecAD | `torch2` |  |
 | Example | `torch2` | Template method, not a real baseline. |
 | FCVAE | `torch2` | Broken upstream: SyntaxError at EasyTSAD/Methods/FCVAE/TSDataset.py:46. |
 | FITS | `torch2` |  |
+| HBOS | `method_HBOS` |  |
+| HCFM | `method_HCFM` |  |
+| HYDRA | `method_HYDRA` |  |
+| ICDiffAD | `method_ICDiffAD` |  |
+| IDK_TS | `method_IDK_TS` |  |
+| IMDiffusion | `method_IMDiffusion` |  |
+| KAD_Disformer | `method_KAD_Disformer` |  |
+| KAN_AD | `method_KAN_AD` |  |
+| LatentFlow | `method_LatentFlow` |  |
+| LEFT | `method_LEFT` |  |
+| LODA | `method_LODA` |  |
 | LOF | `torch2` |  |
 | LSTMADalpha | `torch2` |  |
 | LSTMADbeta | `torch2` |  |
+| MAN_QSM | `method_MAN_QSM` |  |
 | MatrixProfile | `legacy` |  |
+| MEMTO | `method_MEMTO` |  |
+| MindTS | `method_MindTS` |  |
+| MSD_Mixer | `method_MSD_Mixer` |  |
+| MTGFLOW | `method_MTGFLOW` |  |
+| NLinear | `method_NLinear` |  |
 | OCSVM | `torch2` |  |
 | OFA | `torch2` |  |
+| PaAno | `method_PaAno` |  |
+| PAD | `method_PAD` |  |
+| PRISM | `method_PRISM` |  |
 | SAND | `legacy` | Uses tslearn 0.5.x instead of the original 0.4.1 pin (0.4.1 needs scikit-learn<0.24, which has no Python 3.9 wheels); model.py imports cycc from either location. |
+| SARAD | `method_SARAD` |  |
 | Spot | - | Helper module (SPOT/biSPOT/...), not a BaseMethod; not registered. |
 | SRCNN | `torch2` |  |
+| StatThreshold | `method_StatThreshold` |  |
 | SubLOF | `torch2` |  |
 | SubOCSVM | `torch2` |  |
 | TFAD | `torch2` |  |
+| Time_RCD | `method_Time_RCD` |  |
+| TimeRadar | `method_TimeRadar` |  |
 | TimesNet | `torch2` |  |
 | TranAD | `torch2` |  |
+| TS2Vec | `method_TS2Vec` |  |
+| VAE | `method_VAE` |  |
+| VANAD | `method_VANAD` |  |
+| VETime | `method_VETime` |  |
+
+Unregistered method folders: ACGSL, ARIMA, Anomaly_to_Prompt_AP, CBLOF, D3R, DAGMM, DWT_MLEAD, DuoGAT, EIF, Isolation_Forest, KMeans, KNN, LeftSTAMPi, NPSR, PCA, SARIMA, Series2Graph, TFMAE, Torsk, ZMS

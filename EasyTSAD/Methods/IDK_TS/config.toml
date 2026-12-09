@@ -1,0 +1,5 @@
+[Model_Params.Default]
+t = 100
+psi1 = 16
+psi2 = 2
+width = 300

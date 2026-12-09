@@ -1,7 +1,7 @@
 '''
 MTSDataSet read data and provides various method for preprocessing data in datasets, including MinMax normalization and Z-score normalization.
 
-There may be some missing values and inconsecutive timestamps in some datasets. We complement the missing timestamps to make it continuous at the possible minimum intervals, meanwhile filling the n/a values  using the linear interpolation method.
+This loader reads the prepared arrays as stored. Dataset-specific imputation and timestamp alignment happen before loading.
  
  MTS
 '''
@@ -14,6 +14,7 @@ import sys
 import os
 
 from ..Controller import PathManager
+from .AlignedText import load_aligned_text
 
 class MTSData:
     '''
@@ -80,7 +81,11 @@ class MTSData:
         with open(info_path, 'r') as f:
             info = json.load(f)
         
-        return cls(train, valid, test, train_label, test_label, valid_label, info)
+        curve = cls(train, valid, test, train_label, test_label, valid_label, info)
+        text = load_aligned_text(os.path.dirname(info_path), info, len(train), len(test))
+        if text:
+            curve.__dict__.update(text, valid_text=text["train_text"], valid_time=text["train_time"])
+        return curve
 
     def min_max_norm(self, feature_range=(0,1)):
         '''

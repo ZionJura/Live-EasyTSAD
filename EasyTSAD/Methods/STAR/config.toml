@@ -1,0 +1,32 @@
+[Model_Params.Default]
+backbone = "DADA"
+mode = "plugin"
+seq_len = 100
+batch_size = 128
+horizon = 1
+is_train = 0
+lr = 0.0005
+plugin_lr = 0.003
+num_epochs = 20
+patience = 3
+lradj = "type1"
+sampling_rate = 0.1
+norm = true
+K = 7
+alpha = 64
+rank = 2
+d_model = 32
+num_experts = 25
+num_shared_experts = 3
+score_alpha = 1
+score_lambda = 0.05
+auxi_loss = "MAE"
+auxi_type = "complex"
+auxi_mode = "fft"
+seed = 2021
+
+[Model_Params.Genesis]
+num_shared_experts = 3
+
+[Model_Params.MSL]
+num_shared_experts = 5

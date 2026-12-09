@@ -1,0 +1,4 @@
+flowchart LR
+  P[Probe verification<br/>4 checks × 25] --> S[Core static score<br/>45% structure · 30% training · 25% loss] --> D[Formal dynamic verify<br/>SHA-256 bindings + execution] --> T{0.4 static + 0.6 dynamic > 80?}
+  T -->|pass| R[release]
+  T -->|fail| H[hold / repair] 

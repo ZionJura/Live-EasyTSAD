@@ -4,6 +4,7 @@ import tqdm
 from ...DataFactory import TSData
 from ...Exptools import EarlyStoppingTorch
 from .. import BaseMethod
+from ...Runtime.Progress import progress_iter
 import numpy as np
 import torch
 from torch import nn, optim
@@ -116,7 +117,9 @@ class EncDecAD(BaseMethod):
             self.model.train(mode=True)
             avg_loss = 0
             loop = tqdm.tqdm(enumerate(train_loader),total=len(train_loader),leave=True)
-            for idx, (x, target) in loop:
+            for idx, (x, target) in progress_iter(
+                loop, "fit", unit="batch", total=len(train_loader), epoch=epoch, epochs=self.epochs
+            ):
                 x, target = x.to(self.device), target.to(self.device)
                 self.optimizer.zero_grad()
                 
@@ -140,7 +143,9 @@ class EncDecAD(BaseMethod):
             avg_loss = 0
             loop = tqdm.tqdm(enumerate(valid_loader),total=len(valid_loader),leave=True)
             with torch.no_grad():
-                for idx, (x, target) in loop:
+                for idx, (x, target) in progress_iter(
+                    loop, "validate", unit="batch", total=len(valid_loader), epoch=epoch, epochs=self.epochs
+                ):
                     x, target = x.to(self.device), target.to(self.device)
                     output = self.model(x)
                     
@@ -190,7 +195,9 @@ class EncDecAD(BaseMethod):
             self.model.train(mode=True)
             avg_loss = 0
             loop = tqdm.tqdm(enumerate(train_loader),total=len(train_loader),leave=True)
-            for idx, (x, target) in loop:
+            for idx, (x, target) in progress_iter(
+                loop, "fit", unit="batch", total=len(train_loader), epoch=epoch, epochs=self.epochs
+            ):
                 x, target = x.to(self.device), target.to(self.device)
                 self.optimizer.zero_grad()
                 
@@ -214,7 +221,9 @@ class EncDecAD(BaseMethod):
             scores = []
             loop = tqdm.tqdm(enumerate(valid_loader),total=len(valid_loader),leave=True)
             with torch.no_grad():
-                for idx, (x, target) in loop:
+                for idx, (x, target) in progress_iter(
+                    loop, "validate", unit="batch", total=len(valid_loader), epoch=epoch, epochs=self.epochs
+                ):
                     x, target = x.to(self.device), target.to(self.device)
                     output = self.model(x)
                     
@@ -257,7 +266,9 @@ class EncDecAD(BaseMethod):
         y_hats = []
         loop = tqdm.tqdm(enumerate(test_loader),total=len(test_loader),leave=True)
         with torch.no_grad():
-            for idx, (x, target) in loop:
+            for idx, (x, target) in progress_iter(
+                loop, "score_windows", unit="batch", total=len(test_loader)
+            ):
                 x, target = x.to(self.device), target.to(self.device)
                 output = self.model(x, "test")
                 

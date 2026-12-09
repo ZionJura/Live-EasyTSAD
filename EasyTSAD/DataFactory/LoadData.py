@@ -1,6 +1,7 @@
 from . import TSData
 from . import MTSData
 from ..Controller import PathManager
+from ..Runtime.Progress import progress_iter
 import logging
 
 logger = logging.getLogger("logger")    
@@ -35,7 +36,7 @@ def __load_all_curve_in_dataset(types, dataset, train_proportion:float=1, valid_
     curves = pm.get_dataset_curves(types, dataset)
     
     tsDatas = {}
-    for curve in curves:
+    for curve in progress_iter(curves, "load_" + dataset, unit="series"):
         ## Generate TSData instance from the numpy files
         if types == "MTS":
             tsData = MTSData.buildfrom(types=types, dataset=dataset, data_name=curve, train_proportion=train_proportion, valid_proportion=valid_proportion)
@@ -140,7 +141,7 @@ def __load_specific_curves(types, dataset, curve_names, train_proportion:float=1
     """
     logger.info("    [Load Data (Specify)] DataSets: %s "%(dataset))
     tsDatas = {dataset: {}}
-    for curve in curve_names:
+    for curve in progress_iter(curve_names, "load_" + dataset, unit="series"):
         ## Generate TSData instance from the numpy files
         tsData = TSData.buildfrom(types=types, dataset=dataset, data_name=curve, train_proportion=train_proportion, valid_proportion=valid_proportion)
         

@@ -1,0 +1,43 @@
+method = "SESAD"
+
+[Model_Params.Default]
+# Official source defaults from SES_AD.py; dimension is inferred from the input series.
+window_size = 140
+stride = 14
+alpha = "dimension - 1"
+neighbor = 5
+split_length = 10
+train_fraction = 0.3
+train_repeat = 3
+shuffle_train = true
+lstm_input_dim = 1
+lstm_first_units = 10
+lstm_first_return_sequences = true
+lstm_second_units = 20
+lstm_second_return_sequences = false
+dense_units = 1
+activation = "tanh"
+optimizer = "RMSprop"
+learning_rate = 0.003
+loss = "mae"
+batch_size = 256
+epochs = 100
+validation_split = 0.1
+threshold_rule = "mean + 3 * std"
+score = "absolute residual"
+score_direction = "higher_is_more_anomalous"
+
+[Model_Params.SD3-grouting]
+# The only official benchmark preset in the source __main__ block.
+window_size = 140
+stride = 14
+alpha = "dimension - 1"
+split_length = 10
+
+[Data_Params]
+# SESAD computes PCA subspaces on each raw multivariate window, then min-max
+# scales the resulting dissimilarity sequence to [0, 1]. No external scaler is
+# specified by the official script.
+preprocessing = "per-window PCA subspace extraction; min-max scaling of dissimilarity sequence"
+normalization_scope = "dissimilarity sequence produced from the supplied series"
+input_type = "numeric multivariate time series"

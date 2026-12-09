@@ -1,0 +1,40 @@
+[Model_Params.Default]
+window_length = 100
+z_dim = 3
+z2_dim = 13
+u_dim = 1
+output_shape = [25, 25, 50, 50, 100]
+rnn_cell = "GRU"
+rnn_hidden_units = 500
+posterior_flow_type = "rnvp"
+posterior_flow_layers = 20
+use_prior_flow = false
+prior_flow_layers = 20
+l2_reg = 0.0001
+use_leaky_relu = false
+use_bidirectional_rnn = false
+use_self_attention = false
+unified_px_logstd = false
+dropout_feature = false
+logstd_min = -5.0
+logstd_max = 2.0
+connect_qz = true
+connect_pz = true
+batch_size = 100
+pretrain_max_epoch = 20
+max_epoch = 20
+initial_lr = 0.001
+lr_anneal_factor = 0.5
+lr_anneal_epoch_freq = 10
+pretrain_lr_anneal_epoch_freq = 10
+early_stopping = true
+valid_portion = 0.3
+test_n_z = 100
+test_batch_size = 50
+anomaly_score_calculate_latency = 1
+
+[Data_Params]
+preprocessing = "min_max"
+clip_range = [-3.0, 3.0]
+window_alignment = "complete trailing windows; initial window_length-latency timestamps omitted"
+score_direction = "higher is more anomalous"

@@ -34,6 +34,8 @@ import {
   X,
 } from "lucide-react";
 import {
+  attachCoreStaticScores,
+  defaultDatasetIds,
   demoBenchmark,
   docsUrl,
   metrics,
@@ -43,9 +45,16 @@ import {
   schemas,
   validateBenchmark,
 } from "./data";
-import type { Benchmark, Metric, Schema, Task } from "./data";
+import type {
+  Benchmark,
+  CoreStaticEvidence,
+  Metric,
+  Schema,
+  Task,
+} from "./data";
 
 type View = "ranking" | "matrix";
+type SortBy = "metric" | "static" | "probe";
 interface Filters {
   task: Task;
   schema: Schema;
@@ -55,10 +64,32 @@ interface Filters {
   search: string;
   family: string;
   ascending: boolean;
+  sortBy: SortBy;
 }
 const taskNames = { mts: "多变量异常检测", uts: "单变量异常检测" };
 const score = (value: number | null | undefined) =>
   value == null ? "—" : value.toFixed(4);
+const formatCoreScore = (value: number | null | undefined) =>
+  value == null ? "—" : value.toFixed(2);
+const coreSubscoreLabels: Record<keyof CoreStaticEvidence["subscores"], string> = {
+  model_structure: "模型结构",
+  training_flow_and_hyperparameters: "训练流程与超参数",
+  loss: "损失函数",
+};
+
+const probeReasons: Record<string, string> = {
+  ok: "通过四项检查",
+  source_missing: "缺少方法源码",
+  dependency_unavailable: "所选环境无法加载方法依赖",
+  external_state_missing: "缺少外部权重或状态",
+  adapter_init_failed: "方法入口初始化失败",
+  data_prepare_failed: "无法准备第一个目标窗口",
+  method_execution_failed: "拟合、准备或打分失败",
+  output_contract_failed: "异常分数未通过窗口输出检查",
+  easytsad_evaluation_failed: "EasyTSAD 未能计算指标",
+  timeout: "超过单方法时限",
+  child_failed: "执行进程异常退出",
+};
 
 function initialFilters(): Filters {
   const p = new URLSearchParams(window.location.search);
@@ -78,19 +109,26 @@ function initialFilters(): Filters {
     ?.split(",")
     .filter((d) => allowed.includes(d));
   const metric = p.get("metric") as Metric;
+  const view: View = p.get("view") === "matrix" ? "matrix" : "ranking";
+  const requestedSort = p.get("sortBy") ?? "metric";
+  const sortBy: SortBy =
+    view === "ranking" && (requestedSort === "static" || requestedSort === "core")
+      ? "static"
+      : view === "ranking" && requestedSort === "probe" ? "probe" : "metric";
   return {
     task,
     schema,
     metric: Object.hasOwn(metrics, metric) ? metric : "event_f1",
     datasets: selected?.length ? selected : allowed,
-    view: p.get("view") === "matrix" ? "matrix" : "ranking",
+    view,
     search: p.get("q") ?? "",
     family: ["深度学习", "传统方法", "预训练模型"].includes(
       p.get("family") ?? "",
     )
       ? p.get("family")!
       : "all",
-    ascending: p.get("sort") === "asc",
+    ascending: (view === "ranking" || requestedSort === "metric") && p.get("sort") === "asc",
+    sortBy,
   };
 }
 
@@ -225,7 +263,10 @@ function SignalArt() {
 
 export default function App() {
   const [data, setData] = useState<Benchmark>(demoBenchmark);
+  const [isPublished, setIsPublished] = useState(false);
   const [filters, setFilters] = useState<Filters>(initialFilters);
+  // The URL effect writes the demo selection before the published data arrives.
+  const initialDatasetQuery = useRef(new URLSearchParams(window.location.search).get("datasets"));
   const [selected, setSelected] = useState<string[]>([]);
   const [modal, setModal] = useState<
     "methodology" | "datasets" | "compare" | "import" | null
@@ -242,11 +283,16 @@ export default function App() {
   const availableDatasets = data.datasets.filter(
     (d) => d.task === filters.task,
   );
+  const isRanking = filters.view === "ranking";
   const rows = useMemo(
-    () => rankMethods(data, filters.schema, filters.metric, filters.datasets),
-    [data, filters.schema, filters.metric, filters.datasets],
+    () => rankMethods(
+      data, filters.schema, filters.metric, filters.datasets,
+      isPublished && data.methods.some((method) => method.coreStaticEvidence),
+    ),
+    [data, isPublished, filters.schema, filters.metric, filters.datasets],
   );
-  const displayed = rows
+  const viewRows = isRanking ? rows : rows.filter((row) => row.hasSchemaResults);
+  const displayed = viewRows
     .filter(
       (row) =>
         (filters.family === "all" || row.family === filters.family) &&
@@ -255,29 +301,56 @@ export default function App() {
           .includes(filters.search.toLowerCase()),
     )
     .sort((a, b) => {
-      if (a.score === null) return b.score === null ? 0 : 1;
-      if (b.score === null) return -1;
-      return filters.ascending ? a.score - b.score : b.score - a.score;
+      const value = (row: (typeof rows)[number]) => {
+        if (filters.sortBy === "static") return row.coreStaticScore ?? null;
+        if (filters.sortBy === "probe") return row.probeVerificationScore ?? null;
+        return row.score;
+      };
+      const first = value(a);
+      const second = value(b);
+      if (first === null) return second === null ? 0 : 1;
+      if (second === null) return -1;
+      return filters.ascending ? first - second : second - first;
     });
   const leader = rows.find((row) => row.score !== null);
   const compared = rows.filter((row) => selected.includes(row.id));
   const detail = rows.find((row) => row.id === detailId);
-  const complete = rows.filter((row) => row.score !== null).length;
-  const update = (next: Partial<Filters>) =>
-    setFilters((current) => ({ ...current, ...next }));
+  const complete = viewRows.filter((row) => row.score !== null).length;
+  const matrixBest = isRanking ? {} : Object.fromEntries(filters.datasets.map((id) => [
+    id, Math.max(...viewRows.map((row) => row.values[id] ?? -1)),
+  ]));
+  const update = (next: Partial<Filters>) => {
+    setFilters((current) => {
+      const updated = { ...current, ...next };
+      if (updated.view === "matrix" && updated.sortBy !== "metric") {
+        return { ...updated, sortBy: "metric", ascending: false };
+      }
+      return updated;
+    });
+  };
+  const sortRows = (sortBy: SortBy) =>
+    update({ sortBy, ascending: filters.sortBy === sortBy && !filters.ascending });
+  const sortDirection = (sortBy: SortBy) =>
+    filters.sortBy === sortBy ? (filters.ascending ? "ascending" : "descending") : undefined;
 
   // Load published results if the site ships a benchmark.json; keep the demo otherwise.
   useEffect(() => {
     let cancelled = false;
-    fetch(`${import.meta.env.BASE_URL}benchmark.json`, { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.statusText))))
-      .then((json) => {
+    const readPublished = async (file: string) => {
+      const response = await fetch(`${import.meta.env.BASE_URL}${file}`, { cache: "no-store" });
+      if (!response.ok) throw new Error(response.statusText);
+      return response.json();
+    };
+    Promise.all([
+      readPublished("benchmark.json"),
+      readPublished("core-static-scores.json").catch(() => null),
+    ])
+      .then(([json, coreScores]) => {
         if (cancelled) return;
-        const next = validateBenchmark(json);
-        const fromUrl = new URLSearchParams(window.location.search)
-          .get("datasets")
-          ?.split(",");
+        const next = attachCoreStaticScores(validateBenchmark(json), coreScores);
+        const fromUrl = initialDatasetQuery.current?.split(",");
         setData(next);
+        setIsPublished(!next.demo);
         setFilters((current) => {
           const taskOf = (id: string) =>
             next.datasets.find((d) => d.id === id)!.task;
@@ -293,14 +366,12 @@ export default function App() {
           const allowed = next.datasets
             .filter((d) => d.task === task)
             .map((d) => d.id);
-          const kept = (fromUrl ?? current.datasets).filter((d) =>
-            allowed.includes(d),
-          );
+          const kept = fromUrl?.filter((d) => allowed.includes(d));
           return {
             ...current,
             task,
             schema,
-            datasets: kept.length ? kept : allowed,
+            datasets: kept?.length ? kept : defaultDatasetIds(next, task),
           };
         });
       })
@@ -321,7 +392,8 @@ export default function App() {
     if (filters.search) p.set("q", filters.search);
     if (filters.family !== "all") p.set("family", filters.family);
     if (filters.ascending) p.set("sort", "asc");
-    window.history.replaceState(null, "", `${window.location.pathname}?${p}`);
+    if (filters.sortBy !== "metric") p.set("sortBy", filters.sortBy);
+    window.history.replaceState(null, "", `${window.location.pathname}?${p}${window.location.hash}`);
   }, [filters]);
   useEffect(() => {
     if (toast) {
@@ -353,7 +425,7 @@ export default function App() {
     update({
       task,
       schema: task === "mts" ? "mts" : "naive",
-      datasets: data.datasets.filter((d) => d.task === task).map((d) => d.id),
+      datasets: defaultDatasetIds(data, task),
       search: "",
       family: "all",
     });
@@ -380,11 +452,12 @@ export default function App() {
   }
   function resetFilters() {
     update({
-      datasets: availableDatasets.map((d) => d.id),
+      datasets: defaultDatasetIds(data, filters.task),
       metric: "event_f1",
       search: "",
       family: "all",
       ascending: false,
+      sortBy: "metric",
     });
   }
   function download() {
@@ -412,7 +485,7 @@ export default function App() {
     try {
       await navigator.clipboard.writeText(window.location.href);
       setToast(
-        data.demo
+        data.demo || isPublished
           ? "已复制链接，打开后将保留当前筛选条件"
           : "已复制筛选链接；查看者还需导入相同的结果文件",
       );
@@ -430,12 +503,13 @@ export default function App() {
       const first = next.results[0];
       const task = next.datasets.find((d) => d.id === first.dataset)!.task;
       setData(next);
+      setIsPublished(false);
       setSelected([]);
       update({
         task,
         schema: first.schema,
         metric: "event_f1",
-        datasets: next.datasets.filter((d) => d.task === task).map((d) => d.id),
+        datasets: defaultDatasetIds(next, task),
         search: "",
         family: "all",
       });
@@ -633,7 +707,7 @@ export default function App() {
                 <Code2 size={19} />
               </span>
               <div>
-                <strong>{rows.length.toString().padStart(2, "0")}</strong>
+                <strong>{viewRows.length.toString().padStart(2, "0")}</strong>
                 <span>参评方法</span>
               </div>
             </div>
@@ -666,7 +740,7 @@ export default function App() {
               <div>
                 <strong>{data.updatedAt.replaceAll("-", ".")}</strong>
                 <span>
-                  {data.demo ? "演示快照 · 非实测结果" : "导入快照日期"}
+                  {data.demo ? "演示快照 · 非实测结果" : isPublished ? "发布快照日期" : "导入快照日期"}
                 </span>
               </div>
             </div>
@@ -692,9 +766,9 @@ export default function App() {
             <div className="task-caption">TIME SERIES ANOMALY DETECTION</div>
           </div>
 
-          <section className="filter-panel" aria-label="榜单筛选">
+          <section className="filter-panel" data-task={filters.task} aria-label="榜单筛选">
             <div className="filter-select">
-              <label htmlFor="schema">训练范式</label>
+              <label htmlFor="schema">训练方式</label>
               <div className="select-shell">
                 <Layers3 size={15} />
                 <select
@@ -884,10 +958,8 @@ export default function App() {
                 </div>
               </div>
               <div className="mobile-table-hint">左右滑动查看完整指标 →</div>
-              <div className="table-scroll">
-                <table
-                  className={filters.view === "matrix" ? "matrix-table" : ""}
-                >
+              <div key={filters.view} className="table-scroll" role="region" aria-label="结果表，可横向滚动" tabIndex={0}>
+                <table className={isRanking ? "result-table ranking-table" : "result-table matrix-table"}>
                   <thead>
                     <tr>
                       <th scope="col" className="checkbox-cell">
@@ -900,27 +972,39 @@ export default function App() {
                         方法{" "}
                         <span className="count-badge">{displayed.length}</span>
                       </th>
+                      {isRanking && (
+                        <>
+                          <th scope="col" className="verification-cell static-cell" aria-sort={sortDirection("static")}>
+                            <button className="sort-button" aria-label="静态得分" onClick={() => sortRows("static")}>
+                              <span aria-hidden="true">静态<br />得分</span>
+                              {filters.sortBy === "static" && (filters.ascending ? <ArrowUp size={12} /> : <ArrowDown size={12} />)}
+                            </button>
+                          </th>
+                          <th scope="col" className="verification-cell probe-cell" aria-sort={sortDirection("probe")}>
+                            <button className="sort-button" aria-label="探测核验得分" onClick={() => sortRows("probe")}>
+                              <span aria-hidden="true">探测核验<br />得分</span>
+                              {filters.sortBy === "probe" && (filters.ascending ? <ArrowUp size={12} /> : <ArrowDown size={12} />)}
+                            </button>
+                          </th>
+                        </>
+                      )}
                       <th
                         scope="col"
                         className="score-cell"
-                        aria-sort={
-                          filters.ascending ? "ascending" : "descending"
-                        }
+                        aria-sort={sortDirection("metric")}
                       >
                         <button
                           className="sort-button"
-                          onClick={() =>
-                            update({ ascending: !filters.ascending })
-                          }
+                          onClick={() => sortRows("metric")}
                         >
                           {filters.view === "matrix"
                             ? "均值"
                             : metrics[filters.metric].short}
-                          {filters.ascending ? (
+                          {filters.sortBy === "metric" && (filters.ascending ? (
                             <ArrowUp size={13} />
                           ) : (
                             <ArrowDown size={13} />
-                          )}
+                          ))}
                         </button>
                       </th>
                       {filters.view === "ranking" ? (
@@ -973,7 +1057,7 @@ export default function App() {
                             <MethodIcon row={row} />
                             <span>
                               <strong>
-                                {row.name}
+                                <span className="method-name">{row.name}</span>
                                 {row.rank === 1 && (
                                   <span className="best-tag">TOP</span>
                                 )}
@@ -982,6 +1066,20 @@ export default function App() {
                             </span>
                           </button>
                         </td>
+                        {isRanking && (
+                          <>
+                            <td
+                              className="verification-cell static-cell"
+                              title={row.coreStaticEvidence?.evidenceStatus === "missing_reference"
+                                ? "缺少可比参考，记实验性 0 分" : undefined}
+                            >
+                              {formatCoreScore(row.coreStaticScore)}
+                            </td>
+                            <td className="verification-cell probe-cell">
+                              {row.probeVerificationScore ?? "—"}
+                            </td>
+                          </>
+                        )}
                         <td className="score-cell">
                           <span
                             className={
@@ -1037,9 +1135,7 @@ export default function App() {
                         ) : (
                           filters.datasets.map((id) => {
                             const value = row.values[id];
-                            const best = Math.max(
-                              ...rows.map((r) => r.values[id] ?? -1),
-                            );
+                            const best = matrixBest[id];
                             return (
                               <td key={id}>
                                 <span
@@ -1081,7 +1177,7 @@ export default function App() {
               )}
               <div className="table-footer">
                 <span>
-                  显示 {displayed.length} / {rows.length} 个方法
+                  显示 {displayed.length} / {viewRows.length} 个方法
                 </span>
                 <span>
                   {filters.view === "ranking"
@@ -1188,14 +1284,16 @@ export default function App() {
                   <strong>演示数据</strong> ·
                   当前分数用于展示界面与交互，不代表真实实验结论或方法兼容性。
                 </>
+              ) : isPublished ? (
+                <strong>公开评测快照 · </strong>
               ) : (
                 <>
                   <strong>本地导入结果</strong> ·
                   数据由当前会话导入，未经过平台审核，刷新后恢复演示数据。
                 </>
               )}{" "}
-              综合分数为数据集等权均值；{complete}/{rows.length}{" "}
-              个方法完整覆盖，缺失值不计为 0。
+              综合分数为数据集等权均值；{complete}/{viewRows.length}{" "}
+              个方法完整覆盖，缺失的结果指标不计为 0。
             </p>
             <button onClick={() => setModal("import")}>
               导入结果 <Upload size={13} />
@@ -1296,13 +1394,23 @@ export default function App() {
               Zero-shot。不同训练范式不混排。真实发布还需记录数据版本、预处理、随机种子、代码版本、超参数、评测
               margin 和协议参数。
             </p>
+            <h3>静态得分</h3>
+            <p>
+              榜单采用核心静态分（实验），满分 100。模型结构占 45%，训练流程与超参数占 30%，损失函数占 25%。
+              缺少可比参考的方法计实验性 0 分，并在详情标明。正式 Verify 静态报告分数保留在方法详情。
+            </p>
+            <h3>探测核验得分</h3>
+            <p>
+              每个方法在首条线上结果对应的数据集上探测第一个目标窗口。入口、最小运行、
+              输出契约和 EasyTSAD 评估各 25 分。这是独立的实验分数。
+            </p>
             <div className="inline-notice">
               <Info size={16} />
               <span>
                 当前
                 {data.demo
                   ? "为设计演示，所有分数都是合成数据。"
-                  : "为本地导入快照，未经过平台审核。"}{" "}
+                  : isPublished ? "为公开评测快照。" : "为本地导入快照，未经过平台审核。"}{" "}
                 不展示未经多次实验计算的置信区间。
               </span>
             </div>
@@ -1421,7 +1529,7 @@ export default function App() {
               <strong>{detail.description}</strong>
               <p>
                 {detail.family} · {schemas[filters.schema]} ·{" "}
-                {data.demo ? "演示结果" : "导入结果"}
+                {data.demo ? "演示结果" : isPublished ? "公开结果" : "导入结果"}
               </p>
             </div>
             <a
@@ -1451,8 +1559,27 @@ export default function App() {
               </strong>
             </div>
           </div>
+          <p className="dialog-footnote">正式 Verify 静态得分 {detail.staticScore ?? "—"}</p>
+          {detail.coreStaticEvidence && (
+            <p className="dialog-footnote">
+              静态得分（核心实验分） {formatCoreScore(detail.coreStaticScore)}/100 ·{" "}
+              {detail.coreStaticEvidence.evidenceStatus === "missing_reference"
+                ? "缺少可比参考，记实验性 0 分"
+                : Object.entries(coreSubscoreLabels).map(([key, label]) =>
+                  `${label} ${formatCoreScore(detail.coreStaticEvidence!.subscores[key as keyof CoreStaticEvidence["subscores"]])}`
+                ).join(" · ")}
+              {detail.coreStaticEvidence.sourceBinding === "local_candidate_only" &&
+                detail.coreStaticEvidence.evidenceStatus !== "missing_reference" && " · 基于当前候选源码"}
+            </p>
+          )}
+          {detail.probeVerification && (
+            <p className="dialog-footnote">
+              探测核验得分 {detail.probeVerificationScore ?? "—"}/100 · {detail.probeVerification.dataset} ·{" "}
+              {probeReasons[detail.probeVerification.reason] ?? "探测未完成"}
+            </p>
+          )}
           <h3 className="detail-table-title">各数据集完整指标</h3>
-          <div className="table-scroll">
+          <div className="table-scroll" role="region" aria-label="各数据集完整指标" tabIndex={0}>
             <table className="detail-table">
               <thead>
                 <tr>

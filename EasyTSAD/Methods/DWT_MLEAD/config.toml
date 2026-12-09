@@ -1,0 +1,29 @@
+[Model_Params.Default]
+start_level = 3
+quantile_epsilon = 0.01
+random_state = 42
+use_column_index = 0
+quantile_boundary_type = "percentile"
+wavelet = "haar"
+dwt_mode = "periodic"
+window_policy = "max(2, max_level - level - start_level + 1)"
+window_stride = 1
+track_coefs = true
+output = "point_anomaly_scores"
+score_direction = "higher_is_more_anomalous"
+
+[Model_Params.NAB]
+start_level = 5
+quantile_boundary_type = "percentile"
+cluster_threshold_B = 3.5
+
+[Model_Params.A3]
+start_level = 7
+quantile_boundary_type = "percentile"
+cluster_threshold_B = 1
+
+[Data_Params]
+input_dimensionality = "univariate"
+selected_channel = 0
+padding = "periodic"
+ignore_padded_points = true

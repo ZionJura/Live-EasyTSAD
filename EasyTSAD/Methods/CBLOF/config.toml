@@ -1,0 +1,17 @@
+[Model_Params.Default]
+# PyOD CBLOF defaults at selected_commit in reproduction/source.json.
+contamination = 0.1
+n_clusters = 8
+alpha = 0.9
+beta = 5
+use_weights = false
+check_estimator = false
+random_state = "None"
+# Generic TSAD adapter fallback for a tabular estimator: one observation per timestamp.
+window_size = 1
+stride = 1
+
+[Data_Params]
+preprocessing = "none"
+fit_data = "numeric training observations"
+score_alignment = "one decision score aligned to each input timestamp"

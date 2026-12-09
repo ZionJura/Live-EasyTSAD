@@ -1,0 +1,66 @@
+[Model_Params.Default]
+lr = 0.0001
+num_epochs = 5
+k = 1.0
+win_size = 100
+input_c = 38
+output_c = 38
+batch_size = 32
+d_model = 512
+n_heads = 8
+e_layers = 3
+d_ff = 512
+dropout = 0.0
+attn_s_in = true
+activation = "gelu"
+is_single_coords = true
+anomaly_ratio = 0.5
+k1 = 0.05
+k2 = 0.7
+k3 = 0.001
+k4 = 1.0
+lr_g = 0.01
+t_t = 1000.0
+t_s = 0.1
+
+[Model_Params.SMD]
+num_epochs = 10
+batch_size = 64
+input_c = 38
+output_c = 38
+anomaly_ratio = 0.5
+
+[Model_Params.MSL]
+num_epochs = 10
+batch_size = 64
+input_c = 55
+output_c = 55
+anomaly_ratio = 1.0
+
+[Model_Params.SMAP]
+num_epochs = 10
+batch_size = 64
+input_c = 25
+output_c = 25
+anomaly_ratio = 1.0
+
+[Model_Params.SWaT]
+num_epochs = 10
+batch_size = 64
+win_size = 150
+input_c = 51
+output_c = 51
+anomaly_ratio = 1.0
+
+[Model_Params.PSM]
+num_epochs = 10
+batch_size = 64
+input_c = 25
+output_c = 25
+anomaly_ratio = 1.0
+
+[Model_Params."SMD+"]
+batch_size = 64
+input_c = 38
+output_c = 38
+anomaly_ratio = 0.5

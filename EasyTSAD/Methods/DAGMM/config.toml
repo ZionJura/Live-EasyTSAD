@@ -1,0 +1,24 @@
+[Model_Params.Default]
+# Audited fallback: sklearn.mixture.GaussianMixture, not the unavailable DAGMM neural implementation.
+n_components = 1
+covariance_type = "full"
+tol = 0.001
+reg_covar = 0.000001
+max_iter = 100
+n_init = 1
+init_params = "kmeans"
+random_state = 0
+warm_start = false
+verbose = 0
+verbose_interval = 10
+
+# Scoring/alignment conventions used by the controlled estimator adapter.
+score_direction = "higher_is_more_anomalous"
+score_method = "negative_log_likelihood"
+window = 1
+stride = 1
+
+[Data_Params]
+# GaussianMixture consumes one numeric feature per time point for the UTS/naive protocol.
+preprocessing = "none"
+fit_scope = "training_only"

@@ -1,0 +1,17 @@
+[Model_Params.Default]
+seq_len = 100
+horizon = 0
+moving_avg = 25
+individual = false
+norm = true
+batch_size = 128
+num_epochs = 1
+lr = 0.0001
+lradj = "type1"
+patience = 3
+seed = 2021
+train_ratio = 0.8
+train_stride = 1
+score_stride = 100
+optimizer = "Adam"
+loss = "MSE"

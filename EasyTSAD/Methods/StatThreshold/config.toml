@@ -1,0 +1,3 @@
+# TAB launches Merlion StatThreshold with no model hyperparameter overrides.
+# Its unpinned external package supplies the detector defaults.
+[Model_Params.Default]

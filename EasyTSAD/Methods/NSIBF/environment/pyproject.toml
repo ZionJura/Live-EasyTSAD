@@ -1,0 +1,17 @@
+[project]
+name = "nsibf-environment"
+version = "0.1.0"
+requires-python = ">=3.10,<3.11"
+dependencies = [
+    "tensorflow==2.15.1",
+    "torch==2.2.2",
+    "numpy==1.23.5",
+    "pandas==1.5.3",
+    "scipy==1.10.1",
+    "matplotlib==3.7.5",
+    "filterpy==1.4.5",
+    "scikit-learn==1.2.2",
+    "toml>=0.10.2",
+    "tqdm>=4.60",
+    "statsmodels==0.14.4",
+]

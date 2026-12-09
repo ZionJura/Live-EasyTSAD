@@ -1,0 +1,50 @@
+[Model_Params.Default]
+model = "MAF"
+n_blocks = 1
+input_size = 1
+hidden_size = 32
+n_hidden = 1
+batch_norm = false
+window_size = 60
+stride_size = 10
+batch_size = 512
+train_split = 0.6
+lr = 0.002
+weight_decay = 0.0005
+epochs = 40
+seed = 15
+dropout = 0.0
+attention_dropout = 0.2
+grad_clip_value = 1.0
+optimizer = "Adam"
+checkpoint_selection = "last_epoch"
+score_alignment = "window_end"
+
+[Model_Params.SWaT]
+n_blocks = 1
+batch_size = 512
+train_split = 0.8
+
+[Model_Params.WADI]
+n_blocks = 2
+batch_size = 256
+train_split = 0.6
+
+[Model_Params.MSL]
+n_blocks = 2
+batch_size = 256
+train_split = 0.6
+
+[Model_Params.SMD]
+n_blocks = 2
+batch_size = 256
+train_split = 0.6
+
+[Model_Params.PSM]
+n_blocks = 2
+batch_size = 256
+train_split = 0.6
+
+[Data_Params]
+preprocess = "raw"
+fit = "train"

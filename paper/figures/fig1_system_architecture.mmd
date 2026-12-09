@@ -1,0 +1,7 @@
+flowchart TB
+  L0["L0 EasyTSAD base<br/>Controller · DataFactory · TrainingSchema<br/>Evaluations · Methods · Exptools · Plots · Runtime"]
+  L1["L1 Agentic Harness automation<br/>EasyTSAD/Harness/tsad_harness<br/>Harness/tasks/&lt;Method&gt; · scripts/harness · envs/registry.toml"]
+  L2["L2 Verify multi-layer checks<br/>verify/ · scripts/probe_verify.py<br/>probe · static evidence · dynamic execution · SHA-256"]
+  L3["L3 Versioned release governance<br/>LiveLeaderBoard/pipeline · LiveLeaderBoard/catalog.toml<br/>leaderboard/artifacts · publish / rollback"]
+  L4["L4 Public leaderboard + API<br/>leaderboard/public · leaderboard/dist<br/>benchmark.json · HTTP/HTTPS entry points"]
+  L0 --> L1 --> L2 --> L3 --> L4

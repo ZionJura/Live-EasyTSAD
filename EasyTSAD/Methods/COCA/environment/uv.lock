@@ -1,0 +1,649 @@
+version = 1
+revision = 3
+requires-python = "==3.9.*"
+resolution-markers = [
+    "platform_machine == 'x86_64' and sys_platform == 'linux'",
+]
+supported-markers = [
+    "platform_machine == 'x86_64' and sys_platform == 'linux'",
+]
+
+[[package]]
+name = "asttokens"
+version = "3.0.2"
+source = { registry = "wheels" }
+wheels = [
+    { path = "asttokens-3.0.2-py3-none-any.whl" },
+]
+
+[[package]]
+name = "certifi"
+version = "2026.11.20"
+source = { registry = "wheels" }
+wheels = [
+    { path = "certifi-2026.11.20-py3-none-any.whl" },
+]
+
+[[package]]
+name = "charset-normalizer"
+version = "3.5.3"
+source = { registry = "wheels" }
+wheels = [
+    { path = "charset_normalizer-3.5.3-py3-none-any.whl" },
+]
+
+[[package]]
+name = "coca-reproduction"
+version = "0.1.0"
+source = { virtual = "." }
+dependencies = [
+    { name = "ipython", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "matplotlib", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "numpy", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "pandas", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "requests", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "salesforce-merlion", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "scikit-learn", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "scipy", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "setuptools", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "statsmodels", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "toml", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "torch", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "tqdm", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "tsaug", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "ipython", specifier = "<9" },
+    { name = "matplotlib", specifier = "==3.5.1" },
+    { name = "numpy", specifier = "==1.22.1" },
+    { name = "pandas", specifier = "==1.4.0" },
+    { name = "requests" },
+    { name = "salesforce-merlion", specifier = "==1.1.1" },
+    { name = "scikit-learn", specifier = "==1.0.2" },
+    { name = "scipy", specifier = "==1.7.3" },
+    { name = "setuptools", specifier = "<81" },
+    { name = "statsmodels" },
+    { name = "toml", specifier = ">=0.10.2" },
+    { name = "torch", specifier = "==1.10.2+cu113" },
+    { name = "tqdm", specifier = "==4.62.3" },
+    { name = "tsaug" },
+]
+
+[[package]]
+name = "cycler"
+version = "0.12.1"
+source = { registry = "../../../artifacts/zzr2-py39-dependencies/ALoRa_T/wheels" }
+wheels = [
+    { path = "cycler-0.12.1-py3-none-any.whl" },
+]
+
+[[package]]
+name = "cython"
+version = "3.3.2"
+source = { registry = "wheels" }
+wheels = [
+    { path = "cython-3.3.2-cp39-cp39-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl" },
+]
+
+[[package]]
+name = "decorator"
+version = "5.3.2"
+source = { registry = "wheels" }
+wheels = [
+    { path = "decorator-5.3.2-py3-none-any.whl" },
+]
+
+[[package]]
+name = "dill"
+version = "0.4.1"
+source = { registry = "wheels" }
+wheels = [
+    { path = "dill-0.4.1-py3-none-any.whl" },
+]
+
+[[package]]
+name = "exceptiongroup"
+version = "1.3.2"
+source = { registry = "wheels" }
+dependencies = [
+    { name = "typing-extensions", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+]
+wheels = [
+    { path = "exceptiongroup-1.3.2-py3-none-any.whl" },
+]
+
+[[package]]
+name = "executing"
+version = "2.3.0"
+source = { registry = "wheels" }
+wheels = [
+    { path = "executing-2.3.0-py3-none-any.whl" },
+]
+
+[[package]]
+name = "fonttools"
+version = "4.60.2"
+source = { registry = "../../../artifacts/zzr2-py39-dependencies/ALoRa_T/wheels" }
+wheels = [
+    { path = "fonttools-4.60.2-cp39-cp39-manylinux2014_x86_64.manylinux_2_17_x86_64.whl" },
+]
+
+[[package]]
+name = "gitdb"
+version = "4.0.12"
+source = { registry = "wheels" }
+dependencies = [
+    { name = "smmap", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+]
+wheels = [
+    { path = "gitdb-4.0.12-py3-none-any.whl" },
+]
+
+[[package]]
+name = "gitpython"
+version = "3.2.1"
+source = { registry = "wheels" }
+dependencies = [
+    { name = "gitdb", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "typing-extensions", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+]
+wheels = [
+    { path = "gitpython-3.2.1-py3-none-any.whl" },
+]
+
+[[package]]
+name = "idna"
+version = "3.20"
+source = { registry = "wheels" }
+wheels = [
+    { path = "idna-3.20-py3-none-any.whl" },
+]
+
+[[package]]
+name = "iniconfig"
+version = "2.1.0"
+source = { registry = "wheels" }
+wheels = [
+    { path = "iniconfig-2.1.0-py3-none-any.whl" },
+]
+
+[[package]]
+name = "ipython"
+version = "8.18.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "decorator", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "exceptiongroup", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "jedi", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "matplotlib-inline", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "pexpect", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "prompt-toolkit", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "pygments", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "stack-data", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "traitlets", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "typing-extensions", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/b1/b9/3ba6c45a6df813c09a48bac313c22ff83efa26cbb55011218d925a46e2ad/ipython-8.18.1.tar.gz", hash = "sha256:ca6f079bb33457c66e233e4580ebfc4128855b4cf6370dddd73842a9563e8a27", size = 5486330, upload-time = "2023-11-27T09:58:34.596Z" }
+wheels = [
+    { url = "file:///workspace/easytsad-orchestrator/agents/zzr2-gpu/coca-staging/wheels/ipython-8.18.1-py3-none-any.whl", hash = "sha256:e8267419d72d81955ec1177f8a29aaa90ac80ad647499201119e2f05e99aa397", size = 808161, upload-time = "2023-11-27T09:58:30.538Z" },
+]
+
+[[package]]
+name = "jedi"
+version = "0.19.2"
+source = { registry = "wheels" }
+dependencies = [
+    { name = "parso", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+]
+wheels = [
+    { path = "jedi-0.19.2-py2.py3-none-any.whl" },
+]
+
+[[package]]
+name = "joblib"
+version = "1.5.3"
+source = { registry = "../../../artifacts/zzr2-py39-dependencies/ALoRa_T/wheels" }
+wheels = [
+    { path = "joblib-1.5.3-py3-none-any.whl" },
+]
+
+[[package]]
+name = "kiwisolver"
+version = "1.4.7"
+source = { registry = "../../../artifacts/zzr2-py39-dependencies/ALoRa_T/wheels" }
+wheels = [
+    { path = "kiwisolver-1.4.7-cp39-cp39-manylinux_2_12_x86_64.manylinux2010_x86_64.whl" },
+]
+
+[[package]]
+name = "lightgbm"
+version = "4.6.0"
+source = { registry = "wheels" }
+dependencies = [
+    { name = "numpy", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "scipy", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+]
+wheels = [
+    { path = "lightgbm-4.6.0-py3-none-manylinux_2_28_x86_64.whl" },
+]
+
+[[package]]
+name = "matplotlib"
+version = "3.5.1"
+source = { registry = "wheels" }
+dependencies = [
+    { name = "cycler", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "fonttools", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "kiwisolver", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "numpy", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "packaging", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "pillow", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "pyparsing", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "python-dateutil", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+]
+wheels = [
+    { path = "matplotlib-3.5.1-cp39-cp39-manylinux_2_5_x86_64.manylinux1_x86_64.whl" },
+]
+
+[[package]]
+name = "matplotlib-inline"
+version = "0.2.2"
+source = { registry = "wheels" }
+dependencies = [
+    { name = "traitlets", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+]
+wheels = [
+    { path = "matplotlib_inline-0.2.2-py3-none-any.whl" },
+]
+
+[[package]]
+name = "numpy"
+version = "1.22.1"
+source = { registry = "wheels" }
+wheels = [
+    { path = "numpy-1.22.1-cp39-cp39-manylinux_2_17_x86_64.manylinux2014_x86_64.whl" },
+]
+
+[[package]]
+name = "packaging"
+version = "26.3"
+source = { registry = "../../../artifacts/zzr2-py39-dependencies/ALoRa_T/wheels" }
+wheels = [
+    { path = "packaging-26.3-py3-none-any.whl" },
+]
+
+[[package]]
+name = "pandas"
+version = "1.4.0"
+source = { registry = "wheels" }
+dependencies = [
+    { name = "numpy", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "python-dateutil", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "pytz", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+]
+wheels = [
+    { path = "pandas-1.4.0-cp39-cp39-manylinux_2_17_x86_64.manylinux2014_x86_64.whl" },
+]
+
+[[package]]
+name = "parso"
+version = "0.8.7"
+source = { registry = "wheels" }
+wheels = [
+    { path = "parso-0.8.7-py2.py3-none-any.whl" },
+]
+
+[[package]]
+name = "patsy"
+version = "1.0.3"
+source = { registry = "../../../artifacts/zzr2-py39-dependencies/ALoRa_T/wheels" }
+dependencies = [
+    { name = "numpy", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "packaging", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+]
+wheels = [
+    { path = "patsy-1.0.3-py2.py3-none-any.whl" },
+]
+
+[[package]]
+name = "pexpect"
+version = "4.9.0"
+source = { registry = "wheels" }
+dependencies = [
+    { name = "ptyprocess", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+]
+wheels = [
+    { path = "pexpect-4.9.0-py2.py3-none-any.whl" },
+]
+
+[[package]]
+name = "pillow"
+version = "9.5.0"
+source = { registry = "../../../artifacts/zzr2-py39-dependencies/ALoRa_T/wheels" }
+wheels = [
+    { path = "Pillow-9.5.0-cp39-cp39-manylinux_2_28_x86_64.whl" },
+]
+
+[[package]]
+name = "pluggy"
+version = "1.6.0"
+source = { registry = "wheels" }
+wheels = [
+    { path = "pluggy-1.6.0-py3-none-any.whl" },
+]
+
+[[package]]
+name = "prompt-toolkit"
+version = "3.0.52"
+source = { registry = "wheels" }
+dependencies = [
+    { name = "wcwidth", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+]
+wheels = [
+    { path = "prompt_toolkit-3.0.52-py3-none-any.whl" },
+]
+
+[[package]]
+name = "ptyprocess"
+version = "0.7.0"
+source = { registry = "wheels" }
+wheels = [
+    { path = "ptyprocess-0.7.0-py2.py3-none-any.whl" },
+]
+
+[[package]]
+name = "pure-eval"
+version = "0.2.4"
+source = { registry = "wheels" }
+wheels = [
+    { path = "pure_eval-0.2.4-py3-none-any.whl" },
+]
+
+[[package]]
+name = "py4j"
+version = "0.10.9.9"
+source = { registry = "wheels" }
+wheels = [
+    { path = "py4j-0.10.9.9-py2.py3-none-any.whl" },
+]
+
+[[package]]
+name = "pygments"
+version = "2.21.0"
+source = { registry = "wheels" }
+wheels = [
+    { path = "pygments-2.21.0-py3-none-any.whl" },
+]
+
+[[package]]
+name = "pyparsing"
+version = "3.3.3"
+source = { registry = "../../../artifacts/zzr2-py39-dependencies/ALoRa_T/wheels" }
+wheels = [
+    { path = "pyparsing-3.3.3-py3-none-any.whl" },
+]
+
+[[package]]
+name = "pytest"
+version = "8.4.2"
+source = { registry = "wheels" }
+dependencies = [
+    { name = "exceptiongroup", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "iniconfig", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "packaging", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "pluggy", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "pygments", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "tomli", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+]
+wheels = [
+    { path = "pytest-8.4.2-py3-none-any.whl" },
+]
+
+[[package]]
+name = "python-dateutil"
+version = "3.0.0"
+source = { registry = "../../../artifacts/zzr2-py39-dependencies/ALoRa_T/wheels" }
+dependencies = [
+    { name = "six", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "tzdata", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+]
+wheels = [
+    { path = "python_dateutil-3.0.0-py2.py3-none-any.whl" },
+]
+
+[[package]]
+name = "pytz"
+version = "2026.6"
+source = { registry = "../../../artifacts/zzr2-py39-dependencies/ALoRa_T/wheels" }
+wheels = [
+    { path = "pytz-2026.6-py2.py3-none-any.whl" },
+]
+
+[[package]]
+name = "requests"
+version = "2.32.5"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "certifi", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "charset-normalizer", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "idna", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "urllib3", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/c9/74/b3ff8e6c8446842c3f5c837e9c3dfcfe2018ea6ecef224c710c85ef728f4/requests-2.32.5.tar.gz", hash = "sha256:dbba0bac56e100853db0ea71b82b4dfd5fe2bf6d3754a8893c3af500cec7d7cf", size = 134517, upload-time = "2025-08-18T20:46:02.573Z" }
+wheels = [
+    { url = "file:///workspace/easytsad-orchestrator/agents/zzr2-gpu/coca-staging/wheels/requests-2.32.5-py3-none-any.whl", hash = "sha256:2462f94637a34fd532264295e186976db0f5d453d1cdd31473c85a6a161affb6", size = 64738, upload-time = "2025-08-18T20:46:00.542Z" },
+]
+
+[[package]]
+name = "salesforce-merlion"
+version = "1.1.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "cython", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "dill", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "gitpython", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "lightgbm", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "matplotlib", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "numpy", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "packaging", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "pandas", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "py4j", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "pytest", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "scikit-learn", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "scipy", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "statsmodels", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "tqdm", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "wheel", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/38/93/f459fe34bd292510cdedcbb1fa1720dd5812b8825f643d9c156dfb6cc202/salesforce-merlion-1.1.1.tar.gz", hash = "sha256:4b25e50c2cd9c91c6fb78a44196b8590c59ffe82019d7f02224fe4d0bee8a0d1", size = 514764, upload-time = "2022-01-18T19:15:23.194Z" }
+wheels = [
+    { url = "file:///workspace/easytsad-orchestrator/agents/zzr2-gpu/coca-staging/wheels/salesforce_merlion-1.1.1-py3-none-any.whl", hash = "sha256:565eefae8a5270459918283f886cfa180fc546937e2e0416d6502422352e648d", size = 557867, upload-time = "2022-01-18T19:15:21.268Z" },
+]
+
+[[package]]
+name = "scikit-learn"
+version = "1.0.2"
+source = { registry = "../../../artifacts/zzr2-py39-dependencies/ALoRa_T/wheels" }
+dependencies = [
+    { name = "joblib", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "numpy", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "scipy", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "threadpoolctl", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+]
+wheels = [
+    { path = "scikit_learn-1.0.2-cp39-cp39-manylinux_2_17_x86_64.manylinux2014_x86_64.whl" },
+]
+
+[[package]]
+name = "scipy"
+version = "1.7.3"
+source = { registry = "../../../artifacts/zzr2-py39-dependencies/ALoRa_T/wheels" }
+dependencies = [
+    { name = "numpy", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+]
+wheels = [
+    { path = "scipy-1.7.3-cp39-cp39-manylinux_2_17_x86_64.manylinux2014_x86_64.whl" },
+]
+
+[[package]]
+name = "setuptools"
+version = "80.10.2"
+source = { registry = "wheels" }
+wheels = [
+    { path = "setuptools-80.10.2-py3-none-any.whl" },
+]
+
+[[package]]
+name = "six"
+version = "1.17.0"
+source = { registry = "../../../artifacts/zzr2-py39-dependencies/ALoRa_T/wheels" }
+wheels = [
+    { path = "six-1.17.0-py2.py3-none-any.whl" },
+]
+
+[[package]]
+name = "smmap"
+version = "5.0.3"
+source = { registry = "wheels" }
+wheels = [
+    { path = "smmap-5.0.3-py3-none-any.whl" },
+]
+
+[[package]]
+name = "stack-data"
+version = "0.6.3"
+source = { registry = "wheels" }
+dependencies = [
+    { name = "asttokens", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "executing", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "pure-eval", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+]
+wheels = [
+    { path = "stack_data-0.6.3-py3-none-any.whl" },
+]
+
+[[package]]
+name = "statsmodels"
+version = "0.14.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpy", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "packaging", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "pandas", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "patsy", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "scipy", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/4b/80/c4e279a6a13468ae2f1f01af2a07ddb44f397ac4d7636af13c5b3b83dde1/statsmodels-0.14.1.tar.gz", hash = "sha256:2260efdc1ef89f39c670a0bd8151b1d0843567781bcafec6cda0534eb47a94f6", size = 20309647, upload-time = "2023-12-14T14:54:40.831Z" }
+wheels = [
+    { url = "file:///workspace/easytsad-orchestrator/agents/zzr2-gpu/coca-staging/wheels/statsmodels-0.14.1-cp39-cp39-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:eefa5bcff335440ee93e28745eab63559a20cd34eea0375c66d96b016de909b3", size = 10840978, upload-time = "2023-12-14T20:27:59.625Z" },
+]
+
+[[package]]
+name = "threadpoolctl"
+version = "3.7.0"
+source = { registry = "../../../artifacts/zzr2-py39-dependencies/ALoRa_T/wheels" }
+wheels = [
+    { path = "threadpoolctl-3.7.0-py3-none-any.whl" },
+]
+
+[[package]]
+name = "toml"
+version = "0.10.2"
+source = { registry = "../../../artifacts/zzr2-py39-dependencies/ALoRa_T/wheels" }
+wheels = [
+    { path = "toml-0.10.2-py2.py3-none-any.whl" },
+]
+
+[[package]]
+name = "tomli"
+version = "2.5.0"
+source = { registry = "wheels" }
+wheels = [
+    { path = "tomli-2.5.0-py3-none-any.whl" },
+]
+
+[[package]]
+name = "torch"
+version = "1.10.2+cu113"
+source = { registry = "../../../artifacts/zzr2-py39-dependencies/ALoRa_T/wheels" }
+dependencies = [
+    { name = "typing-extensions", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+]
+wheels = [
+    { path = "torch-1.10.2+cu113-cp39-cp39-linux_x86_64.whl" },
+]
+
+[[package]]
+name = "tqdm"
+version = "4.62.3"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/e3/c1/b3e42d5b659ca598508e2a9ef315d5eef0a970f874ef9d3b38d4578765bd/tqdm-4.62.3.tar.gz", hash = "sha256:d359de7217506c9851b7869f3708d8ee53ed70a1b8edbba4dbcb47442592920d", size = 167952, upload-time = "2021-09-20T15:11:18.086Z" }
+wheels = [
+    { url = "file:///workspace/easytsad-orchestrator/agents/zzr2-gpu/coca-staging/wheels/tqdm-4.62.3-py2.py3-none-any.whl", hash = "sha256:8dd278a422499cd6b727e6ae4061c40b48fce8b76d1ccbf5d34fca9b7f925b0c", size = 76208, upload-time = "2021-09-20T15:11:15.034Z" },
+]
+
+[[package]]
+name = "traitlets"
+version = "5.15.1"
+source = { registry = "wheels" }
+wheels = [
+    { path = "traitlets-5.15.1-py3-none-any.whl" },
+]
+
+[[package]]
+name = "tsaug"
+version = "0.2.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpy", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "scipy", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/e8/25/cc4f9240f185ba2ac163cac88902d7930c9e73cc6b6eaa02e91ed418c937/tsaug-0.2.1.tar.gz", hash = "sha256:8d3a135e817ec287e519a0f9582fdfe371b2c6ac3d30ca59dbcaf4099e98e3a5", size = 23128, upload-time = "2020-04-17T02:50:26.689Z" }
+wheels = [
+    { url = "file:///workspace/easytsad-orchestrator/agents/zzr2-gpu/coca-staging/wheels/tsaug-0.2.1-py3-none-any.whl", hash = "sha256:ffd2ae4272815ad168383950749e4158c6559cbdb2a8ac098f1542f0fd8c2066", size = 32470, upload-time = "2020-04-17T02:50:25.802Z" },
+]
+
+[[package]]
+name = "typing-extensions"
+version = "4.16.0"
+source = { registry = "../../../artifacts/zzr2-py39-dependencies/ALoRa_T/wheels" }
+wheels = [
+    { path = "typing_extensions-4.16.0-py3-none-any.whl" },
+]
+
+[[package]]
+name = "tzdata"
+version = "2026.6"
+source = { registry = "../../../artifacts/zzr2-py39-dependencies/ALoRa_T/wheels" }
+wheels = [
+    { path = "tzdata-2026.6-py2.py3-none-any.whl" },
+]
+
+[[package]]
+name = "urllib3"
+version = "2.6.3"
+source = { registry = "wheels" }
+wheels = [
+    { path = "urllib3-2.6.3-py3-none-any.whl" },
+]
+
+[[package]]
+name = "wcwidth"
+version = "0.9.5"
+source = { registry = "wheels" }
+wheels = [
+    { path = "wcwidth-0.9.5-py3-none-any.whl" },
+]
+
+[[package]]
+name = "wheel"
+version = "0.48.0"
+source = { registry = "wheels" }
+dependencies = [
+    { name = "packaging", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+]
+wheels = [
+    { path = "wheel-0.48.0-py3-none-any.whl" },
+]

@@ -36,6 +36,7 @@ import os
 from ...Exptools import EarlyStoppingTorch
 
 from .. import BaseMethod
+from ...Runtime.Progress import progress_iter
 from .TSDataset import OneByOneTrainDataset, AllInOneTrainDataset
 from .Model import *
 
@@ -86,7 +87,9 @@ class SRCNN(BaseMethod):
             self.model.train()
             train_loss = 0
             loop = tqdm.tqdm(enumerate(train_loader),total=len(train_loader),leave=True)
-            for idx, (x, target) in loop:
+            for idx, (x, target) in progress_iter(
+                loop, "fit", unit="batch", total=len(train_loader), epoch=epoch, epochs=self.epochs
+            ):
                 x, target = x.float().to(self.device), target.float().to(self.device)
                 self.optimizer.zero_grad()
                 output = self.model(x)
@@ -112,7 +115,9 @@ class SRCNN(BaseMethod):
             self.model.train()
             train_loss = 0
             loop = tqdm.tqdm(enumerate(train_loader),total=len(train_loader),leave=True)
-            for idx, (x, target) in loop:
+            for idx, (x, target) in progress_iter(
+                loop, "fit", unit="batch", total=len(train_loader), epoch=epoch, epochs=self.epochs
+            ):
                 x, target = x.float().to(self.device), target.float().to(self.device)
                 self.optimizer.zero_grad()
                 output = self.model(x)
@@ -153,7 +158,8 @@ class SRCNN(BaseMethod):
         detres = [0] * (win_size - backaddnum)
         scores = [0] * (win_size - backaddnum)
         
-        for pt in range(win_size - backaddnum + back + step, length - back, step):
+        starts = range(win_size - backaddnum + back + step, length - back, step)
+        for pt in progress_iter(starts, "score_windows", unit="window"):
             head = max(0, pt - (win_size - backaddnum))
             tail = min(length, pt)
             wave = np.array(extend_series(value[head:tail + back]))

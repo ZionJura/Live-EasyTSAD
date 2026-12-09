@@ -1,0 +1,62 @@
+[Model_Params.Default]
+lr = 0.0001
+max_steps = 150000
+initial_iter = 0
+summary_steps = 500
+batch_size = 16
+n_features = 512
+patch_size = 4
+d_embed = 512
+n_layer = 6
+n_head = 8
+hidden_dim_rate = 4.0
+dropout = 0.1
+positional_encoding = "none"
+relative_position_embedding = true
+replacing_rate_max = 0.15
+soft_replacing = 0.5
+uniform_replacing = 0.15
+peak_noising = 0.15
+length_adjusting = 0.0
+white_noising = 0.0
+flip_replacing_interval = "all"
+replacing_weight = 0.7
+window_sliding = 16
+loss = "bce"
+grad_clip_norm = 1.0
+optimizer = "AdamW"
+weight_decay = 0.0001
+scheduler = "cosine"
+warmup_fraction = 0.1
+min_lr_ratio = 0.01
+warmup_lr_ratio = 0.001
+
+[Model_Params.SMAP]
+patch_size = 4
+replacing_rate_max = 0.15
+length_adjusting = 0.0
+flip_replacing_interval = "all"
+
+[Model_Params.MSL]
+patch_size = 2
+replacing_rate_max = 0.2
+length_adjusting = 0.0
+flip_replacing_interval = "horizontal"
+
+[Model_Params.SMD]
+patch_size = 4
+replacing_rate_max = 0.2
+length_adjusting = 0.1
+flip_replacing_interval = "all"
+
+[Model_Params.SWaT]
+patch_size = 14
+replacing_rate_max = 0.2
+length_adjusting = 0.1
+flip_replacing_interval = "all"
+
+[Model_Params.WADI]
+patch_size = 8
+replacing_rate_max = 0.15
+length_adjusting = 0.0
+flip_replacing_interval = "all"

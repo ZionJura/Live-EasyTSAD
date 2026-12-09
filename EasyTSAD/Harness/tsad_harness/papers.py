@@ -16,19 +16,23 @@ direct hosts (arXiv, the LLM endpoint) bypass the proxy and GitHub uses it.
 from __future__ import annotations
 
 import difflib
-import http.client
+from http.client import HTTPException
+import io
 import json
 import logging
 import os
 import re
 import shutil
 import subprocess
+import tarfile
+import tempfile
 import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
+from html.parser import HTMLParser
 from pathlib import Path
 
 from .config import HarnessError, load
@@ -40,7 +44,14 @@ KEYS = ("title", "authors", "year", "venue", "arxiv_id", "url", "pdf_url", "abst
 UA = "tsad-harness/0.1"
 ATOM = {"a": "http://www.w3.org/2005/Atom", "arxiv": "http://arxiv.org/schemas/atom"}
 ARXIV_ID_RE = re.compile(r"(?<![\d.])(\d{4}\.\d{4,5}|[a-z\-]+(?:\.[A-Z]{2})?/\d{7})(v\d+)?", re.I)
-GITHUB_RE = re.compile(r"github\.com/([A-Za-z0-9_.\-]+)/([A-Za-z0-9_.\-]+)(?:/tree/([A-Za-z0-9_.\-]+))?")
+# ``GITHUB_RE`` is kept deliberately small because the clone implementation
+# only needs the owner, repository and an optional branch.  Discovery uses
+# ``_github_url_re`` below so links copied from a README can include a blob,
+# tree, commit, issue or query suffix without losing the repository identity.
+GITHUB_RE = re.compile(r"github\.com/([A-Za-z0-9_.\-]+)/([A-Za-z0-9_.\-]+)(?:/tree/([A-Za-z0-9_.\-]+))?", re.I)
+_github_url_re = re.compile(
+    r"(?:(?:https?|git)://)?(?:www\.)?github\.com/"
+    r"([A-Za-z0-9_.\-]+)/([A-Za-z0-9_.\-]+)([^\s<>\"']*)", re.I)
 GITHUB_NON_REPO = {"features", "topics", "orgs", "about", "pricing", "marketplace", "sponsors", "settings", "login"}
 
 
@@ -73,7 +84,7 @@ def http(url: str, *, data: bytes | None = None, headers: dict | None = None,
             if e.code not in (429, 500, 502, 503, 504) or attempt == retries - 1:
                 body = e.read()[:500].decode("utf-8", "replace")
                 raise HarnessError(f"HTTP {e.code} for {url}: {body}") from e
-        except (urllib.error.URLError, http.client.HTTPException, OSError) as e:
+        except (urllib.error.URLError, HTTPException, OSError) as e:
             if attempt == retries - 1:
                 raise HarnessError(f"request failed for {url}: {e}") from e
         time.sleep(3 * (attempt + 1))
@@ -130,18 +141,60 @@ def parse_arxiv_id(text: str) -> str | None:
 
 
 # -------------------------------------------------------------------- GitHub
+def _github_candidate(value: str, *, preserve_branch: bool = True) -> str:
+    """Return a canonical GitHub repository URL for a possibly deep link.
+
+    GitHub links occur in PDF text without a scheme and are frequently copied
+    from ``/blob`` or ``/tree`` pages.  Only the first two path components
+    identify a repository.  A first ``/tree/<branch>`` component is retained
+    because callers can use it to clone the requested branch.  File paths,
+    commits, issues, query strings and fragments are discarded.
+    """
+    value = (value or "").strip().strip("<>").rstrip(".,;:!?)]}"
+                       "'\"")
+    if not value:
+        return ""
+    candidate = value if re.match(r"^[A-Za-z][A-Za-z0-9+.-]*://", value) else "https://" + value
+    try:
+        parsed = urllib.parse.urlsplit(candidate)
+    except ValueError:
+        return ""
+    if parsed.scheme.lower() not in ("http", "https", "git") or \
+            parsed.netloc.lower().removeprefix("www.") != "github.com":
+        return ""
+    parts = [urllib.parse.unquote(part) for part in parsed.path.split("/") if part]
+    if len(parts) < 2:
+        return ""
+    owner, repo = parts[:2]
+    repo = re.sub(r"\.git$", "", repo, flags=re.I)
+    if not repo or owner.lower() in GITHUB_NON_REPO:
+        return ""
+    url = f"https://github.com/{owner}/{repo}"
+    if preserve_branch and len(parts) >= 3 and parts[2].lower() == "tree" and len(parts) >= 4 and parts[3]:
+        branch = urllib.parse.quote(parts[3], safe="._~-")
+        url += f"/tree/{branch}"
+    return url
+
+
 def github_links(text: str) -> list[str]:
-    """Unique `https://github.com/<owner>/<repo>[/tree/<branch>]` links in order of appearance."""
+    """Unique canonical GitHub repository links in order of appearance."""
     out = []
-    text = re.sub(r"(github\.com/\S*[-_/])\s+(?!https?:|github)(?=\w)", r"\1", text or "")   # URL wrapped by the PDF layout
-    for owner, repo, branch in GITHUB_RE.findall(text):
-        repo = re.sub(r"(\.git|[.\-_]+)$", "", repo)
-        if not repo or owner.lower() in GITHUB_NON_REPO:
+    # URL wrapping in extracted PDF text may insert whitespace around ``-`` or
+    # ``_``.  Joining only those characters avoids merging adjacent prose.
+    text = re.sub(r"(github\.com/\S*[-_/])\s+(?!https?:|github)(?=\w)", r"\1", text or "")
+    for match in _github_url_re.finditer(text):
+        url = _github_candidate(match.group(0))
+        if not url:
             continue
-        url = f"https://github.com/{owner}/{repo}" + (f"/tree/{branch}" if branch else "")
-        if not any(u.lower().split("/tree/")[0] == url.lower().split("/tree/")[0] for u in out):
+        root = url.lower().split("/tree/", 1)[0]
+        if not any(u.lower().split("/tree/", 1)[0] == root for u in out):
             out.append(url)
     return out
+
+
+def repository_url(value: str) -> str:
+    """Normalize a supplied GitHub repository link without treating other hosts as GitHub."""
+    return _github_candidate(value)
 
 
 def github_search(query: str, limit: int = 5) -> list[dict]:
@@ -179,7 +232,11 @@ def llm_search(query: str, limit: int = 5) -> list[dict]:
     body = json.dumps({"model": llm["model"], "input": prompt, "tools": [{"type": "web_search"}]}).encode()
     raw = http(llm["base_url"].rstrip("/") + "/responses", data=body, timeout=600, retries=2,
                headers={"Authorization": f"Bearer {cfg.api_key()}", "Content-Type": "application/json"})
-    text = "\n".join(c.get("text", "") for item in json.loads(raw).get("output", [])
+    output = json.loads(raw).get("output", [])
+    if not any(item.get("type") == "web_search_call" for item in output):
+        log.warning("llm search skipped: provider did not execute web_search")
+        return []
+    text = "\n".join(c.get("text", "") for item in output
                      if item.get("type") == "message" for c in item.get("content", []) or [])
     return [record(**{**{k: v for k, v in c.items() if k in KEYS}, "source": "llm"})
             for c in _json_list(text)[:limit] if isinstance(c, dict) and c.get("title")]
@@ -269,17 +326,17 @@ def resolve(*, arxiv: str | None = None, title: str | None = None,
     arxiv = parse_arxiv_id(arxiv) if arxiv else (parse_arxiv_id(url) if url and "arxiv.org" in url else None)
     rec: dict | None = None
     if arxiv:
-        hits = _arxiv_query(id_list=arxiv, max_results=1)
-        if not hits:
-            raise HarnessError(f"arXiv id {arxiv} not found")
-        rec = hits[0]
+        try:
+            hits = _arxiv_query(id_list=arxiv, max_results=1)
+        except Exception as error:
+            log.warning("Initial arXiv lookup deferred to FETCH: %s", error)
+            hits = []
+        rec = hits[0] if hits else record(title=arxiv, arxiv_id=arxiv, source="arxiv-pending")
     elif title:
-        rec = _best_title_match(title, arxiv_search(title, 5, field="ti") or arxiv_search(title, 10))
-        if rec is None:
-            try:
-                rec = _best_title_match(title, llm_search(title, 3), cutoff=0.7)
-            except Exception as e:
-                log.warning("llm search failed: %s", e)
+        try:
+            rec = _best_title_match(title, arxiv_search(title, 5, field="ti") or arxiv_search(title, 10))
+        except Exception as error:
+            log.warning("Initial title lookup deferred to FETCH: %s", error)
         if rec is None:
             rec = record(title=title, source="manual")
     if url and not arxiv:
@@ -353,25 +410,101 @@ def _download_pdf(url: str, dest: Path) -> None:
     dest.write_bytes(data)
 
 
+class PaperPage(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.metadata = {}
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "meta":
+            values = dict(attrs)
+            name = (values.get("name") or "").lower()
+            if name in ("citation_pdf_url", "citation_title") and values.get("content"):
+                self.metadata.setdefault(name, values["content"])
+
+
+def paper_page(url: str, dest: Path) -> dict:
+    """Resolve a direct PDF or a publisher page with standard citation metadata."""
+    data = http(url, timeout=60, headers={"Accept": "application/pdf, text/html"})
+    if data.startswith(b"%PDF"):
+        dest.write_bytes(data)
+        return {"pdf_url": url}
+    page = PaperPage()
+    page.feed(data.decode("utf-8", "replace"))
+    value = page.metadata.get("citation_pdf_url")
+    pdf_url = urllib.parse.urljoin(url, value) if value else ""
+    if not pdf_url or urllib.parse.urlsplit(pdf_url).scheme not in ("https", "http"):
+        raise HarnessError("Paper page does not identify a PDF")
+    _download_pdf(pdf_url, dest)
+    return {"pdf_url": pdf_url, "title": page.metadata.get("citation_title", "")}
+
+
 # ---------------------------------------------------------------------- code
-def clone(url: str, dest_root: Path) -> dict:
-    """`git clone --depth 1` a GitHub link into dest_root/<repo>; reuses an existing clone."""
+class SourceFetchError(HarnessError):
+    pass
+
+
+def clone_archive(owner: str, repo: str, branch: str | None, revision: str | None, dest: Path) -> dict:
+    try:
+        if not revision or not re.fullmatch(r"[0-9a-fA-F]{40}", revision):
+            ref = urllib.parse.quote(revision or branch or "HEAD", safe="")
+            metadata = http(f"https://api.github.com/repos/{owner}/{repo}/commits/{ref}", timeout=30, retries=2)
+            revision = json.loads(metadata)["sha"]
+            if not re.fullmatch(r"[0-9a-fA-F]{40}", revision):
+                raise ValueError("GitHub returned an invalid commit SHA")
+        archive = http(f"https://codeload.github.com/{owner}/{repo}/tar.gz/{revision}", timeout=180)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=dest.parent) as staging:
+            with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as bundle:
+                bundle.extractall(staging, filter="tar")
+            directories = list(Path(staging).iterdir())
+            if len(directories) != 1 or not directories[0].is_dir():
+                raise HarnessError("Unexpected GitHub source archive layout")
+            shutil.move(str(directories[0]), str(dest))
+    except (HarnessError, OSError, ValueError, KeyError, TypeError, tarfile.TarError) as error:
+        raise SourceFetchError(f"GitHub source archive download failed: {error}") from error
+    return {"url": f"https://github.com/{owner}/{repo}", "branch": branch or "",
+            "dir": str(dest), "commit": revision, "transport": "github-archive"}
+
+
+def clone(url: str, dest_root: Path, *, revision: str | None = None) -> dict:
+    """Stage a GitHub repository under dest_root/<repo>."""
     m = GITHUB_RE.search(url)
     if not m:
         raise HarnessError(f"not a GitHub repository URL: {url}")
     owner, repo, branch = m.group(1), re.sub(r"\.git$", "", m.group(2)), m.group(3)
     dest = dest_root / repo
+    if os.environ.get("TSAD_SKIP_GIT") == "1":
+        if dest.exists():
+            with tempfile.TemporaryDirectory(dir=dest_root) as staging:
+                archived = Path(staging) / repo
+                result = clone_archive(owner, repo, branch, revision, archived)
+                shutil.rmtree(dest)
+                archived.rename(dest)
+                return {**result, "dir": str(dest)}
+        return clone_archive(owner, repo, branch, revision, dest)
     env = load().network_env()
     if not (dest / ".git").exists():
         if dest.exists():
             shutil.rmtree(dest)
         cmd = ["git", "clone", "--depth", "1", "--quiet", *(["--branch", branch] if branch else []),
                f"https://github.com/{owner}/{repo}.git", str(dest)]
-        p = subprocess.run(cmd, env={**env, "GIT_TERMINAL_PROMPT": "0"}, capture_output=True, text=True, timeout=900)
-        if p.returncode != 0:
-            raise HarnessError(f"git clone failed: {p.stderr.strip()[-500:]}")
-    commit = subprocess.run(["git", "-C", str(dest), "rev-parse", "HEAD"], capture_output=True,
-                            text=True, env=env).stdout.strip()
+        env["GIT_TERMINAL_PROMPT"] = "0"
+        try:
+            p = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=45)
+        except (OSError, subprocess.TimeoutExpired):
+            p = None
+        if p is None or p.returncode != 0:
+            if dest.exists():
+                shutil.rmtree(dest)
+            return clone_archive(owner, repo, branch, revision, dest)
+    head = subprocess.run(["git", "-C", str(dest), "rev-parse", "--verify", "HEAD"], capture_output=True,
+                          text=True, env=env, timeout=20)
+    commit = head.stdout.strip()
+    if (head.returncode or not re.fullmatch(r"[0-9a-fA-F]{40}", commit)
+            or revision and re.fullmatch(r"[0-9a-fA-F]{40}", revision) and commit.lower() != revision.lower()):
+        shutil.rmtree(dest)
+        return clone_archive(owner, repo, branch, revision, dest)
     return {"url": f"https://github.com/{owner}/{repo}", "branch": branch or "", "dir": str(dest), "commit": commit}
 
 
@@ -390,7 +523,9 @@ def fetch_to(root: Path, rec: dict, *, code_url: str = "", clone_code: bool = Tr
     elif rec["pdf_url"] and not (pdf.exists() and pdf.read_bytes()[:4] == b"%PDF"):   # keep it on a re-run
         _download_pdf(rec["pdf_url"], pdf)
     elif not rec["pdf_url"]:
-        raise HarnessError("paper record has neither pdf_url nor pdf_path")
+        if not rec["url"]:
+            raise HarnessError("paper record has neither pdf_url nor pdf_path")
+        rec.update(paper_page(rec["url"], pdf))
     md, info = pdf_to_markdown(pdf, rec["title"])
     (paper_dir / "paper.md").write_text(md)
     meta["pdf"] = {"path": str(pdf), "bytes": pdf.stat().st_size, "pages": info["pages"]}
@@ -421,11 +556,20 @@ def fetch_to(root: Path, rec: dict, *, code_url: str = "", clone_code: bool = Tr
 def fetch(task: Task) -> dict:
     """FETCH phase for a task: resolve the paper if needed, then `fetch_to(task.dir, ...)`."""
     rec = dict(task.spec.get("paper") or {})
-    if not (rec.get("pdf_url") or rec.get("pdf_path")):
-        rec = _merge(resolve(arxiv=rec.get("arxiv_id") or None, title=rec.get("title") or None,
-                             url=rec.get("url") or None), rec)
-        task.log("fetch/resolved", paper=rec)
-    meta = fetch_to(task.dir, rec, code_url=task.spec.get("code_url", ""))
+    code_url = task.spec.get("code_url", "")
+    code = clone(code_url, task.dir / "code") if code_url else None
+    try:
+        if not (rec.get("pdf_url") or rec.get("pdf_path")):
+            rec = _merge(resolve(arxiv=rec.get("arxiv_id") or None, title=rec.get("title") or None,
+                                 url=rec.get("url") or None), rec)
+            task.log("fetch/resolved", paper=rec)
+        meta = fetch_to(task.dir, rec, code_url=code_url)
+    except Exception as error:
+        if code is None:
+            raise
+        meta = {"fetched_at": now(), "paper": rec, "pdf": None, "markdown": None,
+                "code": code, "code_candidates": [code_url], "errors": [f"paper fetch: {error}"]}
+        (task.dir / "paper" / "meta.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False) + "\n")
     task.log("fetch/done", pdf=meta["pdf"], markdown=meta["markdown"], code=meta["code"],
              code_candidates=meta["code_candidates"], errors=meta["errors"])
     return meta

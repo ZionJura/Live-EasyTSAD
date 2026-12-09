@@ -1,0 +1,17 @@
+[Model_Params.Default]
+batch_size = 70
+window_size = 30
+smoothing_perc = 0.05
+error_buffer = 100
+loss_metric = "mse"
+optimizer = "adam"
+validation_split = 0.2
+dropout = 0.3
+lstm_batch_size = 64
+epochs = 35
+layers = [80, 80]
+patience = 10
+min_delta = 0.0003
+l_s = 250
+n_predictions = 10
+p = 0.13

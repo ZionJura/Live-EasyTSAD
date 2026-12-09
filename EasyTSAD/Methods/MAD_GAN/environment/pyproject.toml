@@ -1,0 +1,28 @@
+[project]
+name = "easytsad-mad-gan"
+version = "0.1.4"
+description = "CUDA research environment proposal for the EasyTSAD MAD-GAN method"
+requires-python = ">=3.11,<3.12"
+dependencies = [
+  "numpy==1.26.4",
+  "pandas==2.1.4",
+  "scipy==1.11.4",
+  "scikit-learn==1.3.2",
+  "matplotlib==3.8.2",
+  "tensorflow==2.15.1",
+  "keras==2.15.0",
+  "h5py==3.10.0",
+  "protobuf<5",
+  "setuptools<82",
+  "toml==0.10.2",
+  "statsmodels==0.14.1",
+  "torch==2.6.0+cu124",
+]
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu124" }
+
+[[tool.uv.index]]
+name = "pytorch-cu124"
+url = "https://download.pytorch.org/whl/cu124"
+explicit = true

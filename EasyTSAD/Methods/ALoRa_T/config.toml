@@ -1,0 +1,78 @@
+[Model_Params.Default]
+lr = 0.0001
+num_epochs = 5
+win_size = 20
+input_c = 38
+output_c = 38
+batch_size = 256
+d_model = 702
+rank_threshold = 0.01
+seed = 52
+train_stride = 1
+test_stride = 1
+e_layers = 3
+n_heads = 8
+dropout = 0.0
+top_k_limit = 512
+token_kernel_size = 3
+lambda_reg = 10.0
+tnn_rank = 1
+geman_gamma = 1.0
+patience = 3
+optimizer = "Adam"
+score = "reconstruction_mse_times_last_layer_attention_rank"
+score_direction = "higher_is_anomalous"
+
+[Model_Params.SMD]
+dataset = "SMD"
+num_epochs = 4
+batch_size = 128
+input_c = 38
+output_c = 38
+win_size = 20
+d_model = 702
+rank_threshold = 0.01
+
+[Model_Params.HAI]
+dataset = "HAI"
+num_epochs = 4
+batch_size = 256
+input_c = 78
+output_c = 78
+win_size = 20
+d_model = 3002
+rank_threshold = 0.2
+
+[Model_Params.SWAT]
+dataset = "SWAT"
+num_epochs = 10
+batch_size = 256
+input_c = 51
+output_c = 51
+win_size = 20
+d_model = 512
+rank_threshold = 0.03
+
+[Model_Params.PSM]
+dataset = "PSM"
+num_epochs = 3
+batch_size = 256
+input_c = 25
+output_c = 25
+win_size = 100
+d_model = 300
+rank_threshold = 0.001
+
+[Model_Params.MSL]
+dataset = "MSL"
+num_epochs = 3
+batch_size = 256
+input_c = 55
+output_c = 55
+win_size = 20
+d_model = 1484
+rank_threshold = 0.03
+
+[Data_Params]
+normalization = "standard"
+fit_on = "train"

@@ -1,0 +1,16 @@
+[Model_Params.Default]
+variant = "uni"
+win_size = 5000
+batch_size = 64
+patch_size = 16
+d_model = 512
+d_proj = 256
+num_layers = 8
+num_heads = 8
+d_ff_dropout = 0.1
+dropout = 0.1
+use_rope = true
+activation = "gelu"
+checkpoint_repo = "thu-sail-lab/Time-RCD"
+checkpoint_uni = "best_model/pretrain_checkpoint_best_uni.pth"
+checkpoint_multi = "best_model/pretrain_checkpoint_best_multi.pth"

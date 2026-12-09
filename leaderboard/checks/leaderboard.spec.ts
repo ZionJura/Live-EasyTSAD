@@ -8,6 +8,12 @@ import {
 } from "../src/data";
 import type { Benchmark } from "../src/data";
 
+test.beforeEach(async ({ page }) => {
+  await page.route("**/benchmark.json", route =>
+    route.fulfill({contentType:"application/json",body:JSON.stringify(demoBenchmark)}),
+  );
+});
+
 const fixture: Benchmark = {
   version: 1,
   demo: false,
@@ -122,7 +128,7 @@ test("task, metric, search, category and matrix persist in a shared URL", async 
     .getByLabel("检测任务")
     .getByRole("button", { name: "单变量异常检测 UTS", exact: true })
     .click();
-  await page.getByLabel("训练范式").selectOption("all_in_one");
+  await page.getByLabel("训练方式").selectOption("all_in_one");
   await page.getByLabel("评测指标", { exact: true }).selectOption("auprc");
   await page.getByRole("button", { name: "结果矩阵", exact: true }).click();
   await page.getByLabel("搜索方法").fill("Times");
@@ -132,7 +138,7 @@ test("task, metric, search, category and matrix persist in a shared URL", async 
     page.getByRole("columnheader", { name: "AIOPS", exact: true }),
   ).toBeVisible();
   await page.reload();
-  await expect(page.getByLabel("训练范式")).toHaveValue("all_in_one");
+  await expect(page.getByLabel("训练方式")).toHaveValue("all_in_one");
   await expect(page.getByLabel("评测指标", { exact: true })).toHaveValue(
     "auprc",
   );
@@ -165,6 +171,47 @@ test("dataset selection recalculates coverage and cannot become empty", async ({
   await page.locator("#dataset-picker").getByLabel("SMD").click();
   await expect(page.locator("#dataset-picker input:checked")).toHaveCount(1);
   await expect(page.getByRole("status")).toContainText("至少保留一个");
+});
+
+test("published MTS rankings default to the standard five through task switches and reset", async ({
+  page,
+}) => {
+  const standard = ["MSL", "PSM-ffill-v1", "SMAP", "SMD", "SWaT"];
+  const benchmark: Benchmark = {
+    ...fixture,
+    methods: [fixture.methods[0]],
+    datasets: [
+      ...[...standard, "PSM"].map((id) => ({ id, task: "mts" as const, domain: "" })),
+      { id: "AIOPS", task: "uts", domain: "" },
+    ],
+    results: [
+      ...standard.map((dataset) => ({
+        method: "A",
+        dataset,
+        schema: "mts" as const,
+        metrics: { event_f1: 0.8 },
+      })),
+      { method: "A", dataset: "AIOPS", schema: "naive", metrics: { event_f1: 0.7 } },
+    ],
+  };
+  await page.route("**/benchmark.json", (route) => route.fulfill({ json: benchmark }));
+  await page.goto("/");
+  const tasks = page.getByLabel("检测任务");
+  const coverage = page.locator("tbody .coverage");
+  await expect(coverage).toHaveText("5/5");
+  await tasks.getByRole("button", { name: "单变量异常检测 UTS" }).click();
+  await expect(coverage).toHaveText("1/1");
+  await tasks.getByRole("button", { name: "多变量异常检测 MTS" }).click();
+  await expect(coverage).toHaveText("5/5");
+  await page.getByRole("button", { name: "自定义数据集" }).click();
+  const legacy = page.locator("#dataset-picker").getByRole("checkbox", { name: "PSM", exact: true });
+  await expect(legacy).not.toBeChecked();
+  await legacy.check();
+  await expect(coverage).toHaveText("5/6");
+  await page.reload();
+  await expect(coverage).toHaveText("5/6");
+  await page.getByRole("button", { name: "重置筛选", exact: true }).click();
+  await expect(coverage).toHaveText("5/5");
 });
 
 test("comparison limits selection and dialog supports keyboard dismissal", async ({

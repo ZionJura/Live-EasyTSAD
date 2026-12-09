@@ -1,0 +1,40 @@
+[Model_Params.Default]
+model = "CNN"
+window_size = 36
+stride = 1
+seed = 0
+temporal = false
+decomposition = false
+segmentation = false
+lamda_t = -0.7
+wavelet_num = 3
+epochs = 50
+batch_size = 128
+learning_rate = 0.001
+optimizer = "Adam"
+validation_split = 0.3
+patience = 5
+
+[Model_Params.samsung]
+window_size = 36
+stride = 1
+
+[Model_Params.energy]
+window_size = 60
+stride = 1
+
+[Model_Params.kpi]
+window_size = 60
+stride = 1
+
+[Model_Params.unsw]
+window_size = 60
+stride = 1
+
+[Model_Params.IoT_fridge]
+window_size = 60
+stride = 1
+
+[Model_Params.IoT_modbus]
+window_size = 60
+stride = 1

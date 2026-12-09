@@ -1,0 +1,24 @@
+[project]
+name = "coinception-environment"
+version = "0.1.0"
+requires-python = ">=3.9,<3.10"
+dependencies = [
+  "torch==2.0.0+cu118",
+  "scikit-learn==0.24.2",
+  "PyWavelets==1.4.1",
+  "numpy==1.23.5",
+  "scipy==1.8.1",
+  "pandas==1.5.3",
+  "Bottleneck==1.3.8",
+  "statsmodels==0.13.5",
+  "matplotlib>=3.5,<3.8",
+  "toml>=0.10.2,<1",
+]
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu118" }
+
+[[tool.uv.index]]
+name = "pytorch-cu118"
+url = "https://download.pytorch.org/whl/cu118"
+explicit = true

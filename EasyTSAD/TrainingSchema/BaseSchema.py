@@ -3,11 +3,14 @@ import toml
 import numpy as np
 import logging
 import json
+import tempfile
+import time
 
 from ..Controller import PathManager
 from ..DataFactory import TSData, LoadData
 from ..Evaluations import Performance
 from ..Runtime.Timer import PerformanceTimer
+from ..Runtime.Progress import observe_progress, phase_reporter
 
 from ..utils import update_nested_dict
 
@@ -104,8 +107,47 @@ class BaseSchema(object):
         Performs the experiment.
         """
         pass
-    
-        
-                
-                
-                
+
+    def _observe(self, event, dataset=None, curve=None, **data):
+        """Optional experiment observer."""
+        observer = getattr(self, "observer", None)
+        if observer is not None:
+            observer(event, dataset=dataset, curve=curve, **data)
+
+    def _run_phase(self, phase, dataset, curve, action, *args, **kwargs):
+        if getattr(self, "observer", None) is None:
+            return action(*args, **kwargs)
+        started = time.monotonic()
+        method = getattr(action, "__self__", None)
+
+        def device():
+            value = getattr(method, "device", None)
+            return str(value) if value is not None else None
+
+        def progress(**data):
+            if data["device"] is None:
+                data["device"] = device()
+            self._observe("method_progress", dataset, curve, phase=phase,
+                          elapsed_s=round(time.monotonic() - started, 2), **data)
+
+        self._observe(phase + "_started", dataset, curve, device=device())
+        with observe_progress(phase_reporter(progress)):
+            result = action(*args, **kwargs)
+        self._observe(phase + "_finished", dataset, curve, device=device(),
+                      elapsed_s=round(time.monotonic() - started, 2))
+        return result
+
+    def _save_score(self, path, score, dataset, curve):
+        """Publish a complete score array before notifying an observer."""
+        directory = os.path.dirname(os.path.abspath(path))
+        fd, temporary = tempfile.mkstemp(prefix=".score-", suffix=".npy", dir=directory)
+        try:
+            with os.fdopen(fd, "wb") as stream:
+                np.save(stream, score, allow_pickle=False)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temporary, path)
+        finally:
+            if os.path.exists(temporary):
+                os.unlink(temporary)
+        self._observe("curve_scored", dataset, curve, score_path=str(path))

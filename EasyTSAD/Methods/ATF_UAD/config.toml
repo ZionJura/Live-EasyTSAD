@@ -1,0 +1,52 @@
+[Model_Params.Default]
+window_size = 10
+stride = 1
+d_model = 64
+batch_size = 128
+learning_rate = 0.05
+beta = 0.5
+sigma = 0.01
+step_size = 2
+time_dropout = 0.1
+frequency_dropout = 0.5
+weight_decay = 0.00001
+scheduler_step_size = 5
+scheduler_gamma = 0.9
+epochs = 10
+patience = 3
+
+[Model_Params.SMD]
+learning_rate = 0.05
+beta = 0.5
+
+[Model_Params.SWaT]
+learning_rate = 0.1
+beta = 0.8
+
+[Model_Params.SMAP]
+learning_rate = 0.05
+beta = 0.5
+
+[Model_Params.WADI]
+learning_rate = 0.05
+beta = 0.2
+
+[Model_Params.MSDS]
+learning_rate = 0.001
+beta = 0.5
+
+[Model_Params.UCR]
+learning_rate = 0.05
+beta = 0.5
+
+[Model_Params.NAB]
+learning_rate = 0.05
+beta = 0.5
+
+[Model_Params.MBA]
+learning_rate = 0.05
+beta = 0.4
+
+[Model_Params.PSM]
+learning_rate = 0.05
+beta = 0.5

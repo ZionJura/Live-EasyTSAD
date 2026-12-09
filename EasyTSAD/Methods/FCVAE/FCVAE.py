@@ -11,6 +11,7 @@ import torchinfo
 import tqdm
 
 from ...DataFactory import TSData
+from ...Runtime.Progress import report_progress
 
 from .Model import CVAE, FCVAEModel
 from .TSDataset import *
@@ -127,6 +128,8 @@ class FCVAE(BaseMethod):
         )
         
         for epoch in range(1, self.hp.epochs + 1):
+            report_progress("fit", unit="batch", completed=0, total=len(train_loader),
+                            epoch=epoch, epochs=self.hp.epochs)
             ## Training
             train_loss = 0
             self.model.train()
@@ -138,6 +141,8 @@ class FCVAE(BaseMethod):
                 loss = self.train(x, y_all, z_all)
                 loss.backward()
                 self.optim.step()
+                report_progress("fit", unit="batch", completed=i + 1, total=len(train_loader),
+                                epoch=epoch, epochs=self.hp.epochs)
                 
                 train_loss += loss.item()
                 
@@ -149,10 +154,14 @@ class FCVAE(BaseMethod):
             valid_loss = 0
             
             loop = tqdm.tqdm(enumerate(valid_loader),total=len(valid_loader),leave=True)
+            report_progress("validate", unit="batch", completed=0, total=len(valid_loader),
+                            epoch=epoch, epochs=self.hp.epochs)
             with torch.no_grad():
                 for i, (x, y_all, z_all) in loop:
                     loss = self.valid(x, y_all, z_all)
                     valid_loss += loss.item()
+                    report_progress("validate", unit="batch", completed=i + 1, total=len(valid_loader),
+                                    epoch=epoch, epochs=self.hp.epochs)
                     
                     loop.set_description(f'Validation Epoch [{epoch}/{self.hp.epochs}]')
                     loop.set_postfix(loss=loss.item(), avg_loss=valid_loss/(i+1))
@@ -180,6 +189,8 @@ class FCVAE(BaseMethod):
         )
         
         for epoch in range(1, self.hp.epochs + 1):
+            report_progress("fit", unit="batch", completed=0, total=len(train_loader),
+                            epoch=epoch, epochs=self.hp.epochs)
             ## Training
             train_loss = 0
             self.model.train()
@@ -191,6 +202,8 @@ class FCVAE(BaseMethod):
                 loss = self.train(x, y_all, z_all)
                 loss.backward()
                 self.optim.step()
+                report_progress("fit", unit="batch", completed=i + 1, total=len(train_loader),
+                                epoch=epoch, epochs=self.hp.epochs)
                 
                 train_loss += loss.item()
                 
@@ -202,10 +215,14 @@ class FCVAE(BaseMethod):
             valid_loss = 0
             
             loop = tqdm.tqdm(enumerate(valid_loader),total=len(valid_loader),leave=True)
+            report_progress("validate", unit="batch", completed=0, total=len(valid_loader),
+                            epoch=epoch, epochs=self.hp.epochs)
             with torch.no_grad():
                 for i, (x, y_all, z_all) in loop:
                     loss = self.train(x, y_all, z_all)
                     valid_loss += loss.item()
+                    report_progress("validate", unit="batch", completed=i + 1, total=len(valid_loader),
+                                    epoch=epoch, epochs=self.hp.epochs)
                     
                     loop.set_description(f'Validation Epoch [{epoch}/{self.hp.epochs}]')
                     loop.set_postfix(loss=loss.item(), avg_loss=valid_loss/(i+1))
@@ -230,6 +247,7 @@ class FCVAE(BaseMethod):
         scores = []
         
         loop = tqdm.tqdm(enumerate(test_loader),total=len(test_loader),leave=True)
+        report_progress("score_windows", unit="batch", completed=0, total=len(test_loader))
         with torch.no_grad():
             for i, (x, y_all, z_all) in loop:
                 x, y_all, z_all = x.to(self.device), y_all.to(self.device), z_all.to(self.device)
@@ -249,6 +267,7 @@ class FCVAE(BaseMethod):
                 # mu_x, var_x, recon_prob, mu_x_test 
                 recon_prob = recon_prob[:, :, -1]
                 scores.append(-1 * recon_prob.squeeze(1).cpu())
+                report_progress("score_windows", unit="batch", completed=i + 1, total=len(test_loader))
                 
         scores = torch.cat(scores, dim=0)
         scores = scores.numpy()
@@ -269,4 +288,3 @@ class FCVAE(BaseMethod):
         model_stats = torchinfo.summary(self.model, (self.hp.batch_size, self.hp.window), verbose=0)
         with open(save_file, 'w') as f:
             f.write(str(model_stats))
-            

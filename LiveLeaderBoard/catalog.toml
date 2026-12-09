@@ -10,42 +10,49 @@ name = "AR"
 family = "深度学习"
 description = "Autoregression (linear, first-order difference)"
 color = "#8c7a5b"
+reproduced_by = "tsad-harness"
 
 [methods.AE]
 name = "AutoEncoder"
 family = "深度学习"
 description = "AutoEncoder reconstruction baseline"
 color = "#a28a68"
+reproduced_by = "tsad-harness"
 
 [methods.Donut]
 name = "Donut"
 family = "深度学习"
 description = "VAE for seasonal KPIs"
 color = "#6f8fae"
+reproduced_by = "tsad-harness"
 
 [methods.LSTMADalpha]
 name = "LSTMAD-α"
 family = "深度学习"
 description = "LSTM anomaly detection, seq2seq"
 color = "#8e7fa8"
+reproduced_by = "tsad-harness"
 
 [methods.LSTMADbeta]
 name = "LSTMAD-β"
 family = "深度学习"
 description = "LSTM anomaly detection, multi-step prediction"
 color = "#7f6f98"
+reproduced_by = "tsad-harness"
 
 [methods.EncDecAD]
 name = "EncDecAD"
 family = "深度学习"
 description = "LSTM encoder-decoder"
 color = "#a77f8a"
+reproduced_by = "tsad-harness"
 
 [methods.SRCNN]
 name = "SR-CNN"
 family = "深度学习"
 description = "Spectral residual + CNN"
 color = "#b2876c"
+reproduced_by = "tsad-harness"
 
 [methods.AnomalyTransformer]
 name = "Anomaly Transformer"
@@ -64,36 +71,50 @@ name = "FCVAE"
 family = "深度学习"
 description = "Frequency-enhanced conditional VAE"
 color = "#9b8a5e"
+reproduced_by = "tsad-harness"
 
 [methods.DCdetector]
 name = "DCdetector"
 family = "深度学习"
 description = "Dual attention contrastive learning"
 color = "#678c73"
+reproduced_by = "tsad-harness"
 
 [methods.TimesNet]
 name = "TimesNet"
 family = "深度学习"
 description = "Temporal 2D-variation modeling"
 color = "#738fb4"
+paper_title = "TimesNet: Temporal 2D-Variation Modeling for General Time Series Analysis"
+paper_url = "https://arxiv.org/abs/2210.02186"
+code_url = "https://github.com/thuml/TimesNet"
+reproduced_by = "tsad-harness"
 
 [methods.FITS]
 name = "FITS"
 family = "深度学习"
 description = "Frequency interpolation, ~10K parameters"
 color = "#9a83ae"
+reproduced_by = "tsad-harness"
 
 [methods.TranAD]
 name = "TranAD"
 family = "深度学习"
 description = "Transformer anomaly detection"
 color = "#b28a66"
+reproduced_by = "tsad-harness"
 
 [methods.CAD]
 name = "CAD"
 family = "深度学习"
 description = "MTS anomaly detection (CAD)"
 color = "#6d8f9e"
+paper_title = "Beyond Sharing: Conflict-Aware Multivariate Time Series Anomaly Detection"
+paper_url = "https://arxiv.org/abs/2308.08915"
+venue = "ESEC/FSE"
+year = 2023
+code_url = "https://github.com/dawnvince/MTS_CAD"
+reproduced_by = "tsad-harness"
 
 [methods.OFA]
 name = "OFA"
@@ -106,6 +127,7 @@ name = "SubLOF"
 family = "传统方法"
 description = "LOF on subsequences"
 color = "#929a70"
+reproduced_by = "tsad-harness"
 
 [methods.SubOCSVM]
 name = "SubOCSVM"
@@ -154,6 +176,273 @@ venue = "arXiv"
 year = 2022
 code_url = "https://github.com/xuhongzuo/deep-iForest"
 reproduced_by = "tsad-harness"
+
+[methods.CrossAD]
+name = "CrossAD"
+family = "深度学习"
+description = "CrossAD reconstructs finer time-series resolutions from coarser average-pooled resoluti..."
+color = "#a15e62"
+paper_title = "CrossAD: Time Series Anomaly Detection with Cross-scale Associations and Cross-window Modeling"
+paper_url = "https://arxiv.org/abs/2510.12489"
+venue = "arXiv"
+year = 2025
+code_url = "https://github.com/decisionintelligence/CrossAD"
+reproduced_by = "tsad-harness"
+
+[methods.VANAD]
+name = "VANAD"
+family = "预训练模型"
+description = "VAN-AD: Visual Masked Autoencoder with Normalizing Flow For Time Series Anomaly Detection"
+color = "#5964a6"
+paper_title = "VAN-AD: Visual Masked Autoencoder with Normalizing Flow For Time Series Anomaly Detection"
+paper_url = "https://arxiv.org/abs/2603.26842"
+venue = "arXiv"
+year = 2026
+code_url = "https://github.com/PenyChen/VAN-AD"
+reproduced_by = "tsad-harness"
+
+[methods.HYDRA]
+name = "HYDRA"
+family = "深度学习"
+description = "HYDRA: A Multi-Level Hierarchy-Driven Approach for Robust Anomaly Detection in Time Series"
+color = "#74b49a"
+paper_title = "HYDRA: A Multi-Level Hierarchy-Driven Approach for Robust Anomaly Detection in Time Series"
+paper_url = "https://dl.acm.org/doi/10.1145/3802074"
+venue = "Proceedings of the ACM on Management of Data (PACMMOD), vol. 4, no. 3, article 197, pp. 1-30"
+year = 2026
+code_url = "https://github.com/TheDatumOrg/HYDRA"
+reproduced_by = "tsad-harness"
+
+[methods.CutAddPaste]
+name = "CutAddPaste"
+family = "深度学习"
+color = "#a86b9e"
+year = "None"
+code_url = "https://github.com/ruiking04/CutAddPaste"
+reproduced_by = "tsad-harness"
+
+[methods.PaAno]
+name = "PaAno"
+family = "深度学习"
+description = "PaAno: Patch-Based Representation Learning for Time-Series Anomaly Detection"
+color = "#a65985"
+paper_title = "PaAno: Patch-Based Representation Learning for Time-Series Anomaly Detection"
+paper_url = "https://arxiv.org/abs/2602.01359"
+venue = "arXiv"
+year = 2026
+code_url = "https://github.com/jinnnju/PaAno"
+reproduced_by = "tsad-harness"
+
+[methods.CoAD]
+name = "CoAD"
+family = "深度学习"
+description = "Bridging Classification and Reconstruction: Cooperative Time Series Anomaly Detection"
+color = "#75b474"
+paper_title = "Bridging Classification and Reconstruction: Cooperative Time Series Anomaly Detection"
+paper_url = "https://arxiv.org/abs/2605.26193"
+venue = "arXiv"
+year = 2026
+code_url = "https://github.com/richard-tang199/CoAD"
+reproduced_by = "tsad-harness"
+
+[methods.LatentFlow]
+name = "LatentFlow"
+family = "深度学习"
+color = "#7ea15e"
+year = "None"
+code_url = "https://github.com/SunboTax/LatentFlow"
+reproduced_by = "tsad-harness"
+
+[methods.DLinear]
+name = "DLinear"
+family = "深度学习"
+description = "Are Transformers Effective for Time Series Forecasting?"
+color = "#8759a6"
+paper_title = "Are Transformers Effective for Time Series Forecasting?"
+paper_url = "https://ojs.aaai.org/index.php/AAAI/article/view/26317"
+year = "None"
+code_url = "https://github.com/decisionintelligence/TAB"
+reproduced_by = "tsad-harness"
+
+[methods.NLinear]
+name = "NLinear"
+family = "深度学习"
+description = "Are Transformers Effective for Time Series Forecasting?"
+color = "#59a675"
+paper_title = "Are Transformers Effective for Time Series Forecasting?"
+paper_url = "https://ojs.aaai.org/index.php/AAAI/article/view/26317"
+year = "None"
+code_url = "https://github.com/decisionintelligence/TAB"
+reproduced_by = "tsad-harness"
+
+[methods.IDK_TS]
+name = "IDK_TS"
+family = "深度学习"
+color = "#74aab4"
+year = "None"
+code_url = "https://github.com/IsolationKernel/Codes"
+reproduced_by = "tsad-harness"
+
+[methods.KAN_AD]
+name = "KAN_AD"
+family = "深度学习"
+description = "KAN-AD: Time Series Anomaly Detection with Kolmogorov-Arnold Networks"
+color = "#6b77a8"
+paper_title = "KAN-AD: Time Series Anomaly Detection with Kolmogorov-Arnold Networks"
+paper_url = "https://arxiv.org/abs/2411.00278"
+venue = "Proceedings of the 42nd International Conference on Machine Learning, PMLR 267:79136-79149, 2025"
+year = 2024
+code_url = "https://github.com/CSTCloudOps/KAN-AD"
+reproduced_by = "tsad-harness"
+
+[methods.VAE]
+name = "VAE"
+family = "深度学习"
+description = "Auto-Encoding Variational Bayes"
+color = "#b4a974"
+paper_title = "Auto-Encoding Variational Bayes"
+paper_url = "https://arxiv.org/abs/1312.6114"
+venue = "arXiv"
+year = 2013
+code_url = "https://github.com/decisionintelligence/TAB"
+reproduced_by = "tsad-harness"
+
+[methods.Adversarial_HMM_augmentation]
+name = "Adversarial_HMM_augmentation"
+family = "深度学习"
+color = "#966979"
+paper_url = "https://doi.org/10.1109/tpami.2023.3303099"
+year = "None"
+code_url = "https://github.com/HHADAdversarialAugmentation/adv_data_aug_hmm"
+reproduced_by = "tsad-harness"
+
+[methods.StatThreshold]
+name = "StatThreshold"
+family = "深度学习"
+description = "Merlion: A Machine Learning Library for Time Series"
+color = "#91b474"
+paper_title = "Merlion: A Machine Learning Library for Time Series"
+paper_url = "https://arxiv.org/abs/2109.09265"
+venue = "arXiv"
+year = 2021
+code_url = "https://github.com/decisionintelligence/TAB"
+reproduced_by = "tsad-harness"
+
+[methods.PRISM]
+name = "PRISM"
+family = "深度学习"
+description = "PRISM: Powerful Time Series to Image (TS2I) Representations for Multivariate Anomaly De..."
+color = "#9fa659"
+paper_title = "PRISM: Powerful Time Series to Image (TS2I) Representations for Multivariate Anomaly Detection"
+paper_url = "https://doi.org/10.1007/978-3-032-37654-1_3"
+year = "None"
+code_url = "https://github.com/Smendowski/PRISM"
+reproduced_by = "tsad-harness"
+
+[methods.ALoRa_T]
+name = "ALoRa_T"
+family = "深度学习"
+description = "Low Rank Transformer for Multivariate Time Series Anomaly Detection and Localization"
+color = "#7859a6"
+paper_title = "Low Rank Transformer for Multivariate Time Series Anomaly Detection and Localization"
+paper_url = "https://openreview.net/forum?id=ZtPIBpVojC"
+year = "None"
+code_url = "https://github.com/CharisShimillas/ALoRa"
+reproduced_by = "tsad-harness"
+
+[methods.COUTA]
+name = "COUTA"
+family = "深度学习"
+description = "Calibrated One-class Classification for Unsupervised Time Series Anomaly Detection"
+color = "#b4ad74"
+paper_title = "Calibrated One-class Classification for Unsupervised Time Series Anomaly Detection"
+paper_url = "https://arxiv.org/abs/2207.12201"
+venue = "arXiv"
+year = 2022
+code_url = "https://github.com/xuhongzuo/couta"
+reproduced_by = "tsad-harness"
+
+[methods.HBOS]
+name = "HBOS"
+family = "深度学习"
+color = "#74b1b4"
+year = "None"
+code_url = "https://github.com/decisionintelligence/TAB"
+reproduced_by = "tsad-harness"
+
+[methods.LODA]
+name = "LODA"
+family = "深度学习"
+description = "Loda: Lightweight on-line detector of anomalies"
+color = "#597ea6"
+paper_title = "Loda: Lightweight on-line detector of anomalies"
+paper_url = "https://doi.org/10.1007/s10994-015-5521-0"
+year = "None"
+code_url = "https://github.com/decisionintelligence/TAB"
+reproduced_by = "tsad-harness"
+
+[methods.SARAD]
+name = "SARAD"
+family = "深度学习"
+color = "#96697a"
+paper_url = "https://openreview.net/forum?id=gmf5Aj01Hz"
+year = "None"
+code_url = "https://github.com/daidahao/SARAD"
+reproduced_by = "tsad-harness"
+
+[methods.MTGFLOW]
+name = "MTGFLOW"
+family = "深度学习"
+description = "Detecting Multivariate Time Series Anomalies with Zero Known Label"
+color = "#91b474"
+paper_title = "Detecting Multivariate Time Series Anomalies with Zero Known Label"
+paper_url = "https://doi.org/10.1609/aaai.v37i4.25623"
+year = "None"
+code_url = "https://github.com/zqhang/MTGFLOW"
+reproduced_by = "tsad-harness"
+
+[methods.KAD_Disformer]
+name = "KAD_Disformer"
+family = "深度学习"
+color = "#9367ad"
+paper_url = "https://doi.org/10.1145/3637528.3671522"
+year = "None"
+code_url = "https://github.com/NetManAIOps/KAD-Disformer"
+reproduced_by = "tsad-harness"
+
+[methods.ZMS]
+name = "ZMS"
+family = "深度学习"
+description = "Merlion: A Machine Learning Library for Time Series"
+color = "#b474b0"
+paper_title = "Merlion: A Machine Learning Library for Time Series"
+paper_url = "https://arxiv.org/abs/2109.09265"
+venue = "arXiv"
+year = 2021
+code_url = "https://github.com/decisionintelligence/TAB"
+reproduced_by = "tsad-harness"
+
+[methods.HCFM]
+name = "HCFM"
+family = "深度学习"
+description = "HCFM: Helmholtz Component Flow Matching for Time Series Anomaly Detection"
+color = "#ad6773"
+paper_title = "HCFM: Helmholtz Component Flow Matching for Time Series Anomaly Detection"
+paper_url = "https://arxiv.org/abs/2610.25059"
+venue = "arXiv"
+year = 2026
+code_url = "https://github.com/TrustAIoT/HCFM__time-series-anomaly"
+reproduced_by = "tsad-harness"
+
+[methods.KNN]
+name = "KNN"
+family = "深度学习"
+description = "Efficient algorithms for mining outliers from large data sets"
+color = "#59a3a6"
+paper_title = "Efficient algorithms for mining outliers from large data sets"
+paper_url = "https://doi.org/10.1145/342009.335437"
+code_url = "https://scikit-learn.org/stable/modules/generated/sklearn.neighbors.NearestNeighbors.html"
+reproduced_by = "tsad-harness"
 [datasets]
 AIOPS = { task = "uts", domain = "运维监控" }
 NAB   = { task = "uts", domain = "流式监控" }
@@ -166,6 +455,7 @@ MSL   = { task = "mts", domain = "航天器遥测" }
 SMAP  = { task = "mts", domain = "卫星遥测" }
 SWaT  = { task = "mts", domain = "工业水处理" }
 PSM   = { task = "mts", domain = "服务器监控" }
+PSM-ffill-v1 = { task = "mts", domain = "服务器监控" }
 WADI  = { task = "mts", domain = "供水系统" }
 
 # Leaderboard metric key -> (metrics.json summary key, field)

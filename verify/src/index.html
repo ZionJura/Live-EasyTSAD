@@ -1,0 +1,467 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Harness Verify｜从证据到结论</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #17212b;
+      --muted: #4f5d6d;
+      --line: #d8dee6;
+      --panel: #f5f7fa;
+      --accent: #0b5cad;
+      --accent-tint: #f1f7ff;
+      --code: #111923;
+      --ok: #177245;
+      --bad: #a32929;
+      --pending: #795006;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #fff;
+      color: var(--ink);
+      font: 1rem/1.65 "Noto Sans CJK SC", "Source Sans 3", system-ui, "Microsoft YaHei", sans-serif;
+    }
+    .wrap { width: min(70rem, 100% - 2.5rem); margin-inline: auto; }
+    h1, h2, h3, h4, p, ol, dl, dd { margin: 0; }
+    h1, h2, h3, h4 { line-height: 1.3; }
+    h1 { font-size: clamp(1.75rem, 4.2vw, 3.4rem); letter-spacing: -.035em; }
+    h2 { font-size: clamp(1.45rem, 2.6vw, 2rem); }
+    h3 { font-size: 1.3rem; }
+    p, dd, summary, code { overflow-wrap: anywhere; }
+    code, pre {
+      font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+    code {
+      border-radius: .25rem;
+      background: #eaf0f6;
+      padding: .08em .28em;
+      font-size: .94em;
+    }
+    a { color: var(--accent); text-underline-offset: .2em; }
+    :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+    [hidden] { display: none !important; }
+    .skip {
+      position: absolute;
+      inset: .5rem auto auto .5rem;
+      z-index: 1;
+      background: #fff;
+      padding: .55rem .8rem;
+    }
+    .skip:not(:focus) { clip-path: inset(50%); width: 1px; height: 1px; padding: 0; }
+    .masthead { background: #fff; border-bottom: 1px solid var(--line); }
+    .masthead .wrap {
+      min-height: 3.2rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: .3rem 1.4rem;
+      padding-block: .5rem;
+    }
+    .brand { font-size: .92rem; font-weight: 750; }
+    .brand span { color: var(--muted); font-weight: 500; }
+    nav { display: flex; flex-wrap: wrap; gap: .25rem 1rem; font-size: .875rem; }
+    .hero {
+      padding-block: clamp(1.25rem, 3.8vw, 3.35rem) clamp(1rem, 3vw, 2.5rem);
+      border-bottom: 1px solid var(--line);
+      background: linear-gradient(#f1f6fc, #fff);
+    }
+    .lede { margin: .5rem 0 1.25rem; color: var(--muted); }
+    .command {
+      width: fit-content;
+      max-width: 100%;
+      margin-inline: auto;
+      padding: .55rem 1rem;
+      border-radius: .5rem;
+      background: var(--code);
+      color: #edf4ff;
+      text-align: center;
+    }
+    .command code { padding: 0; background: none; font-weight: 650; }
+    .route-label {
+      width: fit-content;
+      margin-inline: auto;
+      padding: .45rem .2rem;
+      color: var(--muted);
+      text-align: center;
+      font-size: .875rem;
+    }
+    .branches {
+      position: relative;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1rem;
+      padding-top: .65rem;
+    }
+    .branches::before {
+      position: absolute;
+      top: 0;
+      left: 25%;
+      right: 25%;
+      height: .65rem;
+      border: 1px solid #8797aa;
+      border-bottom: 0;
+      content: "";
+    }
+    .branch {
+      border: 1px solid var(--line);
+      border-top: 3px solid var(--accent);
+      border-radius: .65rem;
+      padding: .85rem 1rem 1rem;
+      background: #fff;
+    }
+    .branch.benchmark { border-top-color: #687d95; }
+    .branch h2 {
+      display: flex;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: .28rem .65rem;
+      font-size: 1.15rem;
+    }
+    .branch h2 code { color: var(--accent); font-size: .85em; }
+    .branch .files { margin-block: .36rem; font-size: .89rem; }
+    .branch p:last-child { line-height: 1.5; }
+    .branch p strong { color: var(--accent); }
+    .route-note { margin-top: .85rem; color: var(--muted); font-size: .875rem; }
+    .section { padding-block: 2.2rem; }
+    .section + .section { border-top: 1px solid var(--line); }
+    .intro { margin: .45rem 0 1rem; color: var(--muted); }
+    .controls { margin-bottom: .85rem; }
+    .buttons { display: flex; flex-wrap: wrap; gap: .55rem; }
+    button {
+      min-height: 2.75rem;
+      border: 1px solid #75869a;
+      border-radius: .45rem;
+      padding: .4rem .8rem;
+      background: #fff;
+      color: var(--ink);
+      font: inherit;
+      font-weight: 650;
+      cursor: pointer;
+    }
+    button:hover { background: var(--panel); }
+    button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: #fff; }
+    #sample-status { margin-top: .45rem; color: var(--muted); font-size: .875rem; }
+    .sample {
+      border: 1px solid var(--line);
+      border-radius: .7rem;
+      background: #fff;
+      padding: clamp(.7rem, 2vw, 1.25rem);
+    }
+    .sample + .sample { margin-top: 1rem; }
+    .sample-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: .35rem 1rem;
+      margin-bottom: .8rem;
+    }
+    .result { font-weight: 750; }
+    .ok { color: var(--ok); }
+    .bad { color: var(--bad); }
+    .pending { color: var(--pending); }
+    .steps {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: .6rem;
+      padding: 0;
+      list-style: none;
+    }
+    .steps > li {
+      min-width: 0;
+      background: var(--panel);
+      border-radius: .5rem;
+      padding: .8rem;
+    }
+    .steps h4 { margin-bottom: .45rem; color: var(--accent); }
+    .steps p + p { margin-top: .55rem; }
+    .weight {
+      display: grid;
+      grid-template-columns: 2fr 3fr;
+      margin-block: .6rem;
+      overflow: hidden;
+      border: 1px solid #9db1c8;
+      border-radius: .35rem;
+      text-align: center;
+      font-size: .82rem;
+      font-weight: 750;
+    }
+    .weight span { background: #d7e6f7; color: #164d83; padding: .2rem; }
+    .weight span + span { background: #245d98; color: #fff; }
+    details {
+      margin-top: .55rem;
+      border: 1px solid var(--line);
+      border-radius: .5rem;
+      background: #fff;
+      padding: .45rem .7rem;
+    }
+    summary { cursor: pointer; font-weight: 650; padding-block: .25rem; }
+    details > p { margin: .4rem 0; }
+    pre {
+      max-width: 100%;
+      margin: .5rem 0 .25rem;
+      padding: .7rem;
+      border-radius: .35rem;
+      background: var(--code);
+      color: #edf4ff;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      font-size: .845rem;
+      line-height: 1.5;
+    }
+    pre code { padding: 0; background: none; font-size: inherit; }
+    .codes {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: .65rem;
+      margin-block: .75rem;
+    }
+    .codes > div { border: 1px solid var(--line); border-radius: .55rem; padding: .65rem .8rem; }
+    .codes dt { font-weight: 750; margin-bottom: .25rem; }
+    .codes dt code { font-size: 1.1rem; padding-inline: .4rem; margin-inline-end: .3rem; }
+    .note { margin-top: .9rem; border-left: 3px solid var(--accent); background: var(--accent-tint); padding: .65rem .8rem; }
+    footer { padding-block: .8rem 1.7rem; color: var(--muted); font-size: .875rem; }
+    @media (max-width: 760px) {
+      .steps, .codes { grid-template-columns: minmax(0, 1fr); }
+    }
+    @media (max-width: 550px) {
+      .wrap { width: calc(100% - 1.5rem); }
+      .hero { padding-top: 1rem; }
+      .lede { margin-bottom: .7rem; font-size: .9rem; }
+      .command { padding: .42rem .55rem; font-size: .92rem; }
+      .route-label { padding-block: .27rem; }
+      .branches { grid-template-columns: 1fr; gap: .5rem; padding: 0; }
+      .branches::before { display: none; }
+      .branch { padding: .5rem .65rem .58rem; }
+      .branch h2 { font-size: 1.02rem; }
+      .branch .files { margin-block: .2rem; font-size: .82rem; }
+      .branch p:last-child { font-size: .9rem; }
+      .route-note { margin-top: .55rem; }
+      .section { padding-block: 1.45rem; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">跳到正文</a>
+  <header class="masthead">
+    <div class="wrap">
+      <p class="brand">Live-EasyTSAD <span>/ Harness Verify</span></p>
+      <nav aria-label="本页导航">
+        <a href="#samples">归档样本</a>
+        <a href="#outcomes">退出码</a>
+        <a href="#entry">入口源码</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero" aria-labelledby="title">
+      <div class="wrap">
+        <h1 id="title">一条 Verify 命令，两条核验路径</h1>
+        <p class="lede">命令先识别目标文件名，再只读核验归档。<code>--json</code> 只改变报告格式。</p>
+        <p class="command"><code>scripts/harness verify TARGET --json</code></p>
+        <p class="route-label">↓ 按 <code>TARGET</code> 的文件名分流</p>
+        <div class="branches">
+          <article class="branch">
+            <h2><code>kind=verify</code> 正式双侧证据</h2>
+            <p class="files"><code>RESULTS.json</code> 或 <code>result.json</code></p>
+            <p>上游运行官方／候选探针，CLI 核对归档。<br>
+              <strong>静态 40% ＋ 动态 60%</strong>，总分严格 <code>&gt; 80</code> 通过。</p>
+          </article>
+          <article class="branch benchmark">
+            <h2><code>kind=benchmark</code> Benchmark 产物</h2>
+            <p class="files"><code>manifest.json</code> 或 <code>metrics.json</code></p>
+            <p>CLI 核对清单、指标文件、曲线覆盖和摘要。<br>
+              未用分数数组和标签重算指标，<strong>F1、AUPRC 待复算</strong>，完整性通过也返回 <code>2</code>。</p>
+          </article>
+        </div>
+        <p class="route-note">「在线评估」指上游执行探针产生的正式证据，「离线评估」指留存的 Benchmark 产物。Python 用上面的 <code>kind</code> 值分流。</p>
+      </div>
+    </section>
+
+    <div class="wrap">
+      <section class="section" id="samples" aria-labelledby="samples-title">
+        <h2 id="samples-title">沿样本读懂输入、处理与输出</h2>
+        <p class="intro">以下是已有归档及审计回执。切换样本只切换页面内容。</p>
+        <div class="controls" hidden>
+          <div class="buttons" role="group" aria-label="切换归档样本">
+            <button type="button" aria-pressed="true" aria-controls="beatgan">BeatGAN · 正式双侧</button>
+            <button type="button" aria-pressed="false" aria-controls="difr">DIFR · Benchmark</button>
+          </div>
+          <p id="sample-status" role="status">当前展示 BeatGAN · 正式双侧</p>
+        </div>
+
+        <article class="sample" id="beatgan" aria-labelledby="beatgan-title">
+          <header class="sample-header">
+            <h3 id="beatgan-title">BeatGAN · 候选实现归档</h3>
+            <p class="result ok">87.1171 · 正式通过 · 退出 0</p>
+          </header>
+          <ol class="steps" role="list">
+            <li>
+              <h4>1. 输入 · 双侧探针归档</h4>
+              <p>上游 <code>batch.py</code> 预检官方 <code>official</code> 和候选 <code>method</code>，启动验证器。验证器分别调用双侧探针并产出静态、动态报告。</p>
+              <p>批次把任务、输入绑定、报告与文件摘要封存到尝试目录，<code>RESULTS.json</code> 记录每行的归档位置。</p>
+            </li>
+            <li>
+              <h4>2. 处理 · 校验证据链</h4>
+              <p>CLI 对照 <code>evidence_manifest.json</code> 与 SHA-256，核对批次行和单条结果一致、任务及双方入口和配置正确绑定，并确认动态报告内两侧均完成。</p>
+              <p>这份归档的动态分依据双方分别训练后的公开输出，报告中的动态证据覆盖率为 70%。</p>
+            </li>
+            <li>
+              <h4>3. 输出 · 复核总分</h4>
+              <p>静态报告 <strong>71.12</strong>，动态报告 <strong>97.781887</strong>。CLI 从两份实测报告读分，重算总分，校对归档中的决策。</p>
+              <div class="weight"><span>静态 40%</span><span>动态 60%</span></div>
+              <p><code>round(0.4 × 71.12 + 0.6 × 97.781887, 4)</code> 得 <strong>87.1171</strong>，大于 80。JSON 报告为 <code>status=passed</code>。</p>
+            </li>
+          </ol>
+          <details>
+            <summary>归档路径与报告字段</summary>
+            <p><code>verify_evaluation/runs/beatgan-onboard-20261120-formal-v1/RESULTS.json</code></p>
+            <p>行 ID 为 <code>beatgan-independent-candidate-v1</code>。该批次未随附原始 <code>tasks.json</code>，回执记录 <code>task_manifest_status=not_retained</code>，其余行级证据照常核对。</p>
+            <pre><code>{
+  "kind": "verify",
+  "score_valid": true,
+  "status": "passed",
+  "static": 71.12,
+  "dynamic": 97.781887,
+  "total": 87.1171
+}</code></pre>
+          </details>
+          <details>
+            <summary>上游源码 · <code>verify_evaluation/batch.py:230–236</code></summary>
+            <p>上游工作树摘录。该文件在第 47–104 行预检、启动验证器并读回报告，下列代码把证据摘要写入批次状态。</p>
+            <pre><code>230          result = path_document(result, relative=True)
+231          save(work/'result.json', result)
+232          evidence = write_evidence_manifest(work)
+233          rows.append(dict(id=task['id'], input_binding_sha256=binding['sha256'],
+234                           evidence_manifest={'path': relative_artifact_path(evidence), 'path_schema': PATH_SCHEMA, 'sha256': digest(evidence)},
+235                           workspace=relative_artifact_path(work), **result))
+236          save(state,dict(schema_version=2,input_binding_schema=2,path_schema=PATH_SCHEMA,manifest_sha256=identity,rows=rows))</code></pre>
+          </details>
+          <details>
+            <summary>上游源码 · <code>verify_evaluation/probes/paired_probe.py:54–66</code></summary>
+            <p>上游工作树摘录。第 16 行的 <code>--role</code> 选择 <code>official</code> 或 <code>method</code>，每次调用运行一侧并保存输出。</p>
+            <pre><code> 54          print('algorithm:', profile['algorithm'], 'role:', role, 'initializing backend', flush=True)
+ 55          run_case = build_case_runner(profile, role)
+ 56          with np.load(input_path, allow_pickle=False) as payload:
+ 57              for name in payload.files:
+ 58                  print('case:', name, 'role:', role, flush=True)
+ 59                  case_outputs, observations[name] = run_case(name, payload[name])
+ 60                  outputs.update(case_outputs)
+ 61                  write_json(path, {'profile': profile, 'role': role, 'cases': observations, 'status': 'running'})
+ 62                  gc.collect()
+ 63          if not outputs:
+ 64              raise ValueError('Probe input contains no usable cases')
+ 65          np.savez_compressed(output_path, **outputs)
+ 66          write_json(path, {'profile': profile, 'role': role, 'cases': observations, 'status': 'completed'})</code></pre>
+          </details>
+          <!-- snippet EasyTSAD/Harness/tsad_harness/verify_formal.py:244-258 -->
+          <!-- snippet EasyTSAD/Harness/tsad_harness/verify_formal.py:221-235 -->
+        </article>
+
+        <article class="sample" id="difr" aria-labelledby="difr-title">
+          <header class="sample-header">
+            <h3 id="difr-title">DIFR · NAB · naive</h3>
+            <p class="result pending">完整性通过 · 指标待复算 · 退出 2</p>
+          </header>
+          <ol class="steps" role="list">
+            <li>
+              <h4>1. 输入 · 已完成的 Benchmark</h4>
+              <p>该次运行的 <code>manifest.json</code> 记录 <code>status=success</code>，同目录的 <code>metrics.json</code> 保存逐曲线指标和摘要。</p>
+              <p>在当前 runner 里，真正计算指标的是 <code>LiveLeaderBoard/pipeline/run.py</code>。它读取分数数组与测试标签，经 <code>Performance.perform_eval</code> 应用 F1、AUPRC 等协议。</p>
+            </li>
+            <li>
+              <h4>2. 处理 · 核对已有产物</h4>
+              <p>CLI 检查运行身份、指标是否为有限数值、逐曲线与摘要的协议键，并用已评估与全正常跳过的曲线核对计数。归档记录 <strong>10 条已打分，10 条已评估</strong>。</p>
+              <p>若是原生 <code>easytsad-v1</code> 格式，CLI 还核对 <code>all.json</code>、<code>avg.json</code> 的仓库相对路径和清单中的 SHA-256。</p>
+            </li>
+            <li>
+              <h4>3. 输出 · 完整性与复算状态</h4>
+              <p><code>integrity_status=passed</code> 表示已有产物通过一致性检查。当前命令不从分数数组和标签重新计算指标，也不重新求摘要均值。</p>
+              <p>因此 <code>recomputation_required=true</code>，总体为 <code>status=incomplete</code>，正式总分 <code>total=null</code>。</p>
+            </li>
+          </ol>
+          <details>
+            <summary>归档路径与报告字段</summary>
+            <p><code>LiveLeaderBoard/results/runs/DIFR/naive/NAB/20261105T172557Z/manifest.json</code></p>
+            <pre><code>{
+  "kind": "benchmark",
+  "integrity_status": "passed",
+  "status": "incomplete",
+  "recomputation_required": true,
+  "n_curves_scored": 10,
+  "n_curves_evaluated": 10,
+  "total": null
+}</code></pre>
+          </details>
+          <!-- snippet EasyTSAD/Harness/tsad_harness/verify_benchmark.py:108-139 -->
+          <!-- snippet LiveLeaderBoard/pipeline/run.py:511-519 -->
+          <!-- snippet LiveLeaderBoard/pipeline/run.py:526-539 -->
+        </article>
+      </section>
+
+      <section class="section" id="outcomes" aria-labelledby="outcomes-title">
+        <h2 id="outcomes-title">退出码回答的是总体结论</h2>
+        <dl class="codes">
+          <div>
+            <dt class="ok"><code>0</code> 正式通过</dt>
+            <dd>证据通过审计，正式总分严格大于 80。如 BeatGAN 的 <strong>87.1171</strong>。</dd>
+          </div>
+          <div>
+            <dt class="bad"><code>1</code> 可确认失败</dt>
+            <dd>证据矛盾、摘要不符，或正式总分未超过 80。ICDiffAD 的归档有效分为 <strong>74.1402</strong>，退出 1。</dd>
+          </div>
+          <div>
+            <dt class="pending"><code>2</code> 材料不完整、不可核验或旧版</dt>
+            <dd>例如 SR 的候选归档缺可用双侧探针材料，或 DIFR 的 Benchmark 完整性通过但指标仍待复算。</dd>
+          </div>
+        </dl>
+        <p class="note">当前 <code>kind=benchmark</code> 没有返回 <code>0</code> 的路径。先看 <code>kind</code>，再用 <code>integrity_status</code> 和 <code>issues</code> 判断退出 2 的原因。</p>
+        <details>
+          <summary>样本出处 · 既有归档审计回执</summary>
+          <p>BeatGAN、SR、ICDiffAD 对应 <code>leaderboard/artifacts/verify-sp1-20261203/formal-rows.jsonl</code> 第 13、17、30 行。SR 指 <code>connected-score-audit-20261126/sr/RESULTS.json</code>，ICDiffAD 指 <code>fifth-five-20261127-formal/icdiffad/RESULTS.json</code>。</p>
+          <p>DIFR 的 NAB 记录对应同目录 <code>benchmark-audit.jsonl</code> 第 474 行。页面中的 JSON 仅摘录教学相关字段。</p>
+        </details>
+      </section>
+
+      <section class="section" id="entry" aria-labelledby="entry-title">
+        <h2 id="entry-title">在代码里找到分流点</h2>
+        <p class="intro"><code>scripts/harness</code> 提前进入标准库实现 <code>tsad_harness.verify</code>。Harness 的 Python 主 CLI 也把 <code>verify</code> 注册到同一个 <code>verify.command</code>。</p>
+        <p>目录目标按四个候选文件名查找。同时有两类产物时，CLI 要求明确选一个文件。正式单条 <code>result.json</code> 需要能从上级 <code>RESULTS.json</code> 唯一关联。</p>
+        <!-- snippet scripts/harness:5-15 -->
+        <!-- snippet EasyTSAD/Harness/tsad_harness/cli.py:457-461 -->
+        <!-- snippet EasyTSAD/Harness/tsad_harness/verify.py:13-31 -->
+        <!-- snippet EasyTSAD/Harness/tsad_harness/verify.py:40-46 -->
+        <!-- snippet EasyTSAD/Harness/tsad_harness/verify_artifacts.py:76-90 -->
+      </section>
+      <footer>Live-EasyTSAD · Verify 教学页 v1.0 · 归档回执 2026-12-03</footer>
+    </div>
+  </main>
+
+  <script>
+    const controls = document.querySelector(".controls");
+    const buttons = [...controls.querySelectorAll("button")];
+    const status = document.getElementById("sample-status");
+
+    function showSample(selected) {
+      for (const button of buttons) {
+        const active = button === selected;
+        button.setAttribute("aria-pressed", String(active));
+        document.getElementById(button.getAttribute("aria-controls")).hidden = !active;
+      }
+      status.textContent = "当前展示 " + selected.textContent;
+    }
+
+    for (const button of buttons) {
+      button.addEventListener("click", () => showSample(button));
+    }
+    showSample(buttons[0]);
+    controls.hidden = false;
+  </script>
+</body>
+</html>

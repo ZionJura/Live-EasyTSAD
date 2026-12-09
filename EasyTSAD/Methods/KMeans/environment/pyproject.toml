@@ -1,0 +1,14 @@
+[project]
+name = "easytsad-kmeans-environment"
+version = "0.1.0"
+requires-python = ">=3.11,<3.12"
+dependencies = [
+  "numpy==1.26.4",
+  "scikit-learn==1.9.1",
+  "threadpoolctl>=3,<4",
+  "pandas",
+  "statsmodels",
+  "matplotlib",
+  "tqdm",
+  "toml",
+]

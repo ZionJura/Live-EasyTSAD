@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="960" viewBox="0 0 1600 960" role="img" aria-labelledby="title desc">
+<title id="title">Living benchmark governance</title><desc id="desc">Run, verify, publish, smoke-test, and rollback loop</desc>
+<style>text{font-family:Inter,Arial,sans-serif;fill:#172033} .small{font-size:19px;fill:#536176} .tiny{font-size:15px;fill:#536176} .label{font-size:22px;font-weight:600} .title{font-size:34px;font-weight:700} .box{stroke:#9aa8ba;stroke-width:2} .arrow{stroke:#536176;stroke-width:3;fill:none;marker-end:url(#arrow)}</style>
+<defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#536176"/></marker></defs>
+<rect width="1600" height="960" fill="#f7f8fb"/>
+<text x="70" y="62" class="title" text-anchor="start">Living benchmark governance</text>
+<text x="70" y="96" class="small" text-anchor="start">A versioned release loop keeps public snapshots auditable and reversible</text>
+<rect class="box" x="70" y="190" width="220" height="150" rx="14" fill="#e8efff" stroke="#2563eb" stroke-width="2"/>
+<text x="180.0" y="240" class="label" text-anchor="middle">RUN</text>
+<text x="180.0" y="284" class="tiny" text-anchor="middle">Harness jobs + runtime/harness-workbench</text>
+<path class="arrow" d="M294,265.0 L322,265.0"/>
+<rect class="box" x="330" y="190" width="220" height="150" rx="14" fill="#f0e9ff" stroke="#6d28d9" stroke-width="2"/>
+<text x="440.0" y="240" class="label" text-anchor="middle">VERIFY</text>
+<text x="440.0" y="284" class="tiny" text-anchor="middle">probe / formal / benchmark checks</text>
+<path class="arrow" d="M554,265.0 L582,265.0"/>
+<rect class="box" x="590" y="190" width="220" height="150" rx="14" fill="#fff3dc" stroke="#b45309" stroke-width="2"/>
+<text x="700.0" y="240" class="label" text-anchor="middle">VERSION</text>
+<text x="700.0" y="284" class="tiny" text-anchor="middle">catalog.toml + benchmark revision</text>
+<path class="arrow" d="M814,265.0 L842,265.0"/>
+<rect class="box" x="850" y="190" width="220" height="150" rx="14" fill="#e8f6ed" stroke="#15803d" stroke-width="2"/>
+<text x="960.0" y="240" class="label" text-anchor="middle">PUBLISH</text>
+<text x="960.0" y="284" class="tiny" text-anchor="middle">leaderboard/public + dist</text>
+<path class="arrow" d="M1074,265.0 L1102,265.0"/>
+<rect class="box" x="1110" y="190" width="220" height="150" rx="14" fill="#e5f6f3" stroke="#0f766e" stroke-width="2"/>
+<text x="1220.0" y="240" class="label" text-anchor="middle">SMOKE TEST</text>
+<text x="1220.0" y="284" class="tiny" text-anchor="middle">HTTP + HTTPS hash parity</text>
+<path class="arrow" d="M1334,265.0 L1362,265.0"/>
+<rect class="box" x="1370" y="190" width="220" height="150" rx="14" fill="#fee9e7" stroke="#b91c1c" stroke-width="2"/>
+<text x="1480.0" y="240" class="label" text-anchor="middle">ROLLBACK</text>
+<text x="1480.0" y="284" class="tiny" text-anchor="middle">artifacts restore prior revision</text>
+<path class="arrow" d="M1270,365 L1270,480" stroke-dasharray="8 7"/>
+<path class="arrow" d="M1270,480 L1380,480" stroke-dasharray="8 7"/>
+<path class="arrow" d="M1380,480 L1380,270" stroke-dasharray="8 7"/>
+<text x="1375" y="430" class="tiny" text-anchor="middle">close loop</text>
+<rect class="box" x="70" y="500" width="700" height="210" rx="14" fill="#eef2f7" stroke="#9aa8ba" stroke-width="2"/>
+<text x="95" y="540" class="label" text-anchor="start">Distributed queues</text>
+<text x="95" y="584" class="small" text-anchor="start">sp-1 queue</text>
+<text x="95" y="620" class="small" text-anchor="start">zzr2 queue · GPU6–7</text>
+<text x="95" y="666" class="tiny" text-anchor="start">Resource leases: method:* · environment:* · gpu:*</text>
+<text x="95" y="696" class="tiny" text-anchor="start">job.heartbeat supervises active evaluations</text>
+<rect class="box" x="820" y="500" width="710" height="210" rx="14" fill="#fee9e7" stroke="#b91c1c" stroke-width="2"/>
+<text x="845" y="540" class="label" text-anchor="start">Release protection</text>
+<text x="845" y="584" class="small" text-anchor="start">Empty or invalid outputs are held</text>
+<text x="845" y="620" class="small" text-anchor="start">Unreviewed fallback: ARIMA / CBLOF / KNN</text>
+<text x="845" y="656" class="small" text-anchor="start">Duplicate conflicts cancelled: AE / LOF / OCSVM</text>
+<text x="845" y="696" class="tiny" text-anchor="start">Rollback point retained for each revision</text>
+<text x="800" y="900" class="small" text-anchor="middle">Version identity: benchmark revision SHA-256 + retained rollback artifact</text>
+<text x="800" y="930" class="tiny" text-anchor="middle">Sources: LiveLeaderBoard/pipeline · LiveLeaderBoard/catalog.toml · leaderboard/artifacts · leaderboard/public</text>
+</svg>

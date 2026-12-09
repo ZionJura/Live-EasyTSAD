@@ -1,0 +1,24 @@
+[project]
+name = "vanad-environment"
+version = "0.1.0"
+requires-python = ">=3.10,<3.11"
+dependencies = [
+  "torch==2.4.1",
+  "torchvision==0.19.1",
+  "timm==0.9.16",
+  "numpy>=1.23.5,<2",
+  "scipy",
+  "pandas>=1.3",
+  "scikit-learn>=0.23",
+  "matplotlib>=3.5",
+  "tqdm>=4.60",
+  "toml>=0.10.2",
+  "statsmodels",
+  "pyyaml",
+  "requests",
+  "pillow",
+  "einops",
+  "huggingface-hub",
+  "PyWavelets",
+  "ptwt",
+]

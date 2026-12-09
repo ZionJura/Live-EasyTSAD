@@ -1,0 +1,70 @@
+[Model_Params.Default]
+# Official run.py defaults; null normalization window means train + validation length.
+batch_size = 4
+learning_rate = 0.0003
+weight_decay = 0.0001
+clip = 10
+step_size1 = 2500
+step_size2 = 100
+epochs = 20
+dropout = 0.1
+buildA_true = true
+propalpha = 0.1
+tanhalpha = 20.0
+num_split = 3
+node_dim = 256
+num_nodes = 51
+subgraph_size = 15
+gcn_true = true
+gcn_depth = 2
+dilation_exponential = 1
+conv_channels = 16
+residual_channels = 16
+skip_channels = 32
+end_channels = 64
+layers = 2
+in_dim = 1
+seq_in_len = 5
+seq_out_len = 1
+pca_compo = 10
+error_batch_size = 128
+scaling_required = false
+seed = 0
+runs = 1
+stride = 1
+normalization_window = "train_plus_validation"
+
+[Model_Params.SWaT]
+num_nodes = 51
+subgraph_size = 15
+normalization_window = 28000
+pca_compo = 5
+
+[Model_Params.WADI]
+num_nodes = 127
+subgraph_size = 30
+normalization_window = 200
+pca_compo = 100
+
+[Model_Params.SMD]
+num_nodes = 38
+subgraph_size = 10
+seq_in_len = 100
+
+[Model_Params."machine-1-1"]
+num_nodes = 38
+subgraph_size = 10
+seq_in_len = 100
+pca_compo = 8
+
+[Model_Params."machine-2-7"]
+num_nodes = 38
+subgraph_size = 10
+seq_in_len = 100
+pca_compo = 8
+
+[Model_Params."machine-3-4"]
+num_nodes = 38
+subgraph_size = 10
+seq_in_len = 100
+pca_compo = 26

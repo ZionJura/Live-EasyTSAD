@@ -1,0 +1,19 @@
+[project]
+name = "easytsad-cgad"
+version = "0.1.0"
+requires-python = ">=3.9,<3.10"
+dependencies = [
+    "numpy==1.23.5",
+    "pandas==1.3.5",
+    "numba==0.56.3",
+    "nose==1.3.7",
+    "matplotlib>=3.5,<3.9.2",
+    "torch==2.2.0",
+    "torch-geometric==2.5.0",
+    "scipy>=1.8,<1.14",
+    "scikit-learn>=0.23,<1.7",
+    "tqdm>=4.60",
+    "toml>=0.10.2",
+    "statsmodels",
+    "setuptools<82",
+]

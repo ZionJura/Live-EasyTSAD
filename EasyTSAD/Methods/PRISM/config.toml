@@ -1,0 +1,17 @@
+[Model_Params.Default]
+# PRISM is a family; select the lightweight CNN and state-grid projection as a fixed, dataset-independent fallback.
+model = "cnn_autoencoder"
+projection = "StateGrid(TimEHR)"
+window_length = 20
+stride = 1
+image_size = 64
+random_seed = 42
+epochs = 100
+batch_size = 64
+patience = 10
+min_delta = 0.0001
+val_split = 0.2
+learning_rate = 0.001
+optimizer = "Adam"
+scheduler_factor = 0.5
+scheduler_patience = 5

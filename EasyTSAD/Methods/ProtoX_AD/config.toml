@@ -1,0 +1,17 @@
+# The official runner takes presegmented dataset samples; window_size and the
+# generic neural transform count below are continuous-series adapter choices.
+# Official manual transforms can be selected with manual_dataset = UMD, GTA,
+# or Yorkshire and use the corresponding official class count.
+[Model_Params.Default]
+window_size = 32
+transformation_type = "neural"
+n_transforms = 4
+seed = 0
+num_prototypes_per_class = 3
+latent_dims = 320
+max_epochs = 1000
+num_threads = 1
+verbose = false
+
+[Data_Params]
+normalization = "none"

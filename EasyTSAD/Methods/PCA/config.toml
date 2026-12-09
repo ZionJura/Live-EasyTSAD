@@ -1,0 +1,20 @@
+[Model_Params.Default]
+window_size = 10
+step_size = 1
+contamination = 0.1
+n_components = "all"
+n_selected_components = "all"
+copy = true
+whiten = true
+svd_solver = "auto"
+tol = 0.0
+iterated_power = "auto"
+random_state = "none"
+weighted = true
+standardization = true
+flatten_order = "F"
+
+[Data_Params]
+standardization = true
+window_alignment = "start_end"
+score_direction = "higher_is_more_anomalous"

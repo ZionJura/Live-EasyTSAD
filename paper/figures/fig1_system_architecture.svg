@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1030" viewBox="0 0 1600 1030" role="img" aria-labelledby="title desc">
+<title id="title">EasyTSAD system architecture</title><desc id="desc">Five layers from the EasyTSAD base to the public leaderboard and API</desc>
+<style>text{font-family:Inter,Arial,sans-serif;fill:#172033} .small{font-size:19px;fill:#536176} .tiny{font-size:15px;fill:#536176} .label{font-size:22px;font-weight:600} .title{font-size:34px;font-weight:700} .box{stroke:#9aa8ba;stroke-width:2} .arrow{stroke:#536176;stroke-width:3;fill:none;marker-end:url(#arrow)}</style>
+<defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#536176"/></marker></defs>
+<rect width="1600" height="1030" fill="#f7f8fb"/>
+<text x="70" y="62" class="title" text-anchor="start">EasyTSAD: reproducible time-series anomaly detection</text>
+<text x="70" y="96" class="small" text-anchor="start">Five layers expose the repository's implemented control, verification, and release paths</text>
+<rect class="box" x="90" y="145" width="1420" height="145" rx="14" fill="#e8efff" stroke="#2563eb" stroke-width="2"/>
+<text x="122" y="188" class="label" text-anchor="start">L0  EasyTSAD base</text>
+<text x="122" y="227" class="small" text-anchor="start">Controller · DataFactory · TrainingSchema</text>
+<text x="122" y="257" class="small" text-anchor="start">Evaluations · Methods · Exptools · Plots · Runtime</text>
+<path class="arrow" d="M800.0,295 L800.0,317"/>
+<rect class="box" x="90" y="324" width="1420" height="145" rx="14" fill="#e5f6f3" stroke="#0f766e" stroke-width="2"/>
+<text x="122" y="367" class="label" text-anchor="start">L1  Agentic Harness automation</text>
+<text x="122" y="406" class="small" text-anchor="start">EasyTSAD/Harness/tsad_harness</text>
+<text x="122" y="436" class="small" text-anchor="start">Harness/tasks/&lt;Method&gt; · scripts/harness · envs/registry.toml</text>
+<path class="arrow" d="M800.0,474 L800.0,496"/>
+<rect class="box" x="90" y="503" width="1420" height="145" rx="14" fill="#f0e9ff" stroke="#6d28d9" stroke-width="2"/>
+<text x="122" y="546" class="label" text-anchor="start">L2  Verify multi-layer checks</text>
+<text x="122" y="585" class="small" text-anchor="start">verify/ · scripts/probe_verify.py</text>
+<text x="122" y="615" class="small" text-anchor="start">probe verification · static evidence · dynamic execution · SHA-256 bindings</text>
+<path class="arrow" d="M800.0,653 L800.0,675"/>
+<rect class="box" x="90" y="682" width="1420" height="145" rx="14" fill="#fff3dc" stroke="#b45309" stroke-width="2"/>
+<text x="122" y="725" class="label" text-anchor="start">L3  Versioned release governance</text>
+<text x="122" y="764" class="small" text-anchor="start">LiveLeaderBoard/pipeline · LiveLeaderBoard/catalog.toml</text>
+<text x="122" y="794" class="small" text-anchor="start">leaderboard/artifacts · publish / rollback · benchmark revisions</text>
+<path class="arrow" d="M800.0,832 L800.0,854"/>
+<rect class="box" x="90" y="861" width="1420" height="145" rx="14" fill="#e8f6ed" stroke="#15803d" stroke-width="2"/>
+<text x="122" y="904" class="label" text-anchor="start">L4  Public leaderboard + API</text>
+<text x="122" y="943" class="small" text-anchor="start">leaderboard/public · leaderboard/dist</text>
+<text x="122" y="973" class="small" text-anchor="start">benchmark.json · HTTP/HTTPS entry points · React leaderboard</text>
+<text x="800" y="1000" class="tiny" text-anchor="middle">Repository paths are shown exactly as implemented; no orchestrator/federated module is implied.</text>
+</svg>

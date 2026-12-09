@@ -1,0 +1,5 @@
+[project]
+name = "easytsad-pca-environment"
+version = "0.1.0"
+requires-python = ">=3.9,<3.10"
+dependencies = ['numpy>=1.26.1,<2.0.0', 'scipy', 'pandas', 'scikit-learn>=1.3.2,<2.0.0', 'pyod', 'combo', 'torch>=1.11.0', 'ray>=2.6.3', 'tqdm>=4.64.0', 'toml', 'easytsad', 'matplotlib>=3.5']

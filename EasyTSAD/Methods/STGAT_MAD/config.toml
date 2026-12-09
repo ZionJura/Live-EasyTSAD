@@ -1,0 +1,23 @@
+[Model_Params.Default]
+batch = 32
+epoch = 1
+lr = 0.001
+slide_win = 30
+slide_stride = 1
+normalize = true
+val_ratio = 0.1
+random_seed = 12
+device = "auto"
+scale_scores = true
+kernel_size = 7
+layer_numb = 2
+lstm_n_layers = 2
+lstm_hid_dim = 64
+recon_n_layers = 2
+recon_hid_dim = 150
+alpha = 0.2
+dropout = 0.3
+
+[Data_Params]
+preprocess = "raw"
+diff_order = 0

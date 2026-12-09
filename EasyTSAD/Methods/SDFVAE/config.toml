@@ -1,0 +1,27 @@
+[Model_Params.Default]
+T = 20
+win_size = 36
+l = 10
+n = 24
+s_dims = 8
+d_dims = 10
+conv_dims = 100
+hidden_dims = 40
+enc_dec = "CNN"
+batch_size = 64
+test_batch_size = 1
+num_workers = 4
+learning_rate = 0.0002
+epochs = 50
+checkpoint_epoch = 30
+checkpoints_interval = 10
+optimizer = "Adam"
+device = "auto"
+
+[Model_Params.SMD]
+n = 38
+
+[Data_Params]
+normalization = "minmax"
+feature_range = [-1.0, 1.0]
+fit_scope = "train"

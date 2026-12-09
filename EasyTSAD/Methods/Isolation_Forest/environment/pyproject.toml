@@ -1,0 +1,10 @@
+[project]
+name = "easytsad-isolation-forest"
+version = "0.1.0"
+description = "Method-specific EasyTSAD environment for the documented scikit-learn IsolationForest implementation"
+requires-python = ">=3.9"
+dependencies = ['toml>=0.10.2', 'numpy>=1.21', 'matplotlib>=3.5', 'tqdm>=4.60', 'scikit-learn>=0.23', 'pandas>=1.3', 'statsmodels', 'easytsad']
+
+[tool.uv]
+# This is a dependency-only uv project; the environment directory is not an installable Python package.
+package = false

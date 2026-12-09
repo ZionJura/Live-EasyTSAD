@@ -1,0 +1,25 @@
+[project]
+name = "kad-disformer-environment"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "numpy>=2.3.3",
+  "pandas>=2.3.3",
+  "plotly>=6.3.1",
+  "pywavelets>=1.9.0",
+  "scikit-learn>=1.7.2",
+  "scipy>=1.16.2",
+  "torch==2.9.1+cu128",
+  "tqdm>=4.67.1",
+  "matplotlib",
+  "statsmodels",
+  "toml",
+]
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu128" }
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true

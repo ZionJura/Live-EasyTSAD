@@ -1,0 +1,37 @@
+[Model_Params.Default]
+seq_length = 30
+seq_step = 10
+latent_dim = 15
+hidden_units_g = 100
+hidden_units_d = 100
+hidden_units_e = 100
+batch_size = 500
+learning_rate = 0.1
+num_epochs = 100
+D_rounds = 1
+G_rounds = 3
+E_rounds = 1
+batch_mean = false
+learn_scale = false
+use_time = false
+weight = 0.5
+inversion_max_iterations = 1000
+inversion_learning_rate = 0.1
+shuffle = true
+
+[Model_Params.KDD99]
+num_signals = 6
+
+[Model_Params.SWaT]
+num_signals = 5
+
+[Model_Params.WADI]
+num_signals = 8
+
+[Data_Params]
+normalization = "per_feature_max_then_map_to_minus_one_one"
+normalization_range = [-1.0, 1.0]
+pca_solver = "full"
+windowing = "sliding_window"
+window_stride = 10
+score = "mean_overlapping_discriminator_and_reconstruction"

@@ -1,0 +1,20 @@
+{
+  "benchmark_rows": 789,
+  "method_count": 81,
+  "dataset_count": 12,
+  "benchmark_revision": "41fd6efd9810396211f6df28dc64ac476ff1452be78137e3367ae39392b78572",
+  "verify_rows": 81,
+  "queue_rows": 258,
+  "queue_machine_counts": {
+    "unassigned": 111,
+    "local": 27,
+    "zzr2": 120
+  },
+  "queue_status_counts": {
+    "blocked": 216,
+    "queued": 6,
+    "done": 33,
+    "running": 2,
+    "assigned": 1
+  }
+}

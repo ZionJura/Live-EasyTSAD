@@ -1,0 +1,24 @@
+[Model_Params.Default]
+input_shape = [1, 1]
+input_map_specs = [{ type = "random_weights", size = [1000], input_scale = 1.0 }]
+spectral_radius = 1.5
+density = 0.05
+reservoir_representation = "dense"
+train_length = 2200
+pred_length = 500
+transient_length = 200
+train_method = "pinv_svd"
+tikhonov_beta = 2.0
+imed_loss = false
+backend = "numpy"
+dtype = "float64"
+debug = false
+timing_depth = 4
+seed = 0
+steps = 1
+step_length = 2
+shuffle = false
+valid_pred_length = 50
+large_window = 100
+small_window = 10
+prob_normality = 0.05

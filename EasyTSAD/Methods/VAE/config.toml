@@ -1,0 +1,3 @@
+# TAB's VAE launcher passes no model overrides. Merlion's defaults are
+# external to the assigned checkout and are not pinned by TAB.
+[Model_Params.Default]

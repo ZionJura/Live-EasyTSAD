@@ -1,0 +1,16 @@
+# Paper experiment settings; upstream source is unavailable for verification.
+[Model_Params.Default]
+optimizer = "Adam"
+learning_rate = 0.000003
+batch_size = 32
+diffusion_steps = 100
+gamma = 0.9
+lambda = 25
+N0 = 1
+observed_fraction = 0.12
+
+[Model_Params.SMD]
+batch_size = 16
+
+[Model_Params.MSL]
+observed_fraction = 0.06

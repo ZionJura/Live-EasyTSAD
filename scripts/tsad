@@ -16,6 +16,9 @@ export UV_PYTHON_INSTALL_DIR="$ROOT/runtime/python"
 export UV_CACHE_DIR="$ROOT/runtime/uv-cache"
 export UV_PYTHON_BIN_DIR="$ROOT/runtime/python/bin"  # executable links stay local too
 export UV_MANAGED_PYTHON=1                    # never pick system / home Pythons
+# uv probes an inherited active environment before choosing a managed Python.
+# A service may have been started from a shell with an unrelated environment.
+unset VIRTUAL_ENV CONDA_PREFIX
 
 command -v uv >/dev/null || { echo "error: uv not found on PATH (https://docs.astral.sh/uv/)" >&2; exit 1; }
 

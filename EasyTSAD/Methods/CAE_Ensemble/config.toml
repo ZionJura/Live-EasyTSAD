@@ -1,0 +1,35 @@
+[Model_Params.Default]
+h_dim = 64
+preprocessing = true
+use_overlapping = true
+rolling_size = 32
+ensemble = true
+ensemble_members = 8
+beta_transfer = 0.8
+diversity_factor = 0.7
+epochs = 50
+milestone_epochs = 50
+lr = 0.001
+gamma = 0.95
+batch_size = 64
+weight_decay = 1e-8
+early_stopping = false
+loss_function = "mse"
+display_epoch = 5
+dropout = 0.2
+use_last_point = true
+use_slope = false
+slope = 0.01
+robustness = false
+use_clip_norm = true
+gradient_clip_norm = 10.0
+validation = 0
+seed = 0
+
+# README command applies to upstream dataset 81 (SMAP channel1) only.
+[Model_Params.SMAP_channel1]
+diversity_factor = 1.0
+beta_transfer = 0.5
+rolling_size = 16
+ensemble_members = 20
+epochs = 200

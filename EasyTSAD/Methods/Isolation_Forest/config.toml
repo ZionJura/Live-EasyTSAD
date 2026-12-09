@@ -1,0 +1,14 @@
+[Model_Params.Default]
+n_estimators = 100
+max_samples = "auto"
+contamination = "auto"
+max_features = 1.0
+bootstrap = false
+n_jobs = 1
+random_state = 42
+verbose = 0
+warm_start = false
+window_size = 1
+stride = 1
+score_direction = "higher_is_more_anomalous"
+score_method = "negative_score_samples"

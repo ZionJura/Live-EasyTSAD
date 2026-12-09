@@ -1,0 +1,36 @@
+# Dedicated environment for ICDiffAD.
+#
+# Official interpreter/dependency evidence:
+#   upstream/README.md:16 specifies Python 3.9.
+#   upstream/requirements.txt:1-9 pins the ICDiffAD runtime packages below.
+#
+# The controller may install this project with Python 3.11. The repository's
+# EasyTSAD method environments use Python 3.11 for current torch wheels; this
+# is recorded as a compatibility adjustment in reproduction/environment.json.
+# The upstream package pins are retained unchanged.
+
+[project]
+name = "tsad-env-icdiffad"
+version = "0.0.0"
+requires-python = "==3.11.*"
+dependencies = [
+    "easytsad",
+    "numpy==1.24.4",         # upstream/requirements.txt:1
+    "torch==2.5.0",          # upstream/requirements.txt:2
+    "tqdm==4.66.5",          # upstream/requirements.txt:3; EasyTSAD core
+    "rich==13.9.4",          # upstream/requirements.txt:4
+    "omegaconf==2.3.0",      # upstream/requirements.txt:5
+    "hydra-core==1.3.2",     # upstream/requirements.txt:6; upstream/main.py:2-3
+    "kornia==0.6.9",         # upstream/requirements.txt:7; upstream/model/utils.py:5
+    "scikit-learn==1.5.2",   # upstream/requirements.txt:8; upstream/metrics/metrics.py:2
+    "pandas==1.5.3",         # upstream/requirements.txt:9; data_factory/SWAT.py, PSM.py
+    "toml>=0.10.2",           # EasyTSAD root pyproject.toml:16-23
+    "matplotlib>=3.5",        # EasyTSAD root pyproject.toml:19; plot_hyperparam imports it
+    "statsmodels",            # EasyTSAD root pyproject.toml:23
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+easytsad = { path = "../../../..", editable = true }

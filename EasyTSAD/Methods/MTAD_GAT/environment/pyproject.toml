@@ -1,0 +1,25 @@
+[project]
+name = "easytsad-mtad-gat-environment"
+version = "0.1.0"
+requires-python = ">=3.10,<3.11"
+dependencies = [
+  "torch==2.5.1",
+  "numpy>=1.24,<2",
+  "pandas>=1.5,<3",
+  "matplotlib>=3.5,<4",
+  "scikit-learn>=1.2,<2",
+  "scipy>=1.10,<2",
+  "tqdm>=4.60,<5",
+  "tensorboard>=2.12,<3",
+  "more-itertools>=9,<11",
+  "toml>=0.10.2,<1",
+  "statsmodels>=0.14,<1",
+]
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu121" }
+
+[[tool.uv.index]]
+name = "pytorch-cu121"
+url = "https://download.pytorch.org/whl/cu121"
+explicit = true

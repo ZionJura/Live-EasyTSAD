@@ -1,0 +1,15 @@
+[project]
+name = "man-qsm-environment"
+version = "0.1.0"
+requires-python = ">=3.10,<3.11"
+dependencies = [
+  "torch==2.2.2",
+  "numpy>=1.23,<2",
+  "pandas>=1.3,<3",
+  "scikit-learn>=0.23",
+  "pillow",
+  "toml>=0.10.2",
+  "matplotlib>=3.5",
+  "tqdm>=4.60",
+  "statsmodels",
+]

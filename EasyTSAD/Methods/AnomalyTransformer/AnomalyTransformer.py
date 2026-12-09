@@ -14,6 +14,7 @@ import tqdm
 import torchinfo
 from ...DataFactory import TSData
 from .. import BaseMethod
+from ...Runtime.Progress import progress_iter
 from .TSDataset import OneByOneDataset, AllInOneDataset
 
 class EarlyStopping:
@@ -337,14 +338,16 @@ class AnomalyTransformer(BaseMethod):
         self.early_stopping = EarlyStopping(patience=patience)
         self.criterion = nn.MSELoss()
         
-    def vali(self, vali_loader):
+    def vali(self, vali_loader, epoch=None):
         self.model.eval()
 
         loss_1 = []
         loss_2 = []
         
         loop = tqdm.tqdm(enumerate(vali_loader),total=len(vali_loader),leave=True)
-        for i, (input_data, _) in loop:
+        for i, (input_data, _) in progress_iter(
+            loop, "validate", unit="batch", total=len(vali_loader), epoch=epoch, epochs=self.num_epochs
+        ):
             input = input_data.float().to(self.device)
             output, series, prior, _ = self.model(input)
             series_loss = 0.0
@@ -402,7 +405,9 @@ class AnomalyTransformer(BaseMethod):
             self.model.train()
             
             loop = tqdm.tqdm(enumerate(train_loader),total=len(train_loader),leave=True)
-            for i, (input_data, _) in loop:
+            for i, (input_data, _) in progress_iter(
+                loop, "fit", unit="batch", total=len(train_loader), epoch=epoch + 1, epochs=self.num_epochs
+            ):
 
                 self.optimizer.zero_grad()
                 iter_count += 1
@@ -442,7 +447,7 @@ class AnomalyTransformer(BaseMethod):
                 self.optimizer.step()
             train_loss = np.average(loss1_list)
 
-            vali_loss1, vali_loss2 = self.vali(valid_loader)
+            vali_loss1, vali_loss2 = self.vali(valid_loader, epoch + 1)
             
             self.early_stopping(vali_loss1, vali_loss2, self.model, None)
             if self.early_stopping.early_stop:
@@ -474,7 +479,9 @@ class AnomalyTransformer(BaseMethod):
             epoch_time = time.time()
             self.model.train()
             loop = tqdm.tqdm(enumerate(train_loader),total=len(train_loader),leave=True)
-            for i, (input_data, _) in loop:
+            for i, (input_data, _) in progress_iter(
+                loop, "fit", unit="batch", total=len(train_loader), epoch=epoch + 1, epochs=self.num_epochs
+            ):
 
                 self.optimizer.zero_grad()
                 iter_count += 1
@@ -515,7 +522,7 @@ class AnomalyTransformer(BaseMethod):
 
             train_loss = np.average(loss1_list)
 
-            vali_loss1, vali_loss2 = self.vali(valid_loader)
+            vali_loss1, vali_loss2 = self.vali(valid_loader, epoch + 1)
 
             if self.early_stopping.early_stop:
                 print("Early stopping")
@@ -540,7 +547,9 @@ class AnomalyTransformer(BaseMethod):
         loop = tqdm.tqdm(enumerate(test_loader),total=len(test_loader),leave=True)
         with torch.no_grad():
             
-            for i, (input_data, _) in loop:
+            for i, (input_data, _) in progress_iter(
+                loop, "score_windows", unit="batch", total=len(test_loader)
+            ):
                 input = input_data.float().to(self.device)
                 output, series, prior, _ = self.model(input)
 

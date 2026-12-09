@@ -1,0 +1,22 @@
+[Model_Params.Default]
+pca_components = 4
+w = 100
+eps = 0.05
+it_aug = 3
+max_states = 20
+adv_method = "H"
+repetitions = 1
+ncpus = 1
+hmm_n_iter = 100
+hmm_random_state = 0
+hmm_covariance_type = "diag"
+
+[Model_Params.TE]
+pca_components = 4
+w = 100
+eps = 0.05
+it_aug = 3
+max_states = 15
+adv_method = "H"
+repetitions = 30
+train_sizes = [250, 500, 750, 1000, 1250, 1500]

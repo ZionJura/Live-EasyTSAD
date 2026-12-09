@@ -1,0 +1,36 @@
+[Model_Params.Default]
+# Selected audited implementation from reproduction/source.json.
+# ExtraTreesRegressor has no neural training schedule; fit is the only training operation.
+n_estimators = 100
+criterion = "squared_error"
+max_depth = "None"
+min_samples_split = 2
+min_samples_leaf = 1
+min_weight_fraction_leaf = 0.0
+max_features = 1.0
+max_leaf_nodes = "None"
+min_impurity_decrease = 0.0
+bootstrap = false
+oob_score = false
+n_jobs = "None"
+random_state = "None"
+verbose = 0
+warm_start = false
+ccp_alpha = 0.0
+max_samples = "None"
+
+# Pointwise fallback required by the selected public estimator; no official
+# temporal windowing or stride was established for EIF.
+window_size = 1
+stride = 1
+
+# The selected estimator exposes regression predictions. IMPLEMENT must define
+# the residual-to-anomaly-score mapping; higher values are the anomaly direction
+# once that mapping is selected.
+score_direction = "higher_is_more_anomalous"
+
+[Data_Params]
+# No official normalization or preprocessing is specified by the selected
+# estimator/source record. Inputs are numeric, two-dimensional point rows.
+preprocessing = "none"
+input_layout = "rows_by_features"

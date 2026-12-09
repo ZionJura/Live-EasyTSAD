@@ -1,0 +1,19 @@
+[Model_Params.Default]
+num_epochs = 1000
+patience = 5
+lr1 = 0.0001
+lr2 = 0.0001
+weight_decay = 0.0001
+batch_size = 128
+step = 8
+win_size = 128
+test_step = 128
+num_hiddens = 128
+alpha = 1.0
+seed = 3407
+num_layers = 4
+num_heads = 4
+dropout = 0.5
+grad_clip = 1.0
+train_fraction = 0.8
+normalization_epsilon = 1e-8

@@ -1,0 +1,35 @@
+[Model_Params.Default]
+model = "DeepAnT"
+paradigm = "H-FL"
+seq_dim = 50
+feat_dim = 14
+kernel_dim_1 = 11
+kernel_dim_2 = 7
+pull_dim = 2
+pred_horizon = 1
+lr = 0.0001
+optimizer = "SGD"
+batch_size = 1024
+num_server_rounds = 100
+local_epochs = 3
+num_edge_nodes = 3
+num_fog_servers = 2
+win_size = 50
+win_stride = 15
+total_nodes = 10
+downsample_factor = 2
+
+[Model_Params.ASD]
+seq_dim = 300
+feat_dim = 19
+kernel_dim_1 = 3
+kernel_dim_2 = 7
+lr = 0.001
+num_server_rounds = 85
+num_edge_nodes = 4
+win_size = 300
+win_stride = 1
+total_nodes = 12
+downsample_factor = 1
+
+[Model_Params.QAPPD]

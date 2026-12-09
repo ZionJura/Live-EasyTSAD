@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1060" viewBox="0 0 1600 1060" role="img" aria-labelledby="title desc">
+<title id="title">Verify pipeline</title><desc id="desc">Probe, static, and dynamic verification with formal threshold</desc>
+<style>text{font-family:Inter,Arial,sans-serif;fill:#172033} .small{font-size:19px;fill:#536176} .tiny{font-size:15px;fill:#536176} .label{font-size:22px;font-weight:600} .title{font-size:34px;font-weight:700} .box{stroke:#9aa8ba;stroke-width:2} .arrow{stroke:#536176;stroke-width:3;fill:none;marker-end:url(#arrow)}</style>
+<defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#536176"/></marker></defs>
+<rect width="1600" height="1060" fill="#f7f8fb"/>
+<text x="70" y="62" class="title" text-anchor="start">Verify pipeline</text>
+<text x="70" y="96" class="small" text-anchor="start">Evidence flows through three gates before a method is released</text>
+<rect class="box" x="70" y="165" width="455" height="280" rx="14" fill="#fff" stroke="#2563eb" stroke-width="2"/>
+<text x="94" y="209" class="label" text-anchor="start">1  Probe verification</text>
+<text x="100" y="253" class="small" text-anchor="start">4 checks × 25 points</text>
+<text x="100" y="290" class="small" text-anchor="start">entry instantiation</text>
+<text x="100" y="327" class="small" text-anchor="start">training + scoring</text>
+<text x="100" y="364" class="small" text-anchor="start">1-D finite score, aligned length</text>
+<text x="100" y="401" class="small" text-anchor="start">metric recomputation</text>
+<path class="arrow" d="M530,305.0 L567,305.0"/>
+<rect class="box" x="577" y="165" width="455" height="280" rx="14" fill="#fff" stroke="#6d28d9" stroke-width="2"/>
+<text x="601" y="209" class="label" text-anchor="start">2  Core static score</text>
+<text x="607" y="253" class="small" text-anchor="start">structure 45%</text>
+<text x="607" y="290" class="small" text-anchor="start">training 30%</text>
+<text x="607" y="327" class="small" text-anchor="start">loss 25%</text>
+<text x="607" y="364" class="small" text-anchor="start">comparable / partial / missing_reference</text>
+<path class="arrow" d="M1037,305.0 L1074,305.0"/>
+<rect class="box" x="1084" y="165" width="455" height="280" rx="14" fill="#fff" stroke="#0f766e" stroke-width="2"/>
+<text x="1108" y="209" class="label" text-anchor="start">3  Formal dynamic verify</text>
+<text x="1114" y="253" class="small" text-anchor="start">static + dynamic evidence</text>
+<text x="1114" y="290" class="small" text-anchor="start">SHA-256 input binding</text>
+<text x="1114" y="327" class="small" text-anchor="start">source + result integrity</text>
+<text x="1114" y="364" class="small" text-anchor="start">strict decision: total &gt; 80</text>
+<rect class="box" x="70" y="500" width="700" height="220" rx="14" fill="#e8efff" stroke="#2563eb" stroke-width="2"/>
+<text x="95" y="540" class="label" text-anchor="start">Coverage snapshot</text>
+<text x="95" y="580" class="small" text-anchor="start">Probe score 100 / 50 / 25 / 0</text>
+<text x="95" y="618" class="label" text-anchor="start">47 / 2 / 17 / 15 methods</text>
+<text x="95" y="660" class="small" text-anchor="start">Static categories</text>
+<text x="95" y="698" class="label" text-anchor="start">4 comparable · 64 partial · 13 missing_reference</text>
+<rect class="box" x="820" y="500" width="710" height="220" rx="14" fill="#e5f6f3" stroke="#0f766e" stroke-width="2"/>
+<text x="845" y="540" class="label" text-anchor="start">Formal status snapshot</text>
+<text x="845" y="580" class="small" text-anchor="start">78 methods in verify-scores.json</text>
+<text x="845" y="618" class="label" text-anchor="start">11 passed · 3 failed · 45 metrics_pending · 19 materials_missing</text>
+<text x="845" y="660" class="small" text-anchor="start">Weighted score</text>
+<text x="845" y="698" class="label" text-anchor="start">total = 0.4 × static + 0.6 × dynamic; pass iff total &gt; 80</text>
+<rect class="box" x="70" y="780" width="1460" height="190" rx="14" fill="#fee9e7" stroke="#b91c1c" stroke-width="2"/>
+<text x="95" y="822" class="label" text-anchor="start">Near-threshold cases intercepted by the strict gate</text>
+<rect class="box" x="125" y="855" width="370" height="82" rx="10" fill="#fff" stroke="#b91c1c" stroke-width="1.5"/>
+<text x="145" y="890" class="label" text-anchor="start">NSIBF  total 76.8239</text>
+<text x="145" y="918" class="small" text-anchor="start">failed (threshold 80)</text>
+<rect class="box" x="590" y="855" width="370" height="82" rx="10" fill="#fff" stroke="#b91c1c" stroke-width="1.5"/>
+<text x="610" y="890" class="label" text-anchor="start">PAI  total 78.992</text>
+<text x="610" y="918" class="small" text-anchor="start">failed (threshold 80)</text>
+<rect class="box" x="1055" y="855" width="370" height="82" rx="10" fill="#fff" stroke="#b91c1c" stroke-width="1.5"/>
+<text x="1075" y="890" class="label" text-anchor="start">TFAD  total 79.769</text>
+<text x="1075" y="918" class="small" text-anchor="start">failed (threshold 80)</text>
+<text x="800" y="1020" class="tiny" text-anchor="middle">Sources: leaderboard/public/benchmark.json · leaderboard/verify-scores.json · leaderboard/artifacts/release-20261208T035816Z/release-core-static-scores.json · verify_formal.py</text>
+</svg>

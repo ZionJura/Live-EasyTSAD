@@ -1,0 +1,28 @@
+# Official parser defaults, except bidirection is enabled to select Bi-VQRAE.
+[Model_Params.Default]
+h_dim = 32
+z_dim = 16
+preprocessing = true
+use_overlapping = true
+rolling_size = 32
+epochs = 50
+milestone_epochs = 50
+lr = 0.001
+gamma = 0.95
+batch_size = 64
+weight_decay = 1e-8
+annealing = false
+early_stopping = false
+loss_function = "beta_1"
+rnn_layers = 1
+lmbda = 0.0001
+use_clip_norm = true
+gradient_clip_norm = 10
+use_PNF = false
+PNF_layers = 10
+use_bidirection = true
+robust_coeff = 0.005
+display_epoch = 5
+dropout = 0.2
+use_last_point = true
+robustness = false

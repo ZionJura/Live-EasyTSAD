@@ -1,0 +1,14 @@
+[project]
+name = "easytsad-idk-ts-environment"
+version = "0.1.0"
+requires-python = ">=3.10,<3.13"
+dependencies = [
+    "numpy>=1.23,<2",
+    "pandas>=1.5,<3",
+    "scikit-learn>=1.2,<2",
+    "matplotlib>=3.6,<4",
+    "scipy>=1.9,<2",
+    "toml>=0.10.2",
+    "tqdm>=4.60",
+    "statsmodels>=0.13,<1",
+]

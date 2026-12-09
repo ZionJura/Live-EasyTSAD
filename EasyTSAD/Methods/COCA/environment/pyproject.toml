@@ -1,0 +1,23 @@
+[project]
+name = "coca-reproduction"
+version = "0.1.0"
+requires-python = ">=3.9,<3.10"
+dependencies = [
+  "torch==1.10.2+cu113",
+  "numpy==1.22.1",
+  "pandas==1.4.0",
+  "scipy==1.7.3",
+  "scikit-learn==1.0.2",
+  "matplotlib==3.5.1",
+  "tqdm==4.62.3",
+  "salesforce-merlion==1.1.1",
+  "requests",
+  "tsaug",
+  "ipython<9",
+  "toml>=0.10.2",
+  "statsmodels",
+  "setuptools<81",
+]
+
+[tool.uv]
+environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]

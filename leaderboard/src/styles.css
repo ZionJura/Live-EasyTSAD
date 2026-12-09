@@ -491,8 +491,8 @@ main {
 }
 .summary-strip > div > div > span {
   display: block;
-  font-size: 9px;
-  color: #929da3;
+  font-size: 11px;
+  color: #64737e;
   margin-top: 7px;
 }
 .summary-strip .snapshot-stat strong {
@@ -557,13 +557,15 @@ main {
   max-width: 260px;
   min-width: 170px;
 }
-.filter-select label,
+.filter-select > label,
 .field-label {
   display: flex;
   align-items: center;
   gap: 5px;
-  color: #849099;
-  font-size: 10px;
+  color: #56656f;
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1.4;
   margin-bottom: 9px;
 }
 .help-button {
@@ -601,7 +603,7 @@ main {
   appearance: none;
   padding-right: 19px;
   color: #56656f;
-  font-size: 11px;
+  font-size: 12px;
   cursor: pointer;
   outline-offset: 0;
   min-width: 0;
@@ -609,11 +611,13 @@ main {
 .dataset-trigger {
   width: 100%;
   text-align: left;
+  padding-right: 28px;
 }
 .dataset-trigger > span {
   flex: 1;
   color: #56656f;
-  font-size: 11px;
+  font-size: 12px;
+  white-space: nowrap;
 }
 .dataset-trigger small {
   font-size: 9px;
@@ -723,7 +727,7 @@ main {
   color: #8b969e;
   padding: 8px 14px;
   border-radius: 5px;
-  font-size: 11px;
+  font-size: 12px;
 }
 .view-tabs button.active {
   background: #fff;
@@ -791,7 +795,7 @@ main {
 .search-box input {
   border: 0;
   background: none;
-  font-size: 10px;
+  font-size: 12px;
   width: 100%;
   min-width: 0;
   height: 25px;
@@ -815,11 +819,11 @@ main {
   border-left: 1px solid #e6ebee;
 }
 .family-filter select {
-  font-size: 9px;
+  font-size: 12px;
   height: 25px;
-  min-width: 75px;
+  min-width: 7em;
   padding-right: 13px;
-  color: #84919a;
+  color: #56656f;
 }
 .family-filter > svg:last-child {
   position: absolute;
@@ -831,6 +835,10 @@ main {
   overflow: auto;
   scrollbar-width: thin;
   scrollbar-color: #d8e0e4 transparent;
+}
+.table-scroll:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
 }
 table {
   border-collapse: collapse;
@@ -848,6 +856,12 @@ th {
   border-bottom: 1px solid #edf0f2;
   height: 39px;
   padding: 0 12px;
+}
+.result-table th,
+.detail-table th {
+  font-size: 12px;
+  font-weight: 500;
+  color: #56656f;
 }
 td {
   height: 67px;
@@ -905,6 +919,49 @@ tbody tr.row-selected {
   width: 34%;
   min-width: 215px;
 }
+.ranking-table {
+  table-layout: fixed;
+  min-width: 680px;
+}
+.ranking-table .method-cell {
+  width: auto;
+}
+.ranking-table .score-cell {
+  width: 18%;
+}
+.verification-cell {
+  --verification-width: clamp(62px, calc(6ch + 10px), 67px);
+  width: var(--verification-width);
+  min-width: var(--verification-width);
+  max-width: var(--verification-width);
+  padding-inline: 4px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  white-space: nowrap;
+}
+.result-table .verification-cell {
+  font-size: 13px;
+}
+td.verification-cell {
+  color: var(--navy);
+  font-weight: 600;
+}
+.verification-cell .sort-button {
+  display: block;
+  position: relative;
+  width: 100%;
+  margin: 2px auto;
+  padding: 2px 0;
+  line-height: 1.25;
+}
+.verification-cell .sort-button > svg {
+  position: absolute;
+  right: 0;
+  bottom: 3px;
+}
+.verification-cell .sort-button:focus-visible {
+  outline-offset: 0;
+}
 .count-badge {
   font-size: 8px;
   color: #9aa6ae;
@@ -945,6 +1002,13 @@ tbody tr.row-selected {
   font-weight: 550;
   color: #3d4d58;
 }
+.method-button > span:not(.method-icon) {
+  min-width: 0;
+}
+.method-name {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .method-button small {
   display: block;
   font-size: 10px;
@@ -952,6 +1016,7 @@ tbody tr.row-selected {
   margin-top: 5px;
 }
 .best-tag {
+  flex: none;
   font-size: 6px;
   letter-spacing: 0.5px;
   background: #f0dfb7;
@@ -970,7 +1035,7 @@ tbody tr.row-selected {
   display: flex;
   gap: 5px;
   align-items: center;
-  font-size: 10px;
+  font-size: 12px;
   padding: 0;
   color: var(--blue);
 }
@@ -1062,8 +1127,8 @@ tbody tr.row-selected {
   justify-content: space-between;
   gap: 10px;
   padding: 15px 17px;
-  font-size: 8px;
-  color: #9aa5ad;
+  font-size: 11px;
+  color: #64737e;
   background: #fdfefe;
 }
 .insights {
@@ -1235,9 +1300,6 @@ tbody tr.row-selected {
 .matrix-layout {
   grid-template-columns: minmax(0, 1fr);
 }
-.matrix-table {
-  min-width: 850px;
-}
 .matrix-table th:not(.checkbox-cell):not(.method-cell):not(.rank-cell) {
   text-align: right;
   padding: 0 15px;
@@ -1384,6 +1446,10 @@ tbody tr.row-selected {
   letter-spacing: -0.5px;
   font-weight: 550;
   margin-top: 11px;
+  overflow-wrap: anywhere;
+}
+.dialog-heading > div {
+  min-width: 0;
 }
 .dialog-heading .eyebrow {
   font-size: 8px;
@@ -1805,9 +1871,6 @@ tbody tr.row-selected {
   .matrix-layout {
     grid-template-columns: minmax(0, 1fr);
   }
-  .method-button strong {
-    font-size: 12px;
-  }
   .method-cell {
     min-width: 225px;
   }
@@ -1883,9 +1946,6 @@ tbody tr.row-selected {
   .method-cell {
     min-width: 185px;
   }
-  .wins-cell {
-    display: none;
-  }
   .leader-card {
     padding: 16px;
   }
@@ -1920,9 +1980,6 @@ tbody tr.row-selected {
     max-width: 360px;
   }
   .sidebar-footer {
-    font-size: 7px;
-  }
-  .table-footer {
     font-size: 7px;
   }
 }
@@ -2041,9 +2098,6 @@ tbody tr.row-selected {
     flex: 0;
     min-width: 45px;
   }
-  .wins-cell {
-    display: table-cell;
-  }
   .method-cell {
     width: 40%;
   }
@@ -2052,9 +2106,6 @@ tbody tr.row-selected {
   }
   .selected-methods {
     max-width: 240px;
-  }
-  .table-footer {
-    font-size: 8px;
   }
 }
 @media (max-width: 760px) {
@@ -2141,7 +2192,7 @@ tbody tr.row-selected {
     font-size: 24px;
   }
   .summary-strip > div > div > span {
-    font-size: 8px;
+    font-size: 10px;
   }
   .summary-strip .snapshot-stat strong {
     font-size: 12px;
@@ -2164,26 +2215,20 @@ tbody tr.row-selected {
     margin-bottom: 23px;
   }
   .filter-select {
-    width: calc(50% - 7px);
-    flex: auto;
-    max-width: calc(50% - 7px);
-  }
-  .filter-select.dataset-filter {
-    width: calc(50% - 7px);
-    max-width: calc(50% - 7px);
+    flex: 0 0 calc(50% - 7px);
   }
   .filter-right {
     flex: 1;
+    min-width: min-content;
     justify-content: flex-end;
     padding-top: 20px;
   }
   .direction-note {
     display: flex;
-    font-size: 8px;
+    font-size: 10px;
   }
-  .filter-select label,
+  .filter-select > label,
   .field-label {
-    font-size: 9px;
     margin-bottom: 7px;
   }
   .select-shell {
@@ -2194,7 +2239,6 @@ tbody tr.row-selected {
   }
   .view-tabs button {
     padding: 8px 10px;
-    font-size: 10px;
     gap: 6px;
   }
   .result-actions {
@@ -2207,23 +2251,43 @@ tbody tr.row-selected {
     font-size: 9px;
     padding: 9px 10px;
   }
-  .method-cell {
-    width: 40%;
-    min-width: 210px;
+  .result-table .method-cell {
+    width: 150px;
+    min-width: 150px;
+    padding-inline: 8px;
+  }
+  .ranking-table {
+    min-width: 620px;
+  }
+  .ranking-table .score-cell {
+    width: 107px;
+  }
+  .ranking-table .checkbox-cell {
+    width: 26px;
+  }
+  .ranking-table .coverage-cell {
+    width: 60px;
+  }
+  .ranking-table .wins-cell {
+    width: 76px;
+  }
+  .method-button {
+    gap: 7px;
+  }
+  .method-button .method-icon {
+    width: 26px;
+    height: 30px;
   }
   .score-cell {
     min-width: 90px;
     padding-left: 13px;
     padding-right: 13px;
   }
-  .ranking-card table {
-    min-width: 570px;
-  }
   .mobile-table-hint {
     display: flex;
     padding: 0 13px 10px;
     color: var(--blue);
-    font-size: 9px;
+    font-size: 11px;
   }
   .table-toolbar {
     padding: 11px 13px;
@@ -2235,10 +2299,11 @@ tbody tr.row-selected {
     padding: 0 6px;
   }
   .rank-cell {
-    width: 40px;
+    width: 36px;
+    padding-inline: 6px;
   }
   .checkbox-cell {
-    padding-left: 13px;
+    padding-left: 10px;
   }
   .insights {
     grid-template-columns: 1fr 1.2fr;
@@ -2401,6 +2466,12 @@ tbody tr.row-selected {
     background: #fff;
     z-index: 1;
   }
+  .matrix-table thead .method-cell {
+    background: #f7f9fa;
+  }
+  .matrix-layout .table-scroll {
+    scroll-padding-inline-start: 150px;
+  }
   .matrix-table .first-place .method-cell {
     background: var(--gold-soft);
   }
@@ -2431,6 +2502,18 @@ tbody tr.row-selected {
   .task-tabs > button {
     font-size: 10px;
   }
+  .filter-select:first-child {
+    flex-basis: 100%;
+  }
+  .dataset-trigger > svg:first-child {
+    display: none;
+  }
+  .filter-right {
+    padding-top: 0;
+  }
+  .detail-stats strong {
+    font-size: 18px;
+  }
   .quiet-button > span {
     display: none;
   }
@@ -2448,6 +2531,11 @@ tbody tr.row-selected {
   }
   .page-footer > div > span {
     display: none;
+  }
+}
+@media (max-width: 420px) {
+  .filter-panel[data-task="uts"] .filter-select:first-child {
+    flex-basis: 100%;
   }
 }
 @media (prefers-reduced-motion: reduce) {

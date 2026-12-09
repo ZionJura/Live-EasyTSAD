@@ -1,0 +1,41 @@
+[Model_Params.Default]
+model = "ncde"
+h_channels = 64
+hh_channels_f = 128
+hh_channels_g = 64
+hh_channels_c = 64
+lr = 0.01
+weight_decay = 0.0001
+epoch = 350
+batch_size = 256
+seed = 112
+win_size = 30
+forecast_window = 10
+step_size = 30
+interpolation = "cubic"
+missing_rate = 0.0
+solver_method = "rk4"
+solver_step_size = 0.5
+solver_atol = 0.000001
+solver_rtol = 0.0001
+
+[Model_Params.MSL]
+hh_channels_f = 256
+hh_channels_g = 512
+hh_channels_c = 256
+
+[Model_Params.SWAT]
+epoch = 300
+win_size = 60
+forecast_window = 20
+step_size = 60
+
+[Model_Params.WADI]
+epoch = 300
+weight_decay = 0.00001
+hh_channels_f = 128
+hh_channels_g = 128
+hh_channels_c = 256
+win_size = 100
+forecast_window = 30
+step_size = 100

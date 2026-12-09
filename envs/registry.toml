@@ -7,11 +7,7 @@
 [envs.torch2]
 python = "3.11"
 description = "Default. PyTorch 2.6 + CUDA 12.4, lightning, transformers, sklearn."
-methods = [
-    "AE", "AR", "AnomalyTransformer", "CAD", "DCdetector", "DIFR", "Diff", "Donut",
-    "EncDecAD", "Example", "FCVAE", "FITS", "LOF", "LSTMADalpha", "LSTMADbeta",
-    "OCSVM", "OFA", "SRCNN", "SubLOF", "SubOCSVM", "TFAD", "TimesNet", "TranAD",
-]
+methods = ["AE", "AR", "AnomalyTransformer", "CrossAD", "DCdetector", "DIFR", "Diff", "Donut", "EncDecAD", "Example", "FCVAE", "FITS", "LOF", "LSTMADalpha", "LSTMADbeta", "OCSVM", "OFA", "SRCNN", "SubLOF", "SubOCSVM", "TFAD", "TimesNet", "TranAD"]
 
 [envs.legacy]
 python = "3.9"
@@ -19,6 +15,324 @@ description = "Old libraries: tslearn 0.5.x (Cython build), matrixprofile, numpy
 methods = ["SAND", "MatrixProfile"]
 
 # Free-form notes shown in ENVIRONMENTS.md (known issues, caveats).
+
+[envs.method_HYDRA]
+project = "EasyTSAD/Methods/HYDRA/environment"
+python = "==3.11.*"
+description = "Method-local UV environment for HYDRA"
+methods = ["HYDRA"]
+
+[envs.method_CANDI]
+project = "EasyTSAD/Methods/CANDI/environment"
+python = "==3.11.*"
+description = "Method-local UV environment for CANDI"
+methods = ["CANDI"]
+
+[envs.method_LatentFlow]
+project = "EasyTSAD/Methods/LatentFlow/environment"
+python = "==3.11.*"
+description = "Method-local UV environment for LatentFlow"
+methods = ["LatentFlow"]
+
+[envs.method_VANAD]
+project = "EasyTSAD/Methods/VANAD/environment"
+python = ">=3.10,<3.11"
+description = "Method-local UV environment for VANAD"
+methods = ["VANAD"]
+
+[envs.method_PaAno]
+project = "EasyTSAD/Methods/PaAno/environment"
+python = ">=3.11,<3.12"
+description = "Method-local UV environment for PaAno"
+methods = ["PaAno"]
+
+[envs.method_MindTS]
+project = "EasyTSAD/Methods/MindTS/environment"
+python = ">=3.10,<3.11"
+description = "Method-local UV environment for MindTS"
+methods = ["MindTS"]
+
+[envs.method_ICDiffAD]
+project = "EasyTSAD/Methods/ICDiffAD/environment"
+python = "==3.11.*"
+description = "Method-local UV environment for ICDiffAD"
+methods = ["ICDiffAD"]
+
+[envs.method_HCFM]
+project = "EasyTSAD/Methods/HCFM/environment"
+python = ">=3.10,<3.13"
+description = "Method-local UV environment for HCFM"
+methods = ["HCFM"]
+
+[envs.method_DualTF]
+project = "EasyTSAD/Methods/DualTF/environment"
+python = ">=3.10,<3.11"
+description = "Method-local UV environment for DualTF"
+methods = ["DualTF"]
+
+[envs.method_CutAddPaste]
+project = "EasyTSAD/Methods/CutAddPaste/environment"
+python = ">=3.10,<3.11"
+description = "Method-local UV environment for CutAddPaste"
+methods = ["CutAddPaste"]
+
+[envs.method_CoAD]
+project = "EasyTSAD/Methods/CoAD/environment"
+python = ">=3.9"
+description = "Method-local UV environment for CoAD"
+methods = ["CoAD"]
+
+[envs.method_IMDiffusion]
+project = "EasyTSAD/Methods/IMDiffusion/environment"
+python = ">=3.9"
+description = "Method-local UV environment for IMDiffusion"
+methods = ["IMDiffusion"]
+
+[envs.method_CAD]
+project = "EasyTSAD/Methods/CAD/environment"
+python = ">=3.9,<3.11"
+description = "Method-local UV environment for CAD"
+methods = ["CAD"]
+
+[envs.method_DLinear]
+project = "EasyTSAD/Methods/DLinear/environment"
+python = ">=3.10,<3.11"
+description = "Method-local UV environment for DLinear"
+methods = ["DLinear"]
+
+[envs.method_KAN_AD]
+project = "EasyTSAD/Methods/KAN_AD/environment"
+python = ">=3.10"
+description = "Method-local UV environment for KAN_AD"
+methods = ["KAN_AD"]
+
+[envs.method_NLinear]
+project = "EasyTSAD/Methods/NLinear/environment"
+python = ">=3.10,<3.11"
+description = "Method-local UV environment for NLinear"
+methods = ["NLinear"]
+
+[envs.method_IDK_TS]
+project = "EasyTSAD/Methods/IDK_TS/environment"
+python = ">=3.10,<3.13"
+description = "Method-local UV environment for IDK_TS"
+methods = ["IDK_TS"]
+
+[envs.method_VAE]
+project = "EasyTSAD/Methods/VAE/environment"
+python = ">=3.9,<3.10"
+description = "Method-local UV environment for VAE"
+methods = ["VAE"]
+
+[envs.method_HBOS]
+project = "EasyTSAD/Methods/HBOS/environment"
+python = ">=3.9,<3.10"
+description = "Method-local UV environment for HBOS"
+methods = ["HBOS"]
+
+[envs.method_StatThreshold]
+project = "EasyTSAD/Methods/StatThreshold/environment"
+python = ">=3.10,<3.11"
+description = "Method-local UV environment for StatThreshold"
+methods = ["StatThreshold"]
+
+[envs.method_PRISM]
+project = "EasyTSAD/Methods/PRISM/environment"
+python = ">=3.11,<3.12"
+description = "Method-local UV environment for PRISM"
+methods = ["PRISM"]
+
+[envs.method_Adversarial_HMM_augmentation]
+project = "EasyTSAD/Methods/Adversarial_HMM_augmentation/environment"
+python = ">=3.10,<3.11"
+description = "Method-local UV environment for Adversarial_HMM_augmentation"
+methods = ["Adversarial_HMM_augmentation"]
+
+[envs.method_LODA]
+project = "EasyTSAD/Methods/LODA/environment"
+python = ">=3.9,<3.10"
+description = "Method-local UV environment for LODA"
+methods = ["LODA"]
+
+[envs.method_ALoRa_T]
+project = "EasyTSAD/Methods/ALoRa_T/environment"
+python = ">=3.9,<3.10"
+description = "Method-local UV environment for ALoRa_T"
+methods = ["ALoRa_T"]
+
+[envs.method_COUTA]
+project = "EasyTSAD/Methods/COUTA/environment"
+python = ">=3.9,<3.10"
+description = "Method-local UV environment for COUTA"
+methods = ["COUTA"]
+
+[envs.method_MSD_Mixer]
+project = "EasyTSAD/Methods/MSD_Mixer/environment"
+python = ">=3.10,<3.11"
+description = "Method-local UV environment for MSD_Mixer"
+methods = ["MSD_Mixer"]
+
+[envs.method_KAD_Disformer]
+project = "EasyTSAD/Methods/KAD_Disformer/environment"
+python = ">=3.12,<3.13"
+description = "Method-local UV environment for KAD_Disformer"
+methods = ["KAD_Disformer"]
+
+[envs.method_CATCH]
+project = "EasyTSAD/Methods/CATCH/environment"
+python = ">=3.10,<3.11"
+description = "Method-local UV environment for CATCH"
+methods = ["CATCH"]
+
+[envs.method_SARAD]
+project = "EasyTSAD/Methods/SARAD/environment"
+python = ">=3.10,<3.11"
+description = "Method-local UV environment for SARAD"
+methods = ["SARAD"]
+
+[envs.method_LEFT]
+project = "EasyTSAD/Methods/LEFT/environment"
+python = ">=3.9,<3.10"
+description = "Method-local UV environment for LEFT"
+methods = ["LEFT"]
+
+[envs.method_MAN_QSM]
+project = "EasyTSAD/Methods/MAN_QSM/environment"
+python = ">=3.10,<3.11"
+description = "Method-local UV environment for MAN_QSM"
+methods = ["MAN_QSM"]
+
+[envs.method_MEMTO]
+project = "EasyTSAD/Methods/MEMTO/environment"
+python = ">=3.9,<3.10"
+description = "Method-local UV environment for MEMTO"
+methods = ["MEMTO"]
+
+[envs.method_MTGFLOW]
+project = "EasyTSAD/Methods/MTGFLOW/environment"
+python = ">=3.10,<3.11"
+description = "Method-local UV environment for MTGFLOW"
+methods = ["MTGFLOW"]
+
+[envs.method_PAD]
+project = "EasyTSAD/Methods/PAD/environment"
+python = ">=3.9,<3.10"
+description = "Method-local UV environment for PAD"
+methods = ["PAD"]
+
+[envs.method_Time_RCD]
+project = "EasyTSAD/Methods/Time_RCD/environment"
+python = ">=3.10,<3.11"
+description = "Method-local UV environment for Time_RCD"
+methods = ["Time_RCD"]
+
+[envs.method_DiffAD]
+project = "EasyTSAD/Methods/DiffAD/environment"
+python = ">=3.9"
+description = "Method-local UV environment for DiffAD"
+methods = ["DiffAD"]
+
+[envs.method_VETime]
+project = "EasyTSAD/Methods/VETime/environment"
+python = ">=3.11,<3.12"
+description = "Method-local UV environment for VETime"
+methods = ["VETime"]
+
+[envs.method_TS2Vec]
+project = "EasyTSAD/Methods/TS2Vec/environment"
+python = ">=3.9,<3.10"
+description = "Method-local UV environment for TS2Vec"
+methods = ["TS2Vec"]
+
+[envs.method_TimeRadar]
+project = "EasyTSAD/Methods/TimeRadar/environment"
+python = ">=3.12,<3.13"
+description = "Method-local UV environment for TimeRadar"
+methods = ["TimeRadar"]
+
+[envs.method_ZMS]
+project = "EasyTSAD/Methods/ZMS/environment"
+python = ">=3.10,<3.11"
+description = "Method-local UV environment for ZMS"
+methods = ["ZMS"]
+
+[envs.method_SARIMA]
+project = "EasyTSAD/Methods/SARIMA/environment"
+python = ">=3.10,<3.11"
+description = "Method-local UV environment for SARIMA"
+methods = ["SARIMA"]
+
+[envs.method_Torsk]
+project = "EasyTSAD/Methods/Torsk/environment"
+python = ">=3.10,<3.11"
+description = "Method-local UV environment for Torsk"
+methods = ["Torsk"]
+
+[envs.method_LeftSTAMPi]
+project = "EasyTSAD/Methods/LeftSTAMPi/environment"
+python = ">=3.9,<3.10"
+description = "Method-local UV environment for LeftSTAMPi"
+methods = ["LeftSTAMPi"]
+
+[envs.method_KMeans]
+project = "EasyTSAD/Methods/KMeans/environment"
+python = ">=3.11,<3.12"
+description = "Method-local UV environment for KMeans"
+methods = ["KMeans"]
+
+[envs.method_CBLOF]
+project = "EasyTSAD/Methods/CBLOF/environment"
+python = ">=3.9,<3.13"
+description = "Method-local UV environment for CBLOF"
+methods = ["CBLOF"]
+
+[envs.method_DWT_MLEAD]
+project = "EasyTSAD/Methods/DWT_MLEAD/environment"
+python = ">=3.10,<3.12"
+description = "Method-local UV environment for DWT_MLEAD"
+methods = ["DWT_MLEAD"]
+
+[envs.method_KNN]
+project = "EasyTSAD/Methods/KNN/environment"
+python = ">=3.9,<3.13"
+description = "Method-local UV environment for KNN"
+methods = ["KNN"]
+
+[envs.method_ARIMA]
+project = "EasyTSAD/Methods/ARIMA/environment"
+python = ">=3.10,<3.11"
+description = "Method-local UV environment for ARIMA"
+methods = ["ARIMA"]
+
+[envs.method_PCA]
+project = "EasyTSAD/Methods/PCA/environment"
+python = ">=3.9,<3.10"
+description = "Method-local UV environment for PCA"
+methods = ["PCA"]
+
+[envs.method_Isolation_Forest]
+project = "EasyTSAD/Methods/Isolation_Forest/environment"
+python = ">=3.9"
+description = "Method-local UV environment for Isolation_Forest"
+methods = ["Isolation_Forest"]
+
+[envs.method_DAGMM]
+project = "EasyTSAD/Methods/DAGMM/environment"
+python = ">=3.10,<3.12"
+description = "Method-local UV environment for DAGMM"
+methods = ["DAGMM"]
+
+[envs.method_EIF]
+project = "EasyTSAD/Methods/EIF/environment"
+python = ">=3.10,<3.11"
+description = "Method-local UV environment for EIF"
+methods = ["EIF"]
+
+[envs.method_Series2Graph]
+project = "EasyTSAD/Methods/Series2Graph/environment"
+python = ">=3.9,<3.13"
+description = "Method-local UV environment for Series2Graph"
+methods = ["Series2Graph"]
 [notes]
 FCVAE = "Broken upstream: SyntaxError at EasyTSAD/Methods/FCVAE/TSDataset.py:46."
 Example = "Template method, not a real baseline."
@@ -29,3 +343,8 @@ Spot = "Helper module (SPOT/biSPOT/...), not a BaseMethod; not registered."
 python = "3.11"
 description = "Tooling env for the reproduction harness (DSH runtime, MCP tools, paper ingestion). Runs no methods."
 methods = []
+
+[envs.autotsad]
+python = "3.9"
+description = "AutoTSAD official deps (numpy<1.24, pandas<2, scikit-learn==1.2.0, optuna, timeeval, stumpy, pyod, pywavelets, pythresh, networkx, pynisher)."
+methods = ["AutoTSAD"]

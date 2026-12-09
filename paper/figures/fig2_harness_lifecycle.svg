@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="980" viewBox="0 0 1600 980" role="img" aria-labelledby="title desc">
+<title id="title">Harness lifecycle</title><desc id="desc">Task lifecycle and repair loop</desc>
+<style>text{font-family:Inter,Arial,sans-serif;fill:#172033} .small{font-size:19px;fill:#536176} .tiny{font-size:15px;fill:#536176} .label{font-size:22px;font-weight:600} .title{font-size:34px;font-weight:700} .box{stroke:#9aa8ba;stroke-width:2} .arrow{stroke:#536176;stroke-width:3;fill:none;marker-end:url(#arrow)}</style>
+<defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#536176"/></marker></defs>
+<rect width="1600" height="980" fill="#f7f8fb"/>
+<text x="70" y="62" class="title" text-anchor="start">Harness lifecycle</text>
+<text x="70" y="96" class="small" text-anchor="start">Task phases from EasyTSAD/Harness/tsad_harness/task.py</text>
+<rect class="box" x="70" y="220" width="220" height="160" rx="14" fill="#e8efff" stroke="#2563eb" stroke-width="2"/>
+<text x="180.0" y="268" class="label" text-anchor="middle">FETCH</text>
+<text x="180.0" y="308" class="small" text-anchor="middle">paper + official source</text>
+<text x="180.0" y="342" class="tiny" text-anchor="middle">sourceDiscovery</text>
+<path class="arrow" d="M295,300.0 L327,300.0"/>
+<rect class="box" x="335" y="220" width="220" height="160" rx="14" fill="#e5f6f3" stroke="#0f766e" stroke-width="2"/>
+<text x="445.0" y="268" class="label" text-anchor="middle">RESEARCH</text>
+<text x="445.0" y="308" class="small" text-anchor="middle">paper / config / environment</text>
+<text x="445.0" y="342" class="tiny" text-anchor="middle">structured research artifacts</text>
+<path class="arrow" d="M560,300.0 L592,300.0"/>
+<rect class="box" x="600" y="220" width="220" height="160" rx="14" fill="#f0e9ff" stroke="#6d28d9" stroke-width="2"/>
+<text x="710.0" y="268" class="label" text-anchor="middle">IMPLEMENT</text>
+<text x="710.0" y="308" class="small" text-anchor="middle">BaseMethod adapter</text>
+<text x="710.0" y="342" class="tiny" text-anchor="middle">method + isolated UV environment</text>
+<path class="arrow" d="M825,300.0 L857,300.0"/>
+<rect class="box" x="865" y="220" width="220" height="160" rx="14" fill="#fff3dc" stroke="#b45309" stroke-width="2"/>
+<text x="975.0" y="268" class="label" text-anchor="middle">EVALUATE</text>
+<text x="975.0" y="308" class="small" text-anchor="middle">train + score + metrics</text>
+<text x="975.0" y="342" class="tiny" text-anchor="middle">job.heartbeat · leases · empty-result guard</text>
+<path class="arrow" d="M1090,300.0 L1122,300.0"/>
+<rect class="box" x="1130" y="220" width="220" height="160" rx="14" fill="#e8f6ed" stroke="#15803d" stroke-width="2"/>
+<text x="1240.0" y="268" class="label" text-anchor="middle">REPORT</text>
+<text x="1240.0" y="308" class="small" text-anchor="middle">dual benchmark export</text>
+<text x="1240.0" y="342" class="tiny" text-anchor="middle">LiveLeaderBoard/results + leaderboard/public</text>
+<path class="arrow" d="M1355,300.0 L1387,300.0"/>
+<rect class="box" x="1395" y="220" width="220" height="160" rx="14" fill="#e8f6ed" stroke="#15803d" stroke-width="2"/>
+<text x="1505.0" y="268" class="label" text-anchor="middle">DONE</text>
+<text x="1505.0" y="308" class="small" text-anchor="middle">completed task</text>
+<text x="1505.0" y="342" class="tiny" text-anchor="middle">state.json + journal.jsonl</text>
+<rect class="box" x="540" y="500" width="420" height="170" rx="14" fill="#fee9e7" stroke="#b91c1c" stroke-width="2"/>
+<text x="750" y="540" class="label" text-anchor="middle">DIAGNOSE</text>
+<text x="750" y="580" class="small" text-anchor="middle">execution / shape / alignment / preprocessing</text>
+<text x="750" y="610" class="small" text-anchor="middle">failure evidence and bounded repair rounds</text>
+<path class="arrow" d="M900,380 L900,500" stroke-dasharray="8 7"/>
+<path class="arrow" d="M540,585 L510,585" stroke-dasharray="8 7"/>
+<path class="arrow" d="M510,585 L510,430" stroke-dasharray="8 7"/>
+<path class="arrow" d="M510,430 L710,430" stroke-dasharray="8 7"/>
+<path class="arrow" d="M710,430 L710,380" stroke-dasharray="8 7"/>
+<text x="410" y="720" class="small" text-anchor="middle">EVALUATE → DIAGNOSE → IMPLEMENT</text>
+<text x="70" y="820" class="label" text-anchor="start">Safeguards carried across phases</text>
+<text x="70" y="860" class="small" text-anchor="start">Isolation: uv environments per method · envs/registry.toml</text>
+<text x="830" y="860" class="small" text-anchor="start">Supervision: job.heartbeat · leases(method:* / environment:* / gpu:*)</text>
+<text x="70" y="912" class="small" text-anchor="start">Output guards: empty-result protection · nonfinite / wrong-shape / constant / all-zero checks</text>
+<text x="830" y="912" class="small" text-anchor="start">Traceability: manifest · result · input_binding · source SHA-256</text>
+</svg>

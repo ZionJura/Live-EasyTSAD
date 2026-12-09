@@ -1,0 +1,128 @@
+[Model_Params.Default]
+win_size = 72
+seq_len = 72
+patch_size = 6
+stride = 6
+d_model = 256
+d_ff = 256
+e_layers = 1
+n_heads = 8
+factor = 1
+embed = "timeF"
+freq = "h"
+activation = "gelu"
+dropout = 0.1
+batch_size = 16
+lr = 0.0001
+num_epochs = 3
+patience = 3
+lradj = "type1"
+mask_ratio = 0.5
+r = 0.5
+lamda = 1.0
+lamda1 = 1.0
+lamda2 = 1.0
+enc_in_time = 1
+parallel_strategy = "DP"
+seed = 2021
+model_revision = "ad9f0ae0864d7fbcd1cd905e3c6c5b069cc8b562"
+model_weights_sha256 = "58858233513d76b8703e72eed6ce16807b523328188e13329257fb9594462945"
+
+[Model_Params.MindTS-Energy]
+batch_size = 32
+d_ff = 8
+d_model = 256
+e_layers = 1
+horizon = 0
+norm = true
+num_epochs = 1
+seq_len = 24
+patch_size = 6
+stride = 6
+mask_ratio = 0.4
+r = 0.2
+enc_in_time = 9
+parallel_strategy = "DP"
+
+[Model_Params.MindTS-Weather]
+batch_size = 64
+d_ff = 8
+d_model = 64
+e_layers = 1
+horizon = 0
+norm = true
+num_epochs = 1
+seq_len = 24
+patch_size = 6
+stride = 6
+mask_ratio = 0.4
+r = 0.8
+enc_in_time = 4
+parallel_strategy = "DP"
+
+[Model_Params.MindTS-EWJ]
+batch_size = 16
+d_ff = 512
+d_model = 256
+e_layers = 1
+horizon = 0
+norm = true
+num_epochs = 1
+seq_len = 48
+patch_size = 6
+stride = 6
+mask_ratio = 0.3
+r = 0.5
+enc_in_time = 1
+parallel_strategy = "DP"
+
+[Model_Params.MindTS-Environment]
+batch_size = 64
+d_ff = 64
+d_model = 64
+e_layers = 1
+horizon = 0
+norm = true
+num_epochs = 1
+seq_len = 72
+patch_size = 6
+stride = 6
+mask_ratio = 0.4
+r = 0.9
+enc_in_time = 1
+parallel_strategy = "DP"
+
+[Model_Params.MindTS-KR]
+batch_size = 16
+d_ff = 16
+d_model = 256
+e_layers = 1
+horizon = 0
+norm = true
+num_epochs = 1
+seq_len = 24
+patch_size = 8
+stride = 8
+mask_ratio = 0.4
+r = 0.9
+enc_in_time = 1
+parallel_strategy = "DP"
+
+[Model_Params.MindTS-MDT]
+batch_size = 32
+d_ff = 32
+d_model = 256
+e_layers = 1
+horizon = 0
+norm = true
+num_epochs = 1
+seq_len = 24
+patch_size = 6
+stride = 6
+mask_ratio = 0.4
+r = 0.9
+enc_in_time = 1
+parallel_strategy = "DP"
+
+[Data_Params]
+preprocess = "raw"

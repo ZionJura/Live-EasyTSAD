@@ -1,0 +1,34 @@
+[Model_Params.Default]
+window = 16
+horize = 1
+batch_size = 128
+num_experts = 5
+n_kernel = 16
+experts_out = 128
+experts_hidden = 256
+towers_hidden = 32
+criterion = "l2"
+exp_dropout = 0.2
+tow_dropout = 0.1
+conv_dropout = 0.1
+sg_ratio = 0.7
+lr = 0.001
+max_epochs = 10
+patience = 5
+seed = 2023
+stride = 1
+preprocessing = "train_minmax"
+
+# Official benchmark: upstream/run_SMD.sh
+[Model_Params.SMD]
+window = 16
+horize = 3
+num_experts = 5
+preprocessing = "prepared"
+
+# Official benchmark: upstream/run_SWaT.sh (horizon defaults to 1).
+[Model_Params.SWaT]
+window = 32
+horize = 1
+num_experts = 9
+preprocessing = "prepared"

@@ -1,0 +1,15 @@
+[Data_Params]
+preprocess = "raw"
+diff_order = 0
+
+[Model_Params.Default]
+# The upstream repository supplies architecture defaults but no training entrypoint.
+window_size = 16
+batch_size = 128
+epochs = 10
+lr = 0.001
+weight_decay = 0.0
+seed = 0
+kernel_size = 3
+forecast_n_layers = 1
+dropout = 0.2
