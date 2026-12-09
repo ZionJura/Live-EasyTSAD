@@ -1,0 +1,112 @@
+[Model_Params.Default]
+model = "TimeRadar"
+task_name = "anomaly_detection_timeradar"
+seq_len = 100
+pred_len = 100
+patch_len = 5
+stride = 1
+step = 1
+d_model = 256
+hidden_dim = 64
+depth = 10
+mask_mode = "c"
+copies = 10
+norm = 1
+channel_independence = 1
+L = 1.0
+batch_size = 2048
+train_epochs = 20
+finetune_epochs = 20
+patience = 6
+optimizer = "AdamW"
+learning_rate = 0.001
+weight_decay = 0.1
+adam_beta1 = 0.9
+adam_beta2 = 0.95
+warmup_steps = 10000
+lradj = "constant_with_warmup"
+ema_momentum = 0.9
+margin_weight = 0.1
+gamma = 2.0
+random_seed = 2024
+metric = "affiliation"
+score_direction = "higher_is_anomalous"
+score_alignment = "window scores are flattened in test-loader order; each window score is aligned to its corresponding input time point"
+thresholding = "SPOT"
+
+[Data_Params]
+scaler = "StandardScaler"
+scaler_fit = "training_split_only"
+channel_handling = "channel_independence"
+
+[Model_Params.SMD]
+stride = 100
+batch_size = 32
+norm = 1
+L = 1.0
+train_epochs = 10
+learning_rate = 0.0001
+metric = "auc"
+
+[Model_Params.MSL]
+stride = 100
+batch_size = 32
+norm = 1
+L = 1.0
+train_epochs = 10
+learning_rate = 0.0001
+metric = "affiliation"
+
+[Model_Params.PSM]
+stride = 100
+batch_size = 64
+norm = 1
+L = 1.0
+train_epochs = 10
+learning_rate = 0.0001
+metric = "auc"
+
+[Model_Params.SMAP]
+stride = 100
+batch_size = 128
+norm = 1
+L = 1.0
+train_epochs = 10
+learning_rate = 0.0001
+metric = "auc"
+
+[Model_Params.SWaT]
+stride = 100
+batch_size = 128
+norm = 1
+L = 1.0
+train_epochs = 10
+learning_rate = 0.0001
+metric = "auc"
+
+[Model_Params.CICIDS]
+stride = 100
+batch_size = 128
+norm = 1
+L = 1.0
+train_epochs = 20
+learning_rate = 0.0001
+metric = "auc"
+
+[Model_Params.SWAN]
+stride = 100
+batch_size = 128
+norm = 0
+L = 1.0
+train_epochs = 10
+learning_rate = 0.0001
+metric = "auc"
+
+[Model_Params.Creditcard]
+stride = 100
+batch_size = 64
+norm = 0
+L = 1.0
+train_epochs = 10
+learning_rate = 0.0001
+metric = "affiliation"

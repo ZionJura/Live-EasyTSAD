@@ -1,0 +1,74 @@
+[Model_Params.Default]
+window_size = 100
+step_size = 1
+target_size = 1
+latent_dim = 20
+lstm_units = 100
+dense_units = 20
+batch_size = 64
+epochs = 35
+iterations_critic = 5
+optimizer = "tensorflow.keras.optimizers.Adam"
+learning_rate = 0.0005
+shuffle = true
+rec_error_type = "dtw"
+comb = "mult"
+lambda_rec = 0.5
+score_window = 10
+smooth = true
+aggregation_interval = 21600
+aggregation_method = "mean"
+
+[Data_Params]
+scaler = "minmax"
+feature_range = [-1, 1]
+imputation = "mean"
+
+[Model_Params.SMAP]
+epochs = 70
+
+[Model_Params.MSL]
+epochs = 70
+
+[Model_Params.UCR]
+aggregation_interval = 300
+comb = "sum"
+
+[Model_Params.YahooA1]
+aggregation_interval = 1
+epochs = 70
+rec_error_type = "area"
+comb = "sum"
+
+[Model_Params.YahooA2]
+aggregation_interval = 1
+epochs = 70
+
+[Model_Params.YahooA3]
+aggregation_interval = 1
+epochs = 70
+rec_error_type = "point"
+
+[Model_Params.YahooA4]
+aggregation_interval = 1
+epochs = 70
+rec_error_type = "point"
+comb = "rec"
+
+[Model_Params.realAWSCloudwatch]
+aggregation_interval = 600
+
+[Model_Params.realTraffic]
+aggregation_interval = 600
+comb = "sum"
+
+[Model_Params.realAdExchange]
+aggregation_interval = 3600
+comb = "sum"
+
+[Model_Params.realTweets]
+aggregation_interval = 600
+comb = "sum"
+
+[Model_Params.artificialWithAnomaly]
+aggregation_interval = 600

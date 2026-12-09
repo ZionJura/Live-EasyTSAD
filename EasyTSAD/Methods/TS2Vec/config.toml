@@ -1,0 +1,35 @@
+[Model_Params.Default]
+output_dims = 320
+hidden_dims = 64
+depth = 10
+batch_size = 8
+lr = 0.001
+max_train_length = 3000
+temporal_unit = 0
+optimizer = "AdamW"
+weight_decay = 0.01
+loss_alpha = 0.5
+mask_mode = "binomial"
+mask_keep_probability = 0.5
+repr_dropout = 0.1
+kernel_size = 3
+iteration_limit_small = 200
+iteration_limit_large = 600
+iteration_size_threshold = 100000
+causal = true
+sliding_length = 1
+sliding_padding = 200
+inference_batch_size = 256
+score_moving_average_window = 21
+score_threshold_std = 4.0
+score_train_discard = 22
+
+[Model_Params.yahoo]
+seed = 1
+max_threads = 8
+delay = 3
+
+[Model_Params.kpi]
+seed = 1
+max_threads = 8
+delay = 7

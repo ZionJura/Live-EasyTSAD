@@ -1,0 +1,50 @@
+[Model_Params.Default]
+model = "gta"
+features = "M"
+seq_len = 60
+label_len = 30
+pred_len = 24
+num_nodes = 7
+num_levels = 3
+d_model = 128
+n_heads = 8
+e_layers = 3
+d_layers = 2
+d_ff = 128
+factor = 5
+dropout = 0.05
+attn = "prob"
+embed = "fixed"
+activation = "gelu"
+num_workers = 0
+itr = 2
+train_epochs = 6
+batch_size = 32
+patience = 3
+learning_rate = 0.0001
+loss = "mse"
+lradj = "type1"
+stride = 1
+optimizer = "Adam"
+score = "sum_squared_error"
+score_alignment = "mean_over_forecasts_per_timestamp"
+
+[Model_Params.SMAP]
+num_nodes = 25
+target = 0
+
+[Model_Params.MSL]
+num_nodes = 55
+target = 0
+
+[Model_Params.WADI]
+num_nodes = 112
+target = "1_LS_001_AL"
+
+[Model_Params.SWaT]
+num_nodes = 51
+target = "FIT_101"
+
+[Data_Params]
+scaling = "minmax"
+scaler_fit = "train"

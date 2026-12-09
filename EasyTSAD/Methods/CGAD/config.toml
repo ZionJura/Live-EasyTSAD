@@ -1,0 +1,25 @@
+[Model_Params.Default]
+seq_in_len = 15
+stride = 1
+batch_size = 32
+epochs = 10
+seed = 0
+learning_rate = 0.001
+weight_decay = 0.0
+validation_fraction = 0.2
+conv_channels = 16
+residual_channels = 16
+skip_channels = 32
+end_channels = 64
+layers = 3
+gcn_layers = 2
+dropout = 0.0
+kernel_sizes = [2, 3, 5, 6]
+dilation = 1
+te_max_processing_length = 2000
+te_max_sampling = 15
+te_min_weak_relation = 0.1
+te_knn = 3
+te_embedding = 1
+mad_epsilon = 0.00001
+score_minmax_epsilon = 0.00000001

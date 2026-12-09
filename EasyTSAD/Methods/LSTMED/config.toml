@@ -1,0 +1,4 @@
+[Model_Params.Default]
+# The official TAB launch passes no LSTMED configuration overrides.
+# Merlion's own model defaults are supplied by the installed dependency.
+seed = 2021

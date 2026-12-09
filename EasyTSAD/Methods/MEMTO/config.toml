@@ -1,0 +1,66 @@
+[Model_Params.Default]
+lr = 0.0
+second_lr = 0.0
+num_epochs = 10
+win_size = 100
+step = 100
+input_c = 38
+output_c = 38
+batch_size = 8
+n_memory = 128
+d_model = 512
+lambd = 0.01
+temperature = 0.1
+anormly_ratio = 0.0
+val_ratio = 0.2
+patience = 10
+
+[Model_Params.SMD]
+lr = 0.0001
+second_lr = 0.00005
+num_epochs = 100
+batch_size = 256
+input_c = 38
+output_c = 38
+n_memory = 10
+anormly_ratio = 0.5
+
+[Model_Params.SMAP]
+lr = 0.0001
+second_lr = 0.00005
+num_epochs = 100
+batch_size = 256
+input_c = 25
+output_c = 25
+n_memory = 10
+anormly_ratio = 1.0
+
+[Model_Params.PSM]
+lr = 0.0001
+second_lr = 0.00005
+num_epochs = 100
+batch_size = 256
+input_c = 25
+output_c = 25
+n_memory = 10
+anormly_ratio = 1.0
+
+[Model_Params.MSL]
+lr = 0.0001
+second_lr = 0.00005
+num_epochs = 100
+batch_size = 256
+input_c = 55
+output_c = 55
+n_memory = 10
+anormly_ratio = 1.0
+
+[Model_Params.SWaT]
+lr = 0.0001
+second_lr = 0.00005
+num_epochs = 100
+batch_size = 256
+input_c = 51
+output_c = 51
+n_memory = 10
+anormly_ratio = 0.1

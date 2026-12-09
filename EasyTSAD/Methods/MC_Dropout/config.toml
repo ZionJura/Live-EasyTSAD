@@ -1,0 +1,32 @@
+[Model_Params.Default]
+window_size = 10
+stride = 1
+input_features = ["index", "hour_of_day", "value"]
+hidden_sizes = [128, 32]
+lstm_layers_per_stage = 2
+lstm_internal_dropout = 0.0
+dropout = 0.5
+output_size = 1
+batch_size = 128
+epochs = 300
+optimizer = "Adam"
+learning_rate = 0.01
+loss = "MSE"
+seed = 42
+mc_samples = 2
+smoothing_gamma = 0.1
+smoothing_beta = 0.1
+uncertainty_multiplier = 15.0
+postprocess_n = 15
+
+[Model_Params.SMAP]
+input_features = ["index", "value"]
+lstm_internal_dropout = 0.2
+dropout = 0.2
+batch_size = 64
+epochs = 10
+uncertainty_multiplier = 5.0
+
+[Data_Params]
+scaler = "minmax"
+fit_scaler_on = "train"

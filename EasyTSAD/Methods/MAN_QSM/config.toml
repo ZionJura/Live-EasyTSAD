@@ -1,0 +1,62 @@
+[Data_Params]
+preprocess = "raw"
+
+[Model_Params.Default]
+lr = 0.01
+num_epochs = 10
+k = 3
+m = 1
+lam = 0.5
+alpha = 0.9
+beta = 2
+mask_dot = 6
+series_mask = 2
+win_size = 100
+input_c = 25
+output_c = 25
+batch_size = 32
+anormly_ratio = 1.0
+d_model = 512
+n_heads = 8
+e_layers = 3
+d_ff = 512
+dropout = 0.0
+activation = "gelu"
+step = 1
+nan_to_num = false
+
+[Model_Params.PSM]
+num_epochs = 3
+batch_size = 256
+input_c = 25
+output_c = 25
+anormly_ratio = 1.0
+nan_to_num = true
+
+[Model_Params.SMD]
+num_epochs = 10
+batch_size = 256
+input_c = 38
+anormly_ratio = 0.5
+step = 100
+
+[Model_Params.MSL]
+num_epochs = 3
+batch_size = 256
+input_c = 55
+output_c = 55
+anormly_ratio = 1.0
+
+[Model_Params.SMAP]
+num_epochs = 3
+batch_size = 256
+input_c = 25
+output_c = 25
+anormly_ratio = 1.0
+
+[Model_Params.SWaT]
+num_epochs = 3
+batch_size = 256
+input_c = 51
+output_c = 51
+anormly_ratio = 0.5

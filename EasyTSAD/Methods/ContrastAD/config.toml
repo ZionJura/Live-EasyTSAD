@@ -1,0 +1,43 @@
+[Model_Params.Default]
+# First values from the upstream independent batch-size and seed grids.
+input_size = "auto"
+window_size = 100
+hidden_dim = 80
+num_layers = 3
+dropout_rate = 0.2
+direction = 2
+encoder = "cpc"
+lr = 0.001
+batch_size = 128
+epochs = 50
+tcn_kernel_size = 5
+val_percentage = 0.2
+temperature = 0.2
+latent_augmentation = 0
+seed = 42
+spike_scope = "global"
+spike_lambda = 5
+spike_locality = 5
+noise_lambda = 0.2
+reset_eps = 0.25
+scale_lambda = 0.8
+transformation_mode = "all"
+positive_transformation = "add_noise"
+negative_transformation = "spike;shuffle;trend;scale"
+minmax_normalize = false
+
+[Model_Params.UCR]
+window_size = 100
+
+[Model_Params.SMAP]
+window_size = 100
+
+[Model_Params.MSL]
+window_size = 50
+
+[Model_Params.SWaT]
+window_size = 100
+minmax_normalize = true
+
+[Model_Params.ECG5000]
+window_size = 140

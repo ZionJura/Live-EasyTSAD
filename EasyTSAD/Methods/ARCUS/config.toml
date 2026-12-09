@@ -1,0 +1,35 @@
+[Model_Params.Default]
+model_type = "RAPP"
+inf_type = "ADP"
+seed = 10
+batch_size = 512
+min_batch_size = 32
+init_epoch = 5
+intm_epoch = 1
+hidden_dim = 24
+layer_num = 3
+RSRAE_hidden_layer_size = [32, 64, 128]
+learning_rate = 0.0001
+reliability_thred = 0.95
+similarity_thred = 0.80
+
+[Model_Params.MNIST_AbrRec]
+hidden_dim = 24
+[Model_Params.MNIST_GrdRec]
+hidden_dim = 25
+[Model_Params.F_MNIST_AbrRec]
+hidden_dim = 9
+[Model_Params.F_MNIST_GrdRec]
+hidden_dim = 15
+[Model_Params.GAS]
+hidden_dim = 2
+[Model_Params.RIALTO]
+hidden_dim = 2
+[Model_Params.INSECTS_Abr]
+hidden_dim = 6
+[Model_Params.INSECTS_Incr]
+hidden_dim = 7
+[Model_Params.INSECTS_IncrGrd]
+hidden_dim = 8
+[Model_Params.INSECTS_IncrRecr]
+hidden_dim = 7

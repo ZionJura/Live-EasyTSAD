@@ -1,0 +1,29 @@
+[Model_Params.Default]
+seq_len = 4
+horizon = 1
+is_train = 1
+norm = true
+sampling_rate = 1.0
+lr = 0.001
+llm_dim = 768
+num_epochs = 100
+batch_size = 64
+patience = 1000
+seed = 2021
+window_stride = 1
+optimizer = "SGD"
+lr_schedule = "constant"
+checkpoint = "last_epoch"
+score_direction = "higher_is_anomalous"
+score_alignment = "window_end"
+
+[Model_Params.PSM]
+seq_len = 4
+horizon = 1
+is_train = 1
+norm = true
+sampling_rate = 1.0
+lr = 0.001
+llm_dim = 768
+num_epochs = 100
+seed = 2021

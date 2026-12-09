@@ -1,0 +1,32 @@
+[Model_Params.Default]
+win_size = 100
+d_model = 64
+num_heads = 4
+batch_size = 128
+epochs = 50
+patience = 3
+lr = 0.001
+validation_size = 0.2
+kl_tail_k = 5
+forecast_steps = 1
+seed = 2024
+
+# The root paper reproduction script applies this same multivariate preset
+# to each of its three supported benchmarks.
+[Model_Params.TSB-AD-M]
+d_model = 128
+num_heads = 8
+lr = 0.0005
+kl_tail_k = 10
+
+[Model_Params.TSB-AD-U]
+d_model = 128
+num_heads = 8
+lr = 0.0005
+kl_tail_k = 10
+
+[Model_Params.UCR]
+d_model = 128
+num_heads = 8
+lr = 0.0005
+kl_tail_k = 10

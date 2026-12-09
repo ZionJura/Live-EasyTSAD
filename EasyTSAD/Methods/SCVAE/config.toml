@@ -1,0 +1,19 @@
+[Model_Params.Default]
+h_dim = 512
+z_dim = 128
+seq_len = 12
+input_dim = 6
+x_dim = 2
+label_dim = 1
+batch_size = 256
+learning_rate = 0.00001
+epochs = 40000
+mode = 2
+reg = 0.0
+test_ratio = 0.25
+split_random_state = 42
+shuffle = false
+is_prior = false
+is_predict = false
+local_points = 1
+relative_error_epsilon = 0.1

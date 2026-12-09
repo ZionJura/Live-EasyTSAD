@@ -1,0 +1,118 @@
+[Model_Params.Default]
+model = "RTNet"
+input_len = 720
+variate = 38
+out_variate = 37
+dropout = 0.05
+d_model = 32
+pyramid = 1
+kernel = 3
+block_nums = 3
+LIN = false
+data_process = false
+drop = 0
+thresh = 3.0
+anomaly_ratio = 1.5
+train_epochs = 10
+batch_size = 128
+patience = 3
+learning_rate = 0.0001
+loss = "mse"
+lradj = "type1"
+itr = 2
+reproducible = false
+partial_train = false
+partial_ratio = 0.2
+partial_data = false
+detection_adjustment = false
+adjust_k = 0
+
+[Model_Params.SMD]
+input_len = 720
+pyramid = 3
+block_nums = 3
+kernel = 3
+dropout = 0.1
+itr = 5
+d_model = 128
+batch_size = 128
+variate = 37
+out_variate = 37
+anomaly_ratio = 0.5
+detection_adjustment = true
+drop = 4
+thresh = 3.0
+data_process = true
+LIN = true
+
+[Model_Params.MSL]
+input_len = 48
+pyramid = 3
+block_nums = 3
+kernel = 3
+dropout = 0.1
+itr = 5
+d_model = 128
+batch_size = 128
+variate = 34
+out_variate = 1
+anomaly_ratio = 1.0
+detection_adjustment = true
+drop = 4
+thresh = 3.0
+data_process = true
+LIN = true
+
+[Model_Params.SMAP]
+input_len = 24
+pyramid = 1
+block_nums = 1
+kernel = 3
+dropout = 0.1
+itr = 5
+d_model = 8
+batch_size = 128
+variate = 24
+out_variate = 1
+anomaly_ratio = 1.0
+detection_adjustment = true
+drop = 4
+thresh = 3.0
+data_process = true
+LIN = true
+
+[Model_Params.SWaT]
+input_len = 720
+pyramid = 3
+block_nums = 3
+kernel = 3
+dropout = 0.1
+itr = 5
+d_model = 128
+batch_size = 128
+variate = 40
+out_variate = 25
+anomaly_ratio = 0.5
+detection_adjustment = true
+drop = 4
+thresh = 3.0
+data_process = true
+LIN = true
+
+[Model_Params.PSM]
+input_len = 720
+pyramid = 3
+block_nums = 3
+kernel = 3
+dropout = 0.1
+itr = 5
+d_model = 128
+batch_size = 128
+variate = 25
+out_variate = 25
+anomaly_ratio = 1.0
+detection_adjustment = true
+drop = 4
+thresh = 3.0
+data_process = true
+LIN = true

@@ -1,0 +1,63 @@
+# Time-series defaults use the official NATOPS sequence preset as a fallback;
+# see reproduction/hyperparameters.json for provenance and adaptation limits.
+[Model_Params.Default]
+model = "seqNTL"
+network = "seqNTL"
+x_length = 51
+stride = 1
+score_alignment = "window_end"
+latent_dim = 64
+enc_hdim = 32
+enc_nlayers = 6
+num_trans = 11
+trans_nlayers = 5
+trans_type = "mul"
+enc_bias = false
+batch_norm = false
+loss = "DCL"
+loss_temp = 0.1
+optimizer = "Adam"
+learning_rate = 0.001
+l2 = 0.00001
+training_epochs = 100
+batch_size_policy = "floor_train_size_div_4"
+shuffle = true
+scheduler = "StepLR"
+scheduler_step_size = 100
+scheduler_gamma = 0.5
+early_stopper = "Patience"
+patience = 100
+use_train_loss = true
+seed = 41
+score_direction = "higher_is_more_anomalous"
+
+[Model_Params.arabic_digits]
+x_length = 50
+latent_dim = 32
+enc_nlayers = 6
+trans_type = "residual"
+
+[Model_Params.characters]
+x_length = 182
+latent_dim = 64
+enc_nlayers = 8
+trans_type = "mul"
+
+[Model_Params.natops]
+x_length = 51
+latent_dim = 64
+enc_nlayers = 6
+trans_type = "mul"
+
+[Model_Params.epilepsy]
+x_length = 206
+latent_dim = 128
+enc_nlayers = 8
+trans_type = "residual"
+loss_temp = 0.2
+
+[Model_Params.racket_sports]
+x_length = 30
+latent_dim = 64
+enc_nlayers = 5
+trans_type = "forward"

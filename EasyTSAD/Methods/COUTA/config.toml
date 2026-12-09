@@ -1,0 +1,60 @@
+[Model_Params.Default]
+sequence_length = 100
+stride = 1
+num_epochs = 40
+batch_size = 64
+lr = 0.0001
+ss_type = "FULL"
+hidden_dims = 32
+emb_dim = 32
+rep_hidden = 32
+pretext_hidden = 16
+kernel_size = 2
+dropout = 0.0
+bias = true
+alpha = 0.1
+neg_batch_ratio = 0.2
+es = false
+train_val_pc = 0.25
+seed = 42
+device = "cuda"
+nac = true
+umc = true
+
+[Model_Params.ASD]
+
+[Model_Params.SMD]
+bias = false
+num_epochs = 20
+emb_dim = 16
+hidden_dims = 16
+rep_hidden = 16
+
+[Model_Params.WaQ]
+emb_dim = 16
+hidden_dims = 16
+rep_hidden = 16
+stride = 5
+
+[Model_Params.SWaT]
+num_epochs = 20
+emb_dim = 16
+hidden_dims = 16
+rep_hidden = 16
+stride = 100
+
+[Model_Params.DSADS]
+bias = false
+emb_dim = 64
+hidden_dims = 64
+rep_hidden = 64
+sequence_length = 125
+stride = 125
+
+[Model_Params.Epilepsy]
+num_epochs = 20
+emb_dim = 16
+hidden_dims = 16
+rep_hidden = 16
+sequence_length = 206
+stride = 206

@@ -1,0 +1,8 @@
+[Model_Params.Default]
+n_bins = 10
+alpha = 0.1
+tol = 0.1
+contamination = 0.1
+window_size = 10
+step_size = 1
+return_subseq_inds = false

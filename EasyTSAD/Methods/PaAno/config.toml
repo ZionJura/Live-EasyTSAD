@@ -1,0 +1,24 @@
+[Model_Params.Default]
+patch_size = 96
+stride = 1
+num_iters = 100
+batch_size = 512
+lr = 0.0001
+seed = 2027
+use_revin = true
+layers = [128, 256, 128, 64]
+kss = [7, 5, 3, 3]
+projection_dim = 256
+revin_affine = false
+revin_eps = 0.00001
+revin_min_sigma = 0.00001
+weight_decay = 0.0001
+positive_radius = 2
+triplet_margin = 0.1
+triplet_divisor = 10
+num_rand_patches = 5
+temperature = 1.0
+pretext_weight = 1.0
+pretext_decay_fraction = 0.2
+memory_fraction = 0.1
+top_k = 3

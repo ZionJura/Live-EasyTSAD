@@ -1,0 +1,54 @@
+[Model_Params.Default]
+input_channels = 1
+kernel_size = 8
+stride = 1
+final_out_channels = 64
+hidden_size = 128
+num_layers = 3
+project_channels = 32
+dropout = 0.45
+features_len = 18
+window_size = 64
+time_step = 4
+num_epoch = 50
+freeze_length_epoch = 10
+change_center_epoch = 10
+center_eps = 0.1
+omega1 = 1.0
+omega2 = 0.1
+beta1 = 0.9
+beta2 = 0.99
+lr = 0.0003
+weight_decay = 0.0005
+batch_size = 512
+drop_last = false
+nu = 0.01
+detect_nu = 0.0005
+threshold_determine = "one-anomaly"
+objective = "one-class"
+loss_type = "distance"
+scale_ratio = 0.8
+jitter_ratio = 0.2
+seed = 2
+
+[Model_Params.IOpsCompetition]
+kernel_size = 4
+final_out_channels = 32
+hidden_size = 64
+project_channels = 16
+features_len = 6
+window_size = 16
+time_step = 2
+num_epoch = 5
+freeze_length_epoch = 2
+change_center_epoch = 1
+lr = 0.0001
+nu = 0.001
+detect_nu = 0.0015
+threshold_determine = "floating"
+objective = "soft-boundary"
+scale_ratio = 1.1
+jitter_ratio = 0.1
+
+[Data_Params]
+normalization = "train_mean_std"

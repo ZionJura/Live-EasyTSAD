@@ -1,0 +1,35 @@
+[Model_Params.Default]
+lookback = 100
+kernel_size = 7
+use_gatv2 = true
+gru_n_layers = 1
+gru_hid_dim = 150
+fc_n_layers = 3
+fc_hid_dim = 150
+recon_n_layers = 1
+recon_hid_dim = 150
+alpha = 0.2
+epochs = 30
+val_split = 0.1
+bs = 256
+init_lr = 0.001
+shuffle_dataset = true
+dropout = 0.3
+use_cuda = true
+scale_scores = false
+use_mov_av = false
+gamma = 1.0
+dynamic_pot = false
+
+[Model_Params.SMD]
+epochs = 10
+
+[Model_Params.MSL]
+target_dims = [0]
+
+[Model_Params.SMAP]
+target_dims = [0]
+
+[Data_Params]
+normalize = true
+spec_res = false

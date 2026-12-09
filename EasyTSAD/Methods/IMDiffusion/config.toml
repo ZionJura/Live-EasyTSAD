@@ -1,0 +1,41 @@
+[Model_Params.Default]
+# Official IMDiffusion defaults, with entrypoint overrides applied.
+epochs = 500
+batch_size = 12
+learning_rate = 0.001
+optimizer = "Adam"
+weight_decay = 0.000001
+seed = 1
+window_length = 100
+stride = 1
+train_split = 10
+masking = "grating"
+masked_windows = 5
+unmasked_windows = 5
+mask_ratio = 0.7
+is_unconditional = true
+target_strategy = "random"
+layers = 4
+channels = 64
+nheads = 8
+diffusion_embedding_dim = 128
+time_embedding_dim = 128
+feature_embedding_dim = 16
+beta_start = 0.0001
+beta_end = 0.5
+num_diffusion_steps = 50
+diffusion_schedule = "quad"
+input_scaling = 20.0
+validation_fraction = 0.05
+early_stopping_patience = 5
+score_direction = "higher_is_more_anomalous"
+score_aggregation = "absolute_error_sum_over_features"
+
+[Data_Params]
+window_length = 100
+train_stride = 1
+evaluation_stride = 50
+input_scaling = 20.0
+masking = "grating"
+masked_windows = 5
+unmasked_windows = 5

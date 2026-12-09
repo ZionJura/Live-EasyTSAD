@@ -1,0 +1,47 @@
+[Model_Params.Default]
+hnet_hidden_layers = 1
+fnet_hidden_layers = 1
+fnet_hidden_dim = 8
+uencoding_layers = 1
+uencoding_dim = 8
+z_activation = "tanh"
+l2 = 0.0
+optimizer = "adam"
+batch_size = 256
+epochs = 10
+validation_split = 0.2
+save_best_only = true
+loss_weights = [0.45, 0.45, 0.1]
+train_stride = 1
+reset_hidden_states = true
+initial_covariance = 0.00001
+z_dim = 8
+window_length = 12
+input_range = 36
+
+[Model_Params.SWAT]
+window_length = 12
+input_range = 36
+test_stride = 12
+batch_size = 2048
+epochs = 25
+validation_split = 0.1
+
+[Model_Params.WADI]
+window_length = 12
+input_range = 36
+test_stride = 12
+batch_size = 4096
+epochs = 50
+validation_split = 0.1
+
+[Model_Params.PUMP]
+window_length = 5
+input_range = 15
+test_stride = 5
+batch_size = 2048
+epochs = 100
+validation_split = 0.1
+
+[Data_Params]
+scaler = "min_max"

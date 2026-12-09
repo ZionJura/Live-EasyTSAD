@@ -1,0 +1,46 @@
+[Model_Params.Default]
+window = 64
+stride = 1
+seed = 123
+hcfm_iters = 15000
+hcfm_batch_size = 256
+lr = 0.0001
+weight_decay = 0.0001
+grad_clip = 5.0
+optimizer = "AdamW"
+lr_scheduler = "cosine"
+lr_min_ratio = 0.1
+hidden = 128
+base_depth = 3
+time_emb_dim = 32
+time_emb_max_period = 10000
+hcfm_transport_type = "low_rank_skew"
+hcfm_transport_rank = "auto"
+hcfm_compression_type = "scalar_potential"
+hcfm_residual_arch = "shallow_cnn"
+hcfm_residual_hidden = 64
+hcfm_residual_kernel_size = 3
+hcfm_gamma_compression = 1.0
+hcfm_gamma_residual = 0.25
+hcfm_lambda_residual_energy = 0.0005
+hcfm_lambda_ortho = 10.0
+hcfm_lambda_compression_energy = 0.0
+hcfm_lambda_compression_div = 0.0
+hcfm_residual_warmup_iters = 0
+hcfm_residual_ramp_iters = 0
+path_eps = 0.0
+train_n_probe = 1
+eval_n_probe = 2
+probe_type = "rademacher"
+ode_method = "rk4"
+ode_steps = 8
+score_batch_size = 512
+hcfm_component_score_batch_size = 64
+score = "cnf_base_plus_compression_trapz"
+point_projection = "mean"
+
+[Data_Params]
+scaling = "standard"
+scale_floor = 0.001
+clip = 10.0
+drop_flat_features = true

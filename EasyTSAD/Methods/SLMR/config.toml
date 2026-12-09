@@ -1,0 +1,56 @@
+[Model_Params.Default]
+lookback = 10
+window_stride = 1
+horizon = 1
+normalize = true
+mask_ratio = 0.03
+mask_mean_length = 3
+planes = 150
+scales = 5
+groups = 6
+conv_stride = 1
+se = true
+gru_n_layers = 1
+gru_hid_dim = 150
+fc_n_layers = 1
+fc_hid_dim = 150
+recon_n_layers = 1
+recon_hid_dim = 150
+dropout = 0.3
+epochs = 1
+val_split = 0.1
+bs = 256
+init_lr = 0.001
+shuffle_dataset = true
+use_cuda = true
+scale_scores = false
+use_mov_av = false
+gamma = 0.8
+dynamic_pot = false
+
+[Model_Params.SMAP]
+target_dims = [0]
+level = 0.90
+q = 0.005
+reg_level = 0
+
+[Model_Params.MSL]
+target_dims = [0]
+level = 0.90
+q = 0.001
+reg_level = 0
+
+[Model_Params.SWAT]
+level = 0.99
+q = 0.001
+reg_level = 1
+
+[Model_Params.WADI]
+level = 0.99
+q = 0.001
+reg_level = 1
+
+[Model_Params.PSM]
+level = 0.995
+q = 0.001
+reg_level = 1

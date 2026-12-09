@@ -1,0 +1,29 @@
+# General callable defaults. Select the matching TSB-AD track preset below.
+# n_dim is omitted: the upstream default None means all dimensions.
+[Model_Params.Default]
+periodicity = 1
+n_neighbor = 1
+sorting_place = "pre"
+mode = "discord"
+post_processing = 2
+n_job = 1
+use_train_reference = false
+verbose = false
+flat_mode = "eps"
+budget_mode = "downsample"
+time_budget = 1.142528e13
+backend = "cpu"
+gpu_precision = "float64"
+gpu_execution = "auto"
+gpu_allow_tf32 = false
+# gpu_device and gpu_reseed_period default to None upstream.
+
+# Official hp_version=0 benchmark track presets, not per-dataset tuning.
+[Model_Params.TSB-AD-U]
+n_neighbor = 5
+post_processing = 2
+
+[Model_Params.TSB-AD-M]
+n_dim = 0.7
+n_neighbor = 15
+post_processing = 2

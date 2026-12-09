@@ -1,0 +1,65 @@
+[Model_Params.Default]
+seq_len = 100
+pred_len = 0
+out_chn = 0
+ex_chn = 0
+patch_sizes = [20, 10, 5, 2, 1, 1]
+hid_chn = 512
+hid_len = 512
+hid_pred = 512
+hid_pch = 512
+activ = "gelu"
+norm = "none"
+use_last_norm = false
+drop = 0.2
+loss_fn = "mse"
+lambda_acf = 1.0
+lambda_mse = 0.1
+acf_cutoff = 2
+batch_size = 128
+num_workers = 8
+optim = "adam"
+lr = 0.001
+weight_decay = 0.0001
+lr_factor = 0.5
+patience = 10
+min_lr = 0.0000001
+max_epochs = 50
+grad_clip_val = 1.0
+early_stopping_patience = 12
+seed = 2023
+step = 1
+anomaly_ratio = 1.0
+
+[Model_Params.SMD]
+in_chn = 38
+patch_sizes = [50, 25, 10, 5, 1, 1]
+lambda_mse = 0.01
+lr = 0.0003
+patience = 3
+acf_cutoff = 0
+step = 100
+anomaly_ratio = 0.5
+
+[Model_Params.MSL]
+in_chn = 55
+
+[Model_Params.SMAP]
+in_chn = 25
+max_epochs = 20
+
+[Model_Params.SWaT]
+in_chn = 51
+patience = 1
+acf_cutoff = 0
+max_epochs = 20
+
+[Model_Params.PSM]
+in_chn = 25
+patience = 1
+acf_cutoff = 0
+max_epochs = 20
+
+[Data_Params]
+scaler = "standard"
+fit_on = "train"

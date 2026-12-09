@@ -1,0 +1,23 @@
+[Model_Params.Default]
+window_size = 12
+stride = 1
+batch_size = 7919
+epochs = 100
+hidden_size = 100
+learning_rate = 0.001
+optimizer = "Adam"
+alpha = 0.5
+beta = 0.5
+shuffle = false
+num_workers = 0
+train_fraction = 0.8
+score_alignment = "window_end"
+
+[Model_Params.SWaT]
+window_size = 12
+batch_size = 7919
+epochs = 100
+hidden_size = 100
+
+[Data_Params]
+normalization = "minmax"
