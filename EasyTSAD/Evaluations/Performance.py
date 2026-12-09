@@ -1,6 +1,7 @@
 import numpy as np
 import logging
 from . import MetricInterface
+from ..Runtime.Progress import progress_iter
 
 logger = logging.getLogger("logger")
 
@@ -81,7 +82,7 @@ class Performance:
         if self.all_label_normal:
             return None
         res = []
-        for item in callbacks:
+        for item in progress_iter(callbacks, "metrics", unit="metric"):
             item_result = item.calc(self.scores.copy(), self.labels.copy(), self.margins)
             if not isinstance(item_result, MetricInterface):
                 raise TypeError(

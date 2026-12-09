@@ -10,6 +10,7 @@ import os
 from ...Exptools import EarlyStoppingTorch
 
 from .. import BaseMethod
+from ...Runtime.Progress import progress_iter
 from .TSDataset import OneByOneDataset, AllInOneDataset
 from .Model import DonutModel, MaskedVAELoss
 
@@ -55,7 +56,9 @@ class Donut(BaseMethod):
         self.model.train(mode=True)
         avg_loss = 0
         loop = tqdm.tqdm(enumerate(train_loader),total=len(train_loader),leave=True)
-        for idx, (x, target) in loop:
+        for idx, (x, target) in progress_iter(
+            loop, "fit", unit="batch", total=len(train_loader), epoch=epoch, epochs=self.num_epochs
+        ):
             x, target = x.to(self.device), target.to(self.device)
             self.optimizer.zero_grad()
             
@@ -75,7 +78,9 @@ class Donut(BaseMethod):
         avg_loss = 0
         loop = tqdm.tqdm(enumerate(valid_loader),total=len(valid_loader),leave=True)
         with torch.no_grad():
-            for idx, (x, target) in loop:
+            for idx, (x, target) in progress_iter(
+                loop, "validate", unit="batch", total=len(valid_loader), epoch=epoch, epochs=self.num_epochs
+            ):
                 x, target = x.to(self.device), target.to(self.device)
                 output = self.model(x)
                 loss = self.vaeloss(output, (target,))
@@ -144,7 +149,9 @@ class Donut(BaseMethod):
         scores = []
         loop = tqdm.tqdm(enumerate(test_loader),total=len(test_loader),leave=True)
         with torch.no_grad():
-            for idx, (x, _) in loop:
+            for idx, (x, _) in progress_iter(
+                loop, "score_windows", unit="batch", total=len(test_loader)
+            ):
                 x = x.to(self.device)
                 output = self.model(x, num_samples=self.mc_samples)
                 scores.append(output.cpu())

@@ -10,8 +10,10 @@ from .Model import DCdetectorModel
 import warnings
 import torchinfo
 from ...DataFactory import TSData
+from ...Runtime.Progress import report_progress
 from .. import BaseMethod
 from .TSDataset import OneByOneDataset, AllInOneDataset
+from ..multivariate import MultivariateWindows
 warnings.filterwarnings('ignore')
 
 def my_kl_loss(p, q):
@@ -33,8 +35,8 @@ class EarlyStopping:
         self.best_score = None
         self.best_score2 = None
         self.early_stop = False
-        self.val_loss_min = np.Inf
-        self.val_loss2_min = np.Inf
+        self.val_loss_min = np.inf
+        self.val_loss2_min = np.inf
         self.delta = delta
         self.dataset = dataset_name
 
@@ -60,6 +62,7 @@ class DCdetector(BaseMethod):
     def __init__(self, params:dict) -> None:
         super().__init__()
         self.__anomaly_score = None
+        self.mts = params.get("mts_adapter", False)
         
         self.cuda = True
         if self.cuda == True and torch.cuda.is_available():
@@ -85,21 +88,85 @@ class DCdetector(BaseMethod):
         
         self.batch_size = params["batch_size"]
         
-        self.model = DCdetectorModel(win_size=self.win_size, enc_in=self.input_c, c_out=self.output_c, n_heads=self.n_heads, d_model=self.d_model, e_layers=self.e_layers, patch_size=self.patch_size, channel=self.input_c)
+        if not self.mts:
+            self._build_model(self.input_c, self.output_c)
+        self.save_path = "Model_ckpt"
+        os.makedirs(self.save_path, exist_ok=True)
+
+    def _build_model(self, input_channels, output_channels):
+        self.model = DCdetectorModel(win_size=self.win_size, enc_in=input_channels, c_out=output_channels, n_heads=self.n_heads, d_model=self.d_model, e_layers=self.e_layers, patch_size=self.patch_size, channel=input_channels)
         
-        self.input_shape = (self.batch_size, self.win_size, self.input_c)
+        self.input_shape = (self.batch_size, self.win_size, input_channels)
         
         if torch.cuda.is_available():
             self.model.cuda()
             
         self.optimizer = torch.optim.Adam(self.model.parameters(), lr=self.lr)
-        self.save_path = "Model_ckpt"
-        if not os.path.exists(self.save_path):
-            os.makedirs(self.save_path)
+
+    def _mts_discrepancies(self, windows):
+        series, prior = self.model(windows.to(self.device))
+        series_losses, prior_losses = [], []
+        for s, p in zip(series, prior):
+            p = p / p.sum(dim=-1, keepdim=True)
+            series_losses.append(my_kl_loss(s, p.detach()) + my_kl_loss(p.detach(), s))
+            prior_losses.append(my_kl_loss(p, s.detach()) + my_kl_loss(s.detach(), p))
+        return torch.stack(series_losses), torch.stack(prior_losses)
+
+    def _fit_mts(self, data):
+        self._build_model(data.train.shape[1], data.train.shape[1])
+        train = torch.utils.data.DataLoader(MultivariateWindows(data.train, self.win_size),
+                                            batch_size=self.batch_size, shuffle=True)
+        valid = torch.utils.data.DataLoader(MultivariateWindows(data.valid, self.win_size),
+                                            batch_size=self.batch_size)
+        best = None
+        stale = 0
+        checkpoint = os.path.join(self.save_path, "DCdetector_checkpoint.pth")
+        for epoch in range(1, self.num_epochs + 1):
+            self.model.train()
+            for i, windows in enumerate(train, 1):
+                self.optimizer.zero_grad()
+                series, prior = self._mts_discrepancies(windows)
+                (prior.mean() - series.mean()).backward()
+                self.optimizer.step()
+                report_progress("fit", unit="batch", completed=i, total=len(train),
+                                epoch=epoch, epochs=self.num_epochs)
+            self.model.eval()
+            losses = []
+            with torch.no_grad():
+                for i, windows in enumerate(valid, 1):
+                    series, prior = self._mts_discrepancies(windows)
+                    losses.append((series.mean().item(), prior.mean().item()))
+                    report_progress("validate", unit="batch", completed=i, total=len(valid),
+                                    epoch=epoch, epochs=self.num_epochs)
+            current = np.mean(losses, axis=0)
+            if best is None or (current <= best).all():
+                best = current
+                stale = 0
+                torch.save(self.model.state_dict(), checkpoint)
+            else:
+                stale += 1
+                if stale >= self.patience:
+                    break
+            adjust_learning_rate(self.optimizer, epoch + 1, self.lr)
+        self.model.load_state_dict(torch.load(checkpoint, map_location=self.device, weights_only=True))
+
+    @torch.no_grad()
+    def _score_mts(self, values):
+        windows = MultivariateWindows(values, self.win_size, stride=self.win_size, cover_tail=True)
+        loader = torch.utils.data.DataLoader(windows, batch_size=self.batch_size)
+        self.model.eval()
+        scores = []
+        for i, batch in enumerate(loader, 1):
+            series, prior = self._mts_discrepancies(batch)
+            scores.append(torch.softmax(-50 * (series.sum(dim=0) + prior.sum(dim=0)), dim=-1).cpu().numpy())
+            report_progress("score_windows", unit="batch", completed=i, total=len(loader))
+        return windows.align_blocks(np.concatenate(scores))
     
-    def vali(self, vali_loader):
+    def vali(self, vali_loader, epoch=None):
         self.model.eval()
         loss_1 = []
+        report_progress("validate", unit="batch", completed=0, total=len(vali_loader),
+                        epoch=epoch, epochs=self.num_epochs)
         for i, (input_data, _) in enumerate(vali_loader):
             input = input_data.float().to(self.device)
             series, prior = self.model(input)
@@ -125,10 +192,15 @@ class DCdetector(BaseMethod):
             prior_loss = prior_loss / len(prior)
 
             loss_1.append((prior_loss - series_loss).item())
+            report_progress("validate", unit="batch", completed=i + 1, total=len(vali_loader),
+                            epoch=epoch, epochs=self.num_epochs)
 
         return np.average(loss_1)
     
     def train_valid_phase(self, tsTrain: TSData):
+        if self.mts:
+            self._fit_mts(tsTrain)
+            return
         print("======================TRAIN MODE======================")
         time_now = time.time()
         
@@ -150,6 +222,8 @@ class DCdetector(BaseMethod):
         early_stopping = EarlyStopping(patience=self.patience, verbose=True)
 
         for epoch in range(self.num_epochs):
+            report_progress("fit", unit="batch", completed=0, total=train_steps,
+                            epoch=epoch + 1, epochs=self.num_epochs)
             iter_count = 0
 
             epoch_time = time.time()
@@ -193,8 +267,10 @@ class DCdetector(BaseMethod):
  
                 loss.backward()
                 self.optimizer.step()
+                report_progress("fit", unit="batch", completed=i + 1, total=train_steps,
+                                epoch=epoch + 1, epochs=self.num_epochs)
 
-            vali_loss1 = self.vali(valid_loader)
+            vali_loss1 = self.vali(valid_loader, epoch=epoch + 1)
 
             print(
                 "Epoch: {0}, Cost time: {1:.3f}s , vali_loss1: {2}".format(
@@ -223,6 +299,8 @@ class DCdetector(BaseMethod):
         early_stopping = EarlyStopping(patience=self.patience, verbose=True)
 
         for epoch in range(self.num_epochs):
+            report_progress("fit", unit="batch", completed=0, total=train_steps,
+                            epoch=epoch + 1, epochs=self.num_epochs)
             iter_count = 0
 
             epoch_time = time.time()
@@ -266,8 +344,10 @@ class DCdetector(BaseMethod):
  
                 loss.backward()
                 self.optimizer.step()
+                report_progress("fit", unit="batch", completed=i + 1, total=train_steps,
+                                epoch=epoch + 1, epochs=self.num_epochs)
 
-            vali_loss1 = self.vali(valid_loader)
+            vali_loss1 = self.vali(valid_loader, epoch=epoch + 1)
 
             print(
                 "Epoch: {0}, Cost time: {1:.3f}s , vali_loss1: {2}".format(
@@ -278,6 +358,9 @@ class DCdetector(BaseMethod):
             adjust_learning_rate(self.optimizer, epoch + 1, self.lr)
             
     def test_phase(self, tsData: TSData):
+        if self.mts:
+            self.__anomaly_score = self._score_mts(tsData.test)
+            return
         self.model.load_state_dict(
             torch.load(
                 os.path.join(self.save_path, "DCdetector_checkpoint.pth")))
@@ -292,6 +375,7 @@ class DCdetector(BaseMethod):
         )
 
         print("======================TEST MODE======================")
+        report_progress("score_windows", unit="batch", completed=0, total=len(test_loader))
         for i, (input_data, _) in enumerate(test_loader):
             input = input_data.float().to(self.device)
             series, prior = self.model(input)
@@ -317,6 +401,7 @@ class DCdetector(BaseMethod):
             metric = torch.softmax((-series_loss - prior_loss), dim=-1)
             cri = metric.detach().cpu().numpy()
             attens_energy.append(cri)
+            report_progress("score_windows", unit="batch", completed=i + 1, total=len(test_loader))
             
         attens_energy = np.concatenate(attens_energy, axis=0).reshape(-1)
         test_energy = np.array(attens_energy)
@@ -330,8 +415,8 @@ class DCdetector(BaseMethod):
         return self.__anomaly_score
     
     def param_statistic(self, save_file):
+        if self.mts:
+            return
         model_stats = torchinfo.summary(self.model, self.input_shape, verbose=0)
         with open(save_file, 'w') as f:
             f.write(str(model_stats))
-        
-        

@@ -16,10 +16,12 @@ import tqdm
 import os
 
 from ...Exptools import EarlyStoppingTorch
+from ...Runtime.Progress import report_progress
 
 from .. import BaseMethod
 from .TSDataset import AllInOneDataset, OneByOneDataset
 from .Model import Model, adjust_learning_rate
+from ..multivariate import MultivariateWindows
 
 import argparse
 
@@ -27,6 +29,7 @@ class TimesNet(BaseMethod):
     def __init__(self, params:dict) -> None:
         super().__init__()
         self.__anomaly_score = None
+        self.mts = params.get("mts_adapter", False)
         
         cuda = True
         self.y_hats = None
@@ -42,6 +45,9 @@ class TimesNet(BaseMethod):
             print("=== Using CPU ===")
             
         self.args = argparse.Namespace(**params)
+        if self.mts:
+            self.criterion = nn.MSELoss()
+            return
         self.model = Model(self.args).float().to(self.device)
         self.model_optim = optim.Adam(self.model.parameters(), lr=self.args.learning_rate)
         self.criterion = nn.MSELoss()
@@ -52,6 +58,9 @@ class TimesNet(BaseMethod):
         
     
     def train_valid_phase(self, tsTrain: TSData):
+        if self.mts:
+            self._fit_mts(tsTrain)
+            return
         train_loader = DataLoader(
             dataset=OneByOneDataset(tsData=tsTrain, phase="train", window_size=self.args.seq_len),
             batch_size=self.args.batch_size,
@@ -66,6 +75,8 @@ class TimesNet(BaseMethod):
         
         train_steps = len(train_loader)
         for epoch in range(1, self.args.epochs + 1):
+            report_progress("fit", unit="batch", completed=0, total=len(train_loader),
+                            epoch=epoch, epochs=self.args.epochs)
             ## Training
             train_loss = 0
             self.model.train()
@@ -81,6 +92,8 @@ class TimesNet(BaseMethod):
                 
                 loss.backward()
                 self.model_optim.step()
+                report_progress("fit", unit="batch", completed=i + 1, total=len(train_loader),
+                                epoch=epoch, epochs=self.args.epochs)
                 
                 train_loss += loss.cpu().item()
                 
@@ -105,6 +118,8 @@ class TimesNet(BaseMethod):
 
                     loss = self.criterion(pred, true)
                     total_loss.append(loss)
+                    report_progress("validate", unit="batch", completed=i + 1, total=len(valid_loader),
+                                    epoch=epoch, epochs=self.args.epochs)
                     loop.set_description(f'Valid Epoch [{epoch}/{self.args.epochs}]')
                     
             valid_loss = np.average(total_loss)
@@ -132,6 +147,8 @@ class TimesNet(BaseMethod):
         
         train_steps = len(train_loader)
         for epoch in range(1, self.args.epochs + 1):
+            report_progress("fit", unit="batch", completed=0, total=len(train_loader),
+                            epoch=epoch, epochs=self.args.epochs)
             ## Training
             train_loss = 0
             self.model.train()
@@ -147,6 +164,8 @@ class TimesNet(BaseMethod):
                 
                 loss.backward()
                 self.model_optim.step()
+                report_progress("fit", unit="batch", completed=i + 1, total=len(train_loader),
+                                epoch=epoch, epochs=self.args.epochs)
                 
                 train_loss += loss.cpu().item()
                 
@@ -170,6 +189,8 @@ class TimesNet(BaseMethod):
 
                     loss = self.criterion(pred, true)
                     total_loss.append(loss)
+                    report_progress("validate", unit="batch", completed=i + 1, total=len(valid_loader),
+                                    epoch=epoch, epochs=self.args.epochs)
                     loop.set_description(f'Valid Epoch [{epoch}/{self.args.epochs}]')
                     
             valid_loss = np.average(total_loss)
@@ -184,6 +205,9 @@ class TimesNet(BaseMethod):
             
             
     def test_phase(self, tsData: TSData):
+        if self.mts:
+            self.__anomaly_score = self._score_mts(tsData.test)
+            return
         test_loader = DataLoader(
             dataset=OneByOneDataset(tsData, phase="test", window_size=self.args.seq_len),
             batch_size=self.args.batch_size,
@@ -210,6 +234,7 @@ class TimesNet(BaseMethod):
                 
                 attens_energy.append(score)
                 y_hats.append(y_hat)
+                report_progress("score_windows", unit="batch", completed=i + 1, total=len(test_loader))
                 loop.set_description(f'Testing Phase: ')
 
         attens_energy = np.concatenate(attens_energy, axis=0).reshape(-1)
@@ -229,6 +254,60 @@ class TimesNet(BaseMethod):
         self.__anomaly_score = scores
         self.y_hats = y_hats
         
+    def _fit_mts(self, data):
+        self.args.enc_in = self.args.c_out = data.train.shape[1]
+        self.model = Model(self.args).float().to(self.device)
+        self.model_optim = optim.Adam(self.model.parameters(), lr=self.args.learning_rate)
+        train = DataLoader(MultivariateWindows(data.train, self.args.seq_len), batch_size=self.args.batch_size,
+                           shuffle=True)
+        valid = DataLoader(MultivariateWindows(data.valid, self.args.seq_len), batch_size=self.args.batch_size)
+        best_loss = float("inf")
+        stale = 0
+        best_weights = None
+        for epoch in range(1, self.args.epochs + 1):
+            self.model.train()
+            for i, batch in enumerate(train, 1):
+                batch = batch.to(self.device)
+                self.model_optim.zero_grad()
+                self.criterion(self.model(batch), batch).backward()
+                self.model_optim.step()
+                report_progress("fit", unit="batch", completed=i, total=len(train),
+                                epoch=epoch, epochs=self.args.epochs)
+            self.model.eval()
+            losses = []
+            with torch.no_grad():
+                for i, batch in enumerate(valid, 1):
+                    batch = batch.to(self.device)
+                    losses.append(self.criterion(self.model(batch), batch).item())
+                    report_progress("validate", unit="batch", completed=i, total=len(valid),
+                                    epoch=epoch, epochs=self.args.epochs)
+            loss = float(np.mean(losses))
+            if loss < best_loss:
+                best_loss = loss
+                best_weights = {name: value.detach().to("cpu", copy=True)
+                                for name, value in self.model.state_dict().items()}
+                stale = 0
+            else:
+                stale += 1
+                if stale >= self.args.patience:
+                    break
+            adjust_learning_rate(self.model_optim, epoch + 1, self.args)
+        if best_weights is None:
+            raise ValueError("TimesNet MTS validation produced no finite loss")
+        self.model.load_state_dict(best_weights)
+
+    @torch.no_grad()
+    def _score_mts(self, values):
+        windows = MultivariateWindows(values, self.args.seq_len, stride=self.args.seq_len, cover_tail=True)
+        loader = DataLoader(windows, batch_size=self.args.batch_size)
+        self.model.eval()
+        scores = []
+        for i, batch in enumerate(loader, 1):
+            batch = batch.to(self.device)
+            scores.append((self.model(batch) - batch).square().mean(dim=-1).cpu().numpy())
+            report_progress("score_windows", unit="batch", completed=i, total=len(loader))
+        return windows.align_blocks(np.concatenate(scores))
+
     def anomaly_score(self) -> np.ndarray:
         return self.__anomaly_score
     
@@ -236,6 +315,8 @@ class TimesNet(BaseMethod):
         return self.y_hats
     
     def param_statistic(self, save_file):
+        if self.mts:
+            return
         model_stats = torchinfo.summary(self.model, self.input_shape, verbose=0)
-        with open(save_file, 'w') as f:
+        with open(save_file, 'w', encoding='utf-8') as f:
             f.write(str(model_stats))

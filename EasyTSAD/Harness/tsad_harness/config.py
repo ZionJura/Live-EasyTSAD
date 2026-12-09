@@ -35,6 +35,10 @@ class Config:
 
     @property
     def dsh_home(self) -> Path:
+        override = os.environ.get("TSAD_HARNESS_RUNTIME")
+        if override:
+            runtime = Path(override).expanduser()
+            return (runtime if runtime.is_absolute() else ROOT / runtime) / "dsh"
         return self.path("paths", "dsh_home")
 
     @property
@@ -57,7 +61,10 @@ class Config:
         if not key and llm.get("api_key_file"):
             f = Path(os.path.expanduser(llm["api_key_file"]))
             if f.exists():
-                key = json.loads(f.read_text()).get(llm.get("api_key_file_field", "OPENAI_API_KEY"), "")
+                if llm.get("api_key_file_format", "json") == "text":
+                    key = f.read_text().strip()
+                else:
+                    key = json.loads(f.read_text()).get(llm.get("api_key_file_field", "OPENAI_API_KEY"), "")
         if not key:
             raise HarnessError(f"no API key: export ${llm['api_key_env']} (the harness hands it to dsh as "
                                f"${self.dsh_key_env}) or provide {llm.get('api_key_file')}")

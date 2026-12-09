@@ -10,6 +10,7 @@ import tqdm
 import os
 
 from ...Exptools import EarlyStoppingTorch
+from ...Runtime.Progress import report_progress
 from .. import BaseMethod
 from .TSDataset import AllInOneDataset, OneByOneDataset
 from .GPT4TS import Model
@@ -70,6 +71,8 @@ class OFA(BaseMethod):
         
         train_steps = len(train_loader)
         for epoch in range(1, self.args.epochs + 1):
+            report_progress("fit", unit="batch", completed=0, total=len(train_loader),
+                            epoch=epoch, epochs=self.args.epochs)
             ## Training
             train_loss = 0
             self.model.train()
@@ -85,6 +88,8 @@ class OFA(BaseMethod):
                 
                 loss.backward()
                 self.model_optim.step()
+                report_progress("fit", unit="batch", completed=i + 1, total=len(train_loader),
+                                epoch=epoch, epochs=self.args.epochs)
                 
                 train_loss += loss.cpu().item()
                 
@@ -109,6 +114,8 @@ class OFA(BaseMethod):
 
                     loss = self.criterion(pred, true)
                     total_loss.append(loss)
+                    report_progress("validate", unit="batch", completed=i + 1, total=len(valid_loader),
+                                    epoch=epoch, epochs=self.args.epochs)
                     loop.set_description(f'Valid Epoch [{epoch}/{self.args.epochs}]')
                     
             valid_loss = np.average(total_loss)
@@ -136,6 +143,8 @@ class OFA(BaseMethod):
         
         train_steps = len(train_loader)
         for epoch in range(1, self.args.epochs + 1):
+            report_progress("fit", unit="batch", completed=0, total=len(train_loader),
+                            epoch=epoch, epochs=self.args.epochs)
             ## Training
             train_loss = 0
             self.model.train()
@@ -151,6 +160,8 @@ class OFA(BaseMethod):
                 
                 loss.backward()
                 self.model_optim.step()
+                report_progress("fit", unit="batch", completed=i + 1, total=len(train_loader),
+                                epoch=epoch, epochs=self.args.epochs)
                 
                 train_loss += loss.cpu().item()
                 
@@ -174,6 +185,8 @@ class OFA(BaseMethod):
 
                     loss = self.criterion(pred, true)
                     total_loss.append(loss)
+                    report_progress("validate", unit="batch", completed=i + 1, total=len(valid_loader),
+                                    epoch=epoch, epochs=self.args.epochs)
                     loop.set_description(f'Valid Epoch [{epoch}/{self.args.epochs}]')
                     
             valid_loss = np.average(total_loss)
@@ -214,6 +227,7 @@ class OFA(BaseMethod):
                 
                 attens_energy.append(score)
                 y_hats.append(y_hat)
+                report_progress("score_windows", unit="batch", completed=i + 1, total=len(test_loader))
                 loop.set_description(f'Testing Phase: ')
 
         attens_energy = np.concatenate(attens_energy, axis=0).reshape(-1)

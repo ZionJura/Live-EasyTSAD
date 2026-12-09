@@ -1,3 +1,4 @@
+from pathlib import Path
 from typing import Optional
 import numpy as np
 import torch
@@ -29,11 +30,21 @@ class Model(nn.Module):
         self.patch_num += 1
         self.enc_embedding = DataEmbedding(configs.enc_in * self.patch_size, configs.d_model, configs.embed, configs.freq,
                                            configs.dropout)
-        try:
-            self.gpt2 = GPT2Model.from_pretrained(configs.model_path, output_attentions=True, output_hidden_states=True)
-        except Exception as e:
-            print("Missing Model. To load the model, create a folder name 'pre_train' first. Then download GPT2 model from huggingface and copy the model to the 'pre_train' folder.")
-            print(e)
+        model_path = configs.model_path
+        model_revision = getattr(configs, "model_revision", None)
+        local_gpt2 = Path(__file__).resolve().parent / "pretrained" / "gpt2"
+        if (model_path == "openai-community/gpt2"
+                and model_revision == "607a30d783dfa663caf39e06633721c8d4cfcd7e"
+                and (local_gpt2 / "config.json").is_file()
+                and (local_gpt2 / "model.safetensors").is_file()):
+            model_path = str(local_gpt2)
+            model_revision = None
+        self.gpt2 = GPT2Model.from_pretrained(
+            model_path,
+            revision=model_revision,
+            output_attentions=True,
+            output_hidden_states=True,
+        )
             
         self.gpt2.h = self.gpt2.h[:configs.gpt_layers]
         

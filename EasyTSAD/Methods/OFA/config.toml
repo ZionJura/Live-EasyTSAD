@@ -22,5 +22,6 @@ preprocess = "z-score"
   dropout = 0.1
   mlp = 0
   patience = 3
-  model_path = "pre_train"
+  model_path = "openai-community/gpt2"
+  model_revision = "607a30d783dfa663caf39e06633721c8d4cfcd7e"
   lradj = "type1"

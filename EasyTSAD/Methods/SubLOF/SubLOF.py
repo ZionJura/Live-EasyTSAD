@@ -2,6 +2,7 @@ from typing import Dict
 from sklearn.neighbors import LocalOutlierFactor
 import numpy as np
 from ...DataFactory import TSData
+from ...Runtime.Progress import report_progress
 from .. import BaseMethod
 
 class SubLOF(BaseMethod):
@@ -28,23 +29,32 @@ class SubLOF(BaseMethod):
         
     
     def train_valid_phase(self, tsTrain: TSData):
+        report_progress("prepare_windows")
         cat_data = np.concatenate([tsTrain.train, tsTrain.valid])
         cat_data = self.gen_subseq(cat_data)
+        report_progress("fit")
         self.lof.fit(cat_data)
+        report_progress("fit_finished")
             
     def train_valid_phase_all_in_one(self, tsTrains: Dict[str, TSData]):
+        report_progress("prepare_windows")
         all_data = []
         for _, tsTrain in tsTrains.items():
             cat_data = np.concatenate([tsTrain.train, tsTrain.valid])
             all_data.append(self.gen_subseq(cat_data))
             
         all_data = np.concatenate(all_data, axis=0)
+        report_progress("fit")
         self.lof.fit(all_data)
+        report_progress("fit_finished")
         
         
     def test_phase(self, tsData: TSData):
+        report_progress("prepare_test")
         test_data = self.gen_subseq(tsData.test)
+        report_progress("score_windows")
         self.__anomaly_score = -self.lof.decision_function(test_data)
+        report_progress("score_finished")
         
     def anomaly_score(self) -> np.ndarray:
         return self.__anomaly_score

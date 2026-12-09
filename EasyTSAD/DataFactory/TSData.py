@@ -18,6 +18,7 @@ import sys
 import os
 
 from ..Controller import PathManager
+from .AlignedText import load_aligned_text
 
 class TSData:
     '''
@@ -76,25 +77,37 @@ class TSData:
         test = np.load(test_path)
         test_label_path = pm.get_dataset_test_label(types, dataset, data_name)
         test_label = np.load(test_label_path)
+
+        info_path = pm.get_dataset_info(types, dataset, data_name)
+        with open(info_path, 'r') as f:
+            info = json.load(f)
+        text = load_aligned_text(os.path.dirname(info_path), info, len(train), len(test))
         
         if train_proportion > 0 and train_proportion < 1:
             split_idx = int(len(train) * train_proportion)
             train = train[-split_idx:]
             train_label = train_label[-split_idx:]
+            if text:
+                text["train_text"] = text["train_text"][-split_idx:]
+                text["train_time"] = text["train_time"][-split_idx:]
         
         valid = train
         valid_label = train_label
+        if text:
+            text.update(valid_text=text["train_text"], valid_time=text["train_time"])
         
         if valid_proportion > 0 and valid_proportion < 1:
             split_idx = int(len(train) * valid_proportion)
             train, valid = train[:-split_idx], train[-split_idx:]
             train_label, valid_label = train_label[:-split_idx], train_label[-split_idx:]
+            if text:
+                for name in ("text", "time"):
+                    values = text[f"train_{name}"]
+                    text[f"train_{name}"], text[f"valid_{name}"] = values[:-split_idx], values[-split_idx:]
         
-        info_path = pm.get_dataset_info(types, dataset, data_name)
-        with open(info_path, 'r') as f:
-            info = json.load(f)
-        
-        return cls(train, valid, test, train_label, test_label, valid_label, info)
+        curve = cls(train, valid, test, train_label, test_label, valid_label, info)
+        curve.__dict__.update(text)
+        return curve
 
     def min_max_norm(self, feature_range=(0,1)):
         '''

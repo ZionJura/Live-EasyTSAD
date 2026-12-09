@@ -54,17 +54,17 @@ class MTS(BaseSchema):
                 method.param_statistic(statistic_path)
                 
                 self.train_valid_timer.tic()
-                method.train_valid_phase(curve)
+                self._run_phase("train", dataset_name, curve_name, method.train_valid_phase, curve)
                 self.train_valid_timer.toc()
                 
                 self.test_timer.tic()
-                method.test_phase(curve)
+                self._run_phase("inference", dataset_name, curve_name, method.test_phase, curve)
                 self.test_timer.toc()
                 
                 score = method.anomaly_score()
                 
                 ## save scores and y_hat (if exists)
-                np.save(score_path, score)
+                self._save_score(score_path, score, dataset_name, curve_name)
                     
             # save running time info
             time_path = self.pm.get_rt_time_path(self.method, self.schema, dataset_name)
@@ -74,4 +74,3 @@ class MTS(BaseSchema):
             }
             with open(time_path, 'w') as f:
                 json.dump(time_dict, f, indent=4)
-                

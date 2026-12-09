@@ -9,9 +9,11 @@ import tqdm
 from ...Exptools import EarlyStoppingTorch
 
 from .. import BaseMethod
+from ...Runtime.Progress import progress_iter
 from ...DataFactory import TSData
 from .TSDataset import OneByOneDataset, AllInOneDataset
 from .model import TranADModel
+from .mts import MultivariateTranAD
 
 
 class TranAD(BaseMethod):
@@ -19,6 +21,8 @@ class TranAD(BaseMethod):
         super().__init__()
 
         self.__anomaly_score = None
+        self.params = params
+        self.mts = None
 
         self.cuda = True
         if self.cuda == True and torch.cuda.is_available():
@@ -33,6 +37,8 @@ class TranAD(BaseMethod):
         self.window_size = params["window_size"]
         self.batch_size = params["batch_size"]
         self.num_epochs = params["epochs"]
+        if params.get("mts_adapter", False):
+            return
         patience = params["earlystop_patience"]
 
         self.model = TranADModel(feats=1).to(self.device)
@@ -50,6 +56,10 @@ class TranAD(BaseMethod):
         )
 
     def train_valid_phase(self, tsTrain: TSData):
+        if tsTrain.train.ndim == 2:
+            self.mts = MultivariateTranAD(self.params, tsTrain.train.shape[1], self.device)
+            self.mts.fit(tsTrain.train)
+            return
         train_loader = torch.utils.data.DataLoader(
             dataset=OneByOneDataset(tsTrain.train, window_size=self.window_size),
             batch_size=self.batch_size,
@@ -70,7 +80,9 @@ class TranAD(BaseMethod):
             loop = tqdm.tqdm(
                 enumerate(train_loader), total=len(train_loader), leave=True
             )
-            for idx, (x, _) in loop:
+            for idx, (x, _) in progress_iter(
+                loop, "fit", unit="batch", total=len(train_loader), epoch=epoch, epochs=self.num_epochs
+            ):
                 x = x.to(self.device)
                 x = x.unsqueeze(-1)
                 bs = x.shape[0]
@@ -142,7 +154,9 @@ class TranAD(BaseMethod):
             loop = tqdm.tqdm(
                 enumerate(train_loader), total=len(train_loader), leave=True
             )
-            for idx, (x, _) in loop:
+            for idx, (x, _) in progress_iter(
+                loop, "fit", unit="batch", total=len(train_loader), epoch=epoch, epochs=self.num_epochs
+            ):
                 # breakpoint()
                 x = x.to(self.device)
                 x = x.unsqueeze(-1)
@@ -194,6 +208,9 @@ class TranAD(BaseMethod):
                 break
 
     def test_phase(self, tsData: TSData):
+        if self.mts is not None:
+            self.__anomaly_score = self.mts.score(tsData.test)
+            return
         test_loader = torch.utils.data.DataLoader(
             dataset=OneByOneDataset(tsData.test, window_size=self.window_size),
             batch_size=self.batch_size,
@@ -204,7 +221,9 @@ class TranAD(BaseMethod):
         scores = []
         loop = tqdm.tqdm(enumerate(test_loader), total=len(test_loader), leave=True)
         with torch.no_grad():
-            for idx, (x, _) in loop:
+            for idx, (x, _) in progress_iter(
+                loop, "score_windows", unit="batch", total=len(test_loader)
+            ):
                 x = x.to(self.device)
                 bs = x.shape[0]
                 x = x.unsqueeze(-1)

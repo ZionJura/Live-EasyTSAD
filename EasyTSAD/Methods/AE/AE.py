@@ -3,6 +3,7 @@ import tqdm
 from ...DataFactory import TSData
 from ...Exptools import EarlyStoppingTorch
 from .. import BaseMethod
+from ...Runtime.Progress import report_progress
 import numpy as np
 import torch
 from torch import nn, optim
@@ -78,6 +79,7 @@ class AE(BaseMethod):
         )
         
         for epoch in range(1, self.epochs + 1):
+            report_progress("fit", unit="batch", completed=0, total=len(train_loader), epoch=epoch, epochs=self.epochs)
             self.model.train(mode=True)
             avg_loss = 0
             loop = tqdm.tqdm(enumerate(train_loader),total=len(train_loader),leave=True)
@@ -90,6 +92,7 @@ class AE(BaseMethod):
                 loss.backward()
 
                 self.optimizer.step()
+                report_progress("fit", unit="batch", completed=idx + 1, total=len(train_loader), epoch=epoch, epochs=self.epochs)
                 
                 avg_loss += loss.cpu().item()
                 loop.set_description(f'Training Epoch [{epoch}/{self.epochs}]')
@@ -107,6 +110,7 @@ class AE(BaseMethod):
                     avg_loss += loss.cpu().item()
                     loop.set_description(f'Validation Epoch [{epoch}/{self.epochs}]')
                     loop.set_postfix(loss=loss.item(), avg_loss=avg_loss/(idx+1))
+                    report_progress("validate", unit="batch", completed=idx + 1, total=len(valid_loader), epoch=epoch, epochs=self.epochs)
             
             valid_loss = avg_loss/max(len(valid_loader), 1)
             # self.scheduler.step()
@@ -130,6 +134,7 @@ class AE(BaseMethod):
         )
         
         for epoch in range(1, self.epochs + 1):
+            report_progress("fit", unit="batch", completed=0, total=len(train_loader), epoch=epoch, epochs=self.epochs)
             self.model.train(mode=True)
             avg_loss = 0
             loop = tqdm.tqdm(enumerate(train_loader),total=len(train_loader),leave=True)
@@ -142,6 +147,7 @@ class AE(BaseMethod):
                 loss.backward()
 
                 self.optimizer.step()
+                report_progress("fit", unit="batch", completed=idx + 1, total=len(train_loader), epoch=epoch, epochs=self.epochs)
                 
                 avg_loss += loss.cpu().item()
                 loop.set_description(f'Training Epoch [{epoch}/{self.epochs}]')
@@ -159,6 +165,7 @@ class AE(BaseMethod):
                     avg_loss += loss.cpu().item()
                     loop.set_description(f'Validation Epoch [{epoch}/{self.epochs}]')
                     loop.set_postfix(loss=loss.item(), avg_loss=avg_loss/(idx+1))
+                    report_progress("validate", unit="batch", completed=idx + 1, total=len(valid_loader), epoch=epoch, epochs=self.epochs)
             
             valid_loss = avg_loss/max(len(valid_loader), 1)
             # self.scheduler.step()
@@ -188,6 +195,7 @@ class AE(BaseMethod):
                 mse = torch.sub(output[:, -1], target[:, -1]).pow(2)
                 scores.append(mse)
                 loop.set_description(f'Testing: ')
+                report_progress("score_windows", unit="batch", completed=idx + 1, total=len(test_loader))
 
         scores = torch.cat(scores, dim=0)
         scores = scores.cpu().numpy().flatten()

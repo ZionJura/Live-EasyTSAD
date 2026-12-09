@@ -35,11 +35,12 @@ class DAC_structure(nn.Module):
         attn_patch_num = scale_patch_num * scores_patch_num
         series_patch_num = self.dropout(torch.softmax(attn_patch_num, dim=-1)) # B*D_model H S S 
 
-        # Upsampling
+        # The channel mean commutes with repeat and avoids a B*C*T*T allocation.
+        if self.channel > 1:
+            series_patch_size = reduce(series_patch_size, '(b c) h q k -> b h q k', 'mean', c=self.channel)
+            series_patch_num = reduce(series_patch_num, '(b c) h q k -> b h q k', 'mean', c=self.channel)
         series_patch_size = repeat(series_patch_size, 'b l m n -> b l (m repeat_m) (n repeat_n)', repeat_m=self.patch_size[patch_index], repeat_n=self.patch_size[patch_index])    
         series_patch_num = series_patch_num.repeat(1,1,self.window_size//self.patch_size[patch_index],self.window_size//self.patch_size[patch_index]) 
-        series_patch_size = reduce(series_patch_size, '(b reduce_b) l m n-> b l m n', 'mean', reduce_b=self.channel)
-        series_patch_num = reduce(series_patch_num, '(b reduce_b) l m n-> b l m n', 'mean', reduce_b=self.channel)
 
 
         if self.output_attention:
