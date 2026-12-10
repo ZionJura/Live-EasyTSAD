@@ -187,7 +187,7 @@ def candidates(tree, config, listeners):
         hostnames = [name for args in values(body, 'server_name') for name in args
                      if re.fullmatch(r'[a-zA-Z0-9.-]+', name) and name not in ('localhost', '_')]
         preferred = config['public_host']
-        host = preferred if preferred in hostnames else next(iter(hostnames), config['public_ip'])
+        host = preferred if preferred in hostnames else next(iter(hostnames), config.get('public_ip') or config['public_host'])
         root = one(body, 'root')
         indexes = next(iter(values(body, 'index')), ['index.html', 'index.htm'])
         locations = [(words, child) for words, child in body if words and words[0] == 'location']
@@ -318,7 +318,7 @@ def build_catalog(config, listeners, routes, probes, previous, now):
         if entry.get('html'):
             public = any(not loopback(a) for a in listener['addresses'])
             scheme = urlsplit(entry['url']).scheme
-            host = config['public_host'] if scheme == 'https' else config['public_ip']
+            host = config['public_host'] if scheme == 'https' else config.get('public_ip') or config['public_host']
             url = f'{scheme}://{host}:{port}/' if public else entry['url']
             # This only links an existing listener; it never opens a port or adds a proxy.
             groups[f'port:{port}'] = [{'url': url, 'port': port, 'root': None, 'index': None,

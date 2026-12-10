@@ -18,6 +18,7 @@ scp -q -o BatchMode=yes "$frontend_dir/deploy/webhost.nginx.conf" "webhost:$remo
 scp -q -o BatchMode=yes "$frontend_dir/deploy/liveadboard-route.nginx.conf" "webhost:$remote_release.route.conf"
 
 ssh "${ssh_options[@]}" webhost bash -s -- "$release_id" <<'REMOTE'
+read -r _ _ tsad_ssh_server_address _ <<< "${SSH_CONNECTION}"
 set -euo pipefail
 release_id="$1"
 site_root=/var/www/liveadboard
@@ -93,7 +94,7 @@ curl --noproxy '*' --fail --silent --show-error --retry 5 --retry-connrefused --
 cmp "$release_path/index.html" "$site_root/.health-$release_id.html"
 route_ready=false
 for attempt in {1..10}; do
-    if curl --noproxy '*' --fail --silent --show-error --max-time 5 -H 'Host: 49.232.30.3' \
+    if curl --noproxy '*' --fail --silent --show-error --max-time 5 -H "Host: ${tsad_ssh_server_address}" \
         http://127.0.0.1/liveadboard/ -o "$site_root/.health-$release_id.html" \
         && cmp -s "$release_path/index.html" "$site_root/.health-$release_id.html" \
         && curl --noproxy '*' --fail --silent --show-error --max-time 5 \
@@ -109,12 +110,12 @@ done
 rm -f "$site_root/.health-$release_id.html"
 
 printf '%s\n' "$previous_release" > "$site_root/previous-release"
-printf 'Published release: %s\nURL: http://49.232.30.3/liveadboard/\nHTTPS: https://zr-zhang25.cn/liveadboard/\nBackend: 127.0.0.1:8766\n' "$release_path"
+printf 'Published release: %s\nURL: http://zr-zhang25.cn/liveadboard/\nHTTPS: https://zr-zhang25.cn/liveadboard/\nBackend: 127.0.0.1:8766\n' "$release_path"
 REMOTE
 
 # Check the public route from the deployment machine as well.
 curl --noproxy '*' --fail --silent --show-error --location --max-time 20 \
-    http://49.232.30.3/liveadboard -o "$frontend_dir/artifacts-deploy-check.html"
+    http://zr-zhang25.cn/liveadboard -o "$frontend_dir/artifacts-deploy-check.html"
 cmp "$frontend_dir/dist/index.html" "$frontend_dir/artifacts-deploy-check.html"
 curl --noproxy '*' --fail --silent --show-error --location --max-time 20 \
     https://zr-zhang25.cn/liveadboard -o "$frontend_dir/artifacts-deploy-check.html"

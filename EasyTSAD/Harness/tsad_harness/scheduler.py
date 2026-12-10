@@ -18,7 +18,7 @@ import threading
 from pathlib import Path
 
 from . import agent, environments, model_transport, papers, pipeline, report, runner, telemetry, workers
-from .config import ROOT, HarnessError, load
+from .config import ROOT, GPUSelectionError, HarnessError, load
 from .store import Store, identity
 from .task import Phase, Status, Task, now
 
@@ -92,6 +92,8 @@ class Scheduler:
         self.max_active_gpus = int(interactive.get("max_active_gpus", 0))
         self.gpu_job_memory_mib = max(1, int(interactive.get("gpu_job_memory_mib", 24576)))
         self.gpu_headroom_mib = max(0, int(interactive.get("gpu_headroom_mib", 8192)))
+        scheduler_cfg = load().raw.get("scheduler", {})
+        self.fail_fast_on_resource = scheduler_cfg.get("fail_fast_on_resource") is True
         self.strict_cuda = load().raw.get("eval", {}).get("require_cuda_execution") is True
         self.root_session = None
         self.control_locks = {}
@@ -178,7 +180,7 @@ class Scheduler:
                                       reason="Recovered resource lease conflicts; inspect running jobs")
                 else:
                     self.store.update("jobs", job["id"], resources=resources)
-            elif job.get("status") == "running" and job.get("authorized"):
+            elif job.get("status") == "running":
                 processes = job.get("workerProcesses") or {}
                 live = [p for process in processes.values() for p in process_tree(process) if worker_alive(p)]
                 if live:
@@ -206,7 +208,7 @@ class Scheduler:
         jobs = {}
         for lease in self.store.leases():
             gpu = lease["resource"].removeprefix("gpu:")
-            if not gpu.isdecimal():
+            if not (gpu.isdecimal() or gpu.startswith("GPU-")):
                 continue
             owner = lease["owner"]
             if owner not in jobs:
@@ -279,7 +281,7 @@ class Scheduler:
                 self.store.put("jobs", {"id": t.id, "method": t.method, "paper": t.spec.get("paper"),
                     "taskId": t.id, "stage": t.phase.value,
                     "status": "running" if active else "done" if t.status is Status.DONE else "paused",
-                    "authorized": False, "legacy": True, "createdAt": t.spec.get("created_at", now()),
+                    "authorized": False, "legacy": True, "observeOnly": active, "createdAt": t.spec.get("created_at", now()),
                     "evaluation": {**info, "processIdentity": process_identity(info["pid"])} if active else None,
                     "resources": ["method:" + t.method, "environment:" + (runner.method_env(t.method) or t.method)]
                         + ["gpu:" + g for g in str(info.get("gpus", "")).split(",") if g] if active else [],
@@ -480,9 +482,10 @@ class Scheduler:
                     job.update(datasetResults={}, stage="IMPLEMENT", repairRounds=0, attemptId=None, resultsRecovered=True)
                 job.update(runtimeRetries=0, runtimeRetryKey=None, runtimeRetryCounts={})
             observer = self.workers.get(job_id)
-            observing = (job.get("authorized") and job.get("evaluation")
+            observing = (job.get("evaluation")
                          and observer is not None and not observer.done())
             status = "running" if observing else "queued"
+            job.pop("observeOnly", None)
             job.update(self.timing_transition(job, job["stage"], status))
             if job["status"] in ("failed", "paused", "cancelled"):
                 job.update(terminalFailure=None, gpuWaitStartedAt=None)
@@ -597,7 +600,8 @@ class Scheduler:
                                 self.store.event("scheduler.error", jobId=job_id, error=str(error))
                         del self.workers[job_id]
                 jobs = self.store.all("jobs")
-                candidates = [j for j in jobs if j.get("authorized") and j["status"] in ("queued", "running", "waiting_gpu")]
+                candidates = [j for j in jobs if j["status"] in ("queued", "running", "waiting_gpu")
+                              and not j.get("observeOnly")]
                 # Observe recovered evaluations first. For new launches give
                 # already-waiting jobs priority over methods between datasets.
                 candidates.sort(key=lambda job: (
@@ -635,7 +639,7 @@ class Scheduler:
                     self.workers[job["id"]] = asyncio.create_task(self.work(job["id"]))
                 # Imported live jobs remain visible, with their results streamed, without taking over ownership.
                 for job in jobs:
-                    if job.get("evaluation") and not job.get("authorized") and job.get("legacy") \
+                    if job.get("evaluation") and job.get("observeOnly") \
                             and job["status"] == "running" and job["id"] not in self.workers:
                         await self.poll_progress(job)
                 for batch in self.store.all("batches"):
@@ -759,7 +763,7 @@ class Scheduler:
     def wait_for_gpu(self, job_id, reason):
         job = self.store.get("jobs", job_id)
         checked_at = time.time()
-        attempt_id = job.get("attemptId") or job.get("evaluation", {}).get("attempt_id") or "pending"
+        attempt_id = job.get("attemptId") or (job.get("evaluation") or {}).get("attempt_id") or "pending"
         started = job.get("gpuWaitStartedAt") if job.get("gpuWaitAttemptId") in (None, attempt_id) else None
         if started is None:
             started = checked_at
@@ -1104,7 +1108,7 @@ class Scheduler:
                     raise
             finally:
                 self.cli_cancels.pop((job_id, "environment-install"), None)
-                if (self.store.get("jobs", job_id) or {}).get("authorized"):
+                if (self.store.get("jobs", job_id) or {}).get("status") in QUEUED_STATES | {"running"}:
                     self.change(job_id, activeOperation=None)
         finally:
             async with self.environment_condition:
@@ -1132,6 +1136,10 @@ class Scheduler:
         findings = normalized
         errors = "\n".join(str(evidence.get("error", "")) for finding in findings
                            for evidence in finding.get("evidence") or [])
+        if self.fail_fast_on_resource and any(finding["category"] == "resource" for finding in findings):
+            evidence = [item for finding in findings for item in finding.get("evidence", [])]
+            self.fail_job(job_id, "Evaluation failed due to a resource error", "resource", evidence)
+            return True
         if re.search(r"CUDA out of memory|CUDA error: out of memory|torch\.OutOfMemoryError", errors, re.I):
             if load()["budget"].get("pause_on_cuda_oom", False):
                 evidence = [item for finding in findings for item in finding.get("evidence", [])]
@@ -1145,7 +1153,7 @@ class Scheduler:
                 return True
             resources = job.get("lastEvaluationResources") or {}
             selected = set(str(resources.get("gpus", "")).split(","))
-            devices = [device for device in resources.get("devices", []) if str(device["index"]) in selected]
+            devices = [device for device in resources.get("devices", []) if str(device["index"]) in selected or device.get("uuid") in selected]
             total = max((device.get("total_memory_mib") or 0 for device in devices), default=0)
             if total:
                 previous = job.get("gpuFeedback") or {}
@@ -1365,7 +1373,7 @@ class Scheduler:
                 ready, detail = await self.thread(model_transport.probe, load())
                 self.fetch_model_probe = (time.monotonic(), ready, detail)
         job_id = job["id"]
-        if not self.store.get("jobs", job_id).get("authorized"):
+        if (self.store.get("jobs", job_id) or {}).get("status") not in QUEUED_STATES | {"running"}:
             return False
         hours = max(0.0, float(load()["budget"].get("fetch_model_wait_hours", 1)))
         checked_at = time.time()
@@ -1389,7 +1397,7 @@ class Scheduler:
         try:
             while not self.shutdown:
                 job = self.store.get("jobs", job_id)
-                if not job or not job.get("authorized") or job["status"] in ("done", "failed", "paused", "cancelled"):
+                if not job or job["status"] in ("done", "failed", "paused", "cancelled"):
                     return
                 if not job.get("taskId"):
                     self.change(job_id, status="running", reason="")
@@ -1587,7 +1595,7 @@ class Scheduler:
             pass
         except Exception as error:
             job = self.store.get("jobs", job_id)
-            if not job or not job.get("authorized"):
+            if not job or job["status"] not in QUEUED_STATES | {"running"}:
                 return
             state_lock = isinstance(error, sqlite3.OperationalError) and (
                 getattr(error, "sqlite_errorcode", 0) & 0xff in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED)
@@ -1715,7 +1723,7 @@ class Scheduler:
         datasets = info.get("datasets") or []
         gpus = str(info.get("gpus") or "").split(",")
         if (not state.get("running") or len(datasets) < 2 or len(datasets) != len(gpus)
-                or len(set(gpus)) != len(gpus) or not all(gpu.isdecimal() for gpu in gpus)):
+                or len(set(gpus)) != len(gpus) or not all(gpu.isdecimal() or gpu.startswith("GPU-") for gpu in gpus)):
             return
         resources = job.get("resources") or []
         finished = set(state.get("completed_children") or [])
@@ -1850,13 +1858,17 @@ class Scheduler:
                 discovered = await asyncio.to_thread(runner.evaluation_resources, launch_plan, job.get("gpus"),
                                                       **resource_options)
             except HarnessError as error:
-                self.wait_for_gpu(job_id, str(error))
+                if self.fail_fast_on_resource and (isinstance(error, GPUSelectionError)
+                        or "min_gpu_memory_mib=" in str(error)):
+                    self.fail_job(job_id, str(error), "resource")
+                else:
+                    self.wait_for_gpu(job_id, str(error))
                 return
             # The existing launcher can give each dataset its own GPU. Keep a
             # single slot when other papers are ready or this is a score replay.
             available = [g for g in discovered["gpus"].split(",") if g]
             max_datasets = max(1, int(load().raw.get("interactive", {}).get("max_eval_datasets_per_job", 1)))
-            other_papers = any(other["id"] != job_id and other.get("authorized") and
+            other_papers = any(other["id"] != job_id and
                                other["status"] in QUEUED_STATES | {"running"}
                                for other in self.store.all("jobs"))
             if not available or other_papers or not training or share or self.max_active_gpus:
@@ -1865,7 +1877,8 @@ class Scheduler:
             env_name = runner.method_env(task.method) or task.method
             base_resources = ["method:" + task.method, "environment:" + env_name]
             active_leases = self.managed_gpu_leases() if share or self.max_active_gpus else {}
-            devices = {str(device["index"]): device for device in discovered.get("devices", [])}
+            devices = {key: device for device in discovered.get("devices", [])
+                       for key in (str(device["index"]), device.get("uuid"))}
             launch_options = {}
             slots = available or ["cpu", *(f"cpu:{index}" for index in range(2, self.cpu_eval_slots + 1))]
             for g in slots:
@@ -1940,7 +1953,7 @@ class Scheduler:
         interruption = None
         while not self.shutdown:
             current = self.store.get("jobs", job_id)
-            if not current.get("authorized"):
+            if not current or current["status"] not in QUEUED_STATES | {"running"}:
                 return
             if info.get("processIdentity") and process_identity(info["pid"]) not in (None, info["processIdentity"]):
                 raise HarnessError("Experiment PID was reused; refusing process ownership")

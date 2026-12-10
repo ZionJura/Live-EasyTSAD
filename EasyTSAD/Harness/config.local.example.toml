@@ -1,0 +1,17 @@
+# Copy this file to config.local.toml. It is ignored by Git.
+[host]
+gpus = ["0"]
+require_cuda = true
+
+[scheduler]
+gpu_reserve_gb = 2
+max_jobs_per_gpu = 1
+cpu_workers = 4
+stall_timeout_min = 60
+fail_fast_on_resource = true
+
+[proxy]
+# Optional local proxy endpoint and secrets file.
+# base_url = "https://proxy.example.invalid/v1"
+# api_key_env = "TSAD_PROXY_API_KEY"
+# secrets_path = "~/.config/tsad/proxy-key"

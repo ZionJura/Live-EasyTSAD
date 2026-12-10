@@ -12,7 +12,7 @@ OUT = Path(__file__).resolve().parent / "data"
 BENCH = ROOT / "leaderboard/public/benchmark.json"
 STATIC = ROOT / "leaderboard/public/core-static-scores.json"
 VERIFY = ROOT / "leaderboard/verify-scores.json"
-QUEUE = Path("/home/v-zzr25/easytsad-orchestrator/queue/state.json")
+QUEUE = Path("easytsad-orchestrator/queue/state.json")
 
 
 def write_csv(name: str, fields: list[str], rows: list[dict]) -> None:
@@ -71,7 +71,7 @@ def main() -> None:
         queue_rows.append({"task_id": item.get("id", ""), "method_id": item.get("taskId") or item.get("name", ""), "dataset_id": item.get("dataset") or item.get("dataset_id", ""), "machine": item.get("machine") or "unassigned", "status": item.get("status", ""), "batch": item.get("batch", ""), "category": item.get("category", ""), "attempt": item.get("attempt", ""), "authorized": item.get("authorized", ""), "reason": item.get("reason", ""), "log_path": item.get("logPath") or "", "source_path": item.get("sourcePath") or "", "updated_at": item.get("updatedAt", ""), "queue_source": str(QUEUE)})
     write_csv("queue_tasks.csv", queue_fields, queue_rows)
     doc("queue_tasks.csv", "双机队列字段说明", [
-        ("task_id", "队列项 ID", "字符串"), ("method_id", "方法/任务标识", "字符串"), ("dataset_id", "数据集标识，队列项未拆分时为空", "字符串或空"), ("machine", "分配机器", "local、zzr2、unassigned"), ("status", "队列状态", "done、running、assigned、queued、blocked 等原值"), ("batch", "批次标签", "字符串"), ("category", "方法类别", "字符串"), ("attempt", "尝试次数", "整数"), ("authorized", "授权字段", "true/false 或空"), ("reason", "状态/失败原因摘要", "字符串"), ("log_path", "日志路径", "路径或空"), ("source_path", "来源文件路径", "路径或空"), ("updated_at", "更新时间", "ISO-8601 UTC"), ("queue_source", "原始数据文件", "绝对路径")])
+        ("task_id", "队列项 ID", "字符串"), ("method_id", "方法/任务标识", "字符串"), ("dataset_id", "数据集标识，队列项未拆分时为空", "字符串或空"), ("machine", "分配机器", "local、peer-runner、unassigned"), ("status", "队列状态", "done、running、assigned、queued、blocked 等原值"), ("batch", "批次标签", "字符串"), ("category", "方法类别", "字符串"), ("attempt", "尝试次数", "整数"), ("authorized", "授权字段", "true/false 或空"), ("reason", "状态/失败原因摘要", "字符串"), ("log_path", "日志路径", "路径或空"), ("source_path", "来源文件路径", "路径或空"), ("updated_at", "更新时间", "ISO-8601 UTC"), ("queue_source", "原始数据文件", "绝对路径")])
     failure_rows = [r for r in queue_rows if r["status"] in {"failed", "paused", "cancelled", "canceled", "blocked"}]
     write_csv("queue_failures_paused.csv", queue_fields, failure_rows)
     doc("queue_failures_paused.csv", "失败、暂停与拦截清单字段说明", [(f, "同 queue_tasks.csv", "同 queue_tasks.csv 定义") for f in queue_fields])

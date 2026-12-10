@@ -627,7 +627,8 @@ def create_app(*, directory: Path | None = None, bridge=None, start_runtime=True
             leases = store.leases()
             # An evidenced diagnosis returns to IMPLEMENT before a repair can
             # write code. The diagnoser itself only writes its diagnosis artifact.
-            granted = bool(job and job.get("taskId") and job.get("authorized") and job.get("stage") == "IMPLEMENT"
+            granted = bool(job and job.get("taskId") and job.get("stage") == "IMPLEMENT"
+                and job.get("status") in ("queued", "running")
                 and role == "implementer" and any(l["owner"] == job_id and l["resource"] == "method:" + job["method"] and l.get("mode") == "write" for l in leases))
             if not granted:
                 return {"leaseGranted": False}
@@ -704,8 +705,10 @@ def create_app(*, directory: Path | None = None, bridge=None, start_runtime=True
 
     @app.get(API + "/snapshot")
     async def snapshot():
-        return redact_worker_endpoints({"eventCursor": store.cursor(), "batches": store.all("batches"), "jobs": store.all("jobs"),
-                "bindings": store.all("bindings"), "leases": store.leases(), "metrics": store.all("metrics")})
+        from EasyTSAD.Runtime.Privacy import portable
+
+        return portable(redact_worker_endpoints({"eventCursor": store.cursor(), "batches": store.all("batches"), "jobs": store.all("jobs"),
+                "bindings": store.all("bindings"), "leases": store.leases(), "metrics": store.all("metrics")}))
 
     return app
 

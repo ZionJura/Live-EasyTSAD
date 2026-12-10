@@ -4,17 +4,16 @@
 
 [llm]
 # One OpenAI-compatible route, rendered into the DSH `llm-pi-ai` provider config.
-provider = "lan-proxy"                # DSH route key (lowercase, hyphenated)
-display_name = "LAN Model Proxy"
-base_url = "http://192.168.125.151:18765/v1"
+provider = "openai-compatible"        # DSH route key
+display_name = "Model Provider"
+base_url = ""                         # Set the endpoint in config.local.toml
 wire_api = "responses"                # "responses" (OpenAI Responses) | "chat" (Chat Completions)
 model = "gpt-6.1-terra"
-api_key_env = "TERRA_PROXY_API_KEY"   # optional override for the local proxy key
+api_key_env = "TSAD_PROXY_API_KEY"
 # Name the key gets inside dsh. Must match DSH's scrub regex /KEY|PASSWORD|SECRET|TOKEN/i so
 # bash/MCP children never inherit it; the source var above is removed from every child env.
 dsh_key_env = "TSAD_LLM_API_KEY"
-# The proxy stores its client key in this user-private plain-text file.
-api_key_file = "~/.config/terra-proxy/api-key"
+api_key_file = ""
 api_key_file_format = "text"
 context_window = 128000
 max_output_tokens = 8192
@@ -23,10 +22,22 @@ reasoning_effort = ""                 # leave the provider default
 max_retries = 6                       # DSH per-request retries (incl. PI_AI_ERROR from dropped proxy streams)
 bypass_proxy = true                   # connect directly to the LAN proxy
 
+[host]
+# Machine-local GPU selectors and execution policy belong in config.local.toml.
+gpus = []
+require_cuda = false
+
+[scheduler]
+gpu_reserve_gb = 0
+max_jobs_per_gpu = 1
+cpu_workers = 3
+stall_timeout_min = 60
+fail_fast_on_resource = true
+
 [network]
 # Hosts reached directly (added to NO_PROXY for every harness subprocess).
 # Everything else (e.g. github.com) goes through the ambient http(s)_proxy.
-direct_hosts = ["192.168.125.151", "arxiv.org", "export.arxiv.org", "dl.fbaipublicfiles.com",
+direct_hosts = ["arxiv.org", "export.arxiv.org", "dl.fbaipublicfiles.com",
                 "api.github.com", "codeload.github.com", "proceedings.iclr.cc"]
 drop_socks_proxy = true               # DSH cannot use all_proxy=socks5://...
 
@@ -34,8 +45,8 @@ drop_socks_proxy = true               # DSH cannot use all_proxy=socks5://...
 tasks_dir = "EasyTSAD/Harness/tasks"
 dsh_home = "runtime/harness-workbench/dsh" # isolated published runtime; legacy home is preserved
 methods_dir = "EasyTSAD/Methods"
-uv_cache_dir = "/tmp/easytsad-uv-cache-v-zzr25"
-method_env_root = "/tmp/easytsad-method-envs-v-zzr25"
+uv_cache_dir = "runtime/uv-cache"
+method_env_root = "runtime/method-envs"
 
 [dsh]
 profile = "headless"
@@ -51,7 +62,6 @@ max_wall_minutes_per_run = 90
 max_repair_rounds = 4                 # automatic retries after worker or evaluation failures
 max_transient_resumes = 3            # resume the session after upstream LLM failures (dropped streams, 5xx)
 gpu_wait_hours = 24                  # continuous GPU wait, persisted across service restarts
-evaluation_progress_timeout_s = 3600  # stop new owned runs with no forward progress
 pause_on_cuda_oom = true             # preserve the failure and continue the other papers
 
 [human]
@@ -65,7 +75,6 @@ bridge_port = 8768
 runtime_dir = "runtime/harness-workbench"
 max_papers = 5
 max_eval_papers = 11                  # each evaluation still needs an independent device lease
-cpu_eval_slots = 3                    # separate slots for evaluations that hide CUDA
 max_model_requests = 5
 max_environment_installs = 2
 max_eval_datasets_per_job = 4         # when no other paper is ready, use idle GPUs for the same protocol

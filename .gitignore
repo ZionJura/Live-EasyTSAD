@@ -1,5 +1,6 @@
 # Byte-compiled / optimized / DLL files
 __pycache__/
+EasyTSAD/Harness/config.local.toml
 *.py[cod]
 *$py.class
 
@@ -209,3 +210,6 @@ __pycache__/
 
 # Keep the explicit local TUI environment preparation entry point.
 !scripts/prepare-harness-tui
+
+# Harness sessions contain machine-local state and credentials.
+EasyTSAD/Harness/tasks/*/dsh/

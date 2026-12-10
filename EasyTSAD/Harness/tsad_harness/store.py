@@ -138,7 +138,7 @@ class Store:
         """CAS-style worker write: user pause/cancel always wins stale worker updates."""
         with self.lock:
             current = self.get(kind, key)
-            if not current or not current.get("authorized") or current.get("status") in ("paused", "cancelled", "failed", "done"):
+            if not current or current.get("status") in ("paused", "cancelled", "failed", "done"):
                 return None
             return self.put(kind, {**current, **fields})
 
@@ -182,7 +182,7 @@ class Store:
                 if resource.startswith("environment:") and details.get("mode") == "read":
                     if all(lease.get("mode") == "read" for lease in others):
                         continue
-                if resource.startswith("gpu:") and resource[4:].isdecimal() and details.get("gpuSlots"):
+                if resource.startswith("gpu:") and (resource[4:].isdecimal() or resource[4:].startswith("GPU-")) and details.get("gpuSlots"):
                     slots = min(details["gpuSlots"], *(lease.get("gpuSlots", 1) for lease in others))
                     if len(others) < slots:
                         continue

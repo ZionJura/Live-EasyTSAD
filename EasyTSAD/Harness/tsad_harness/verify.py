@@ -6,6 +6,8 @@ import argparse
 import json
 from pathlib import Path, PurePosixPath
 
+from EasyTSAD.Runtime.Privacy import portable
+
 from .verify_artifacts import AuditError, incomplete, inside
 from .verify_benchmark import audit_benchmark
 from .verify_formal import EMPTY_SCORE, audit_formal
@@ -48,7 +50,7 @@ def audit(target: Path) -> dict:
         report.update(status=exc.status, issues=[str(exc)])
     except (OSError, RuntimeError) as exc:
         report.update(status="incomplete", issues=[f"cannot audit target: {exc}"])
-    return report
+    return portable(report)
 
 
 def add_arguments(parser: argparse.ArgumentParser) -> None:

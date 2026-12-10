@@ -11,6 +11,7 @@ tar -C "$directory_root" --exclude=artifacts --exclude=__pycache__ -czf - . | \
     ssh "${ssh_options[@]}" webhost "tar -xzf - -C '$remote_release'"
 
 ssh "${ssh_options[@]}" webhost bash -s -- "$release_id" <<'REMOTE'
+read -r _ _ tsad_ssh_server_address _ <<< "${SSH_CONNECTION}"
 set -euo pipefail
 release_id="$1"
 release="/opt/project-directory/releases/$release_id"
@@ -81,13 +82,13 @@ systemctl start project-directory.service
 systemctl reload nginx
 ready=false
 for attempt in {1..10}; do
-    if curl --noproxy '*' --fail --silent --show-error --max-time 5 -H 'Host: 49.232.30.3' \
+    if curl --noproxy '*' --fail --silent --show-error --max-time 5 -H "Host: ${tsad_ssh_server_address}" \
          http://127.0.0.1/projects/ -o "$backup/health.html" \
        && cmp -s "$release/static/index.html" "$backup/health.html" \
        && curl --noproxy '*' --fail --silent --show-error --max-time 5 \
          --resolve zr-zhang25.cn:443:127.0.0.1 https://zr-zhang25.cn/projects/ -o "$backup/health.html" \
        && cmp -s "$release/static/index.html" "$backup/health.html" \
-       && curl --noproxy '*' --fail --silent --show-error --max-time 5 -H 'Host: 49.232.30.3' \
+       && curl --noproxy '*' --fail --silent --show-error --max-time 5 -H "Host: ${tsad_ssh_server_address}" \
          http://127.0.0.1/projects/projects.json -o "$backup/health.json" \
        && cmp -s /var/www/project-directory/data/projects.json "$backup/health.json"; then
        ready=true
@@ -97,6 +98,6 @@ for attempt in {1..10}; do
 done
 "$ready"
 systemctl enable --now project-directory.timer
-printf 'Published: http://49.232.30.3/projects/\nHTTPS: https://zr-zhang25.cn/projects/\nRelease: %s\n' "$release"
+printf 'Published: http://zr-zhang25.cn/projects/\nHTTPS: https://zr-zhang25.cn/projects/\nRelease: %s\n' "$release"
 cat /var/www/project-directory/data/projects.json
 REMOTE

@@ -8384,7 +8384,7 @@
         "repository_url": "https://github.com/zeg-datamining/MAN-QSM",
         "commit": "6e00b26426466e9e970a9d335f02c047ccbef6ec"
       },
-      "manifest": "EasyTSAD/Methods/MAN_QSM/reproduction/runs/attempt_ddc4c580f5f047e4-zzr2-import-20261203/naive/AIOPS/manifest.json",
+      "manifest": "EasyTSAD/Methods/MAN_QSM/reproduction/runs/attempt_ddc4c580f5f047e4-peer-runner-import-20261203/naive/AIOPS/manifest.json",
       "source_sha256": "da3f87b464369fa046047386961f329409ca1de39c790d088e57a0e2f8aadba4",
       "git_commit": "686dc86eaf73e026a3bb9068283c2829a81f7abe",
       "git_dirty": true

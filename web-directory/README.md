@@ -1,6 +1,6 @@
 # Webhost 项目导航
 
-统一入口：<http://49.232.30.3/projects/> · <https://zr-zhang25.cn/projects/>
+统一入口：<http://zr-zhang25.cn/projects/> · <https://zr-zhang25.cn/projects/>
 
 静态金白蓝导航页，每分钟发现服务器上的网页项目，显示简介、入口、状态、端口和修改时间。默认按修改时间倒序，未知时间排在最后；支持搜索、名称排序，以及已挂载 / 全部 / 内部服务筛选。
 
@@ -90,7 +90,7 @@ ssh webhost journalctl -u project-directory.service -n 20 --no-pager
 
 ```bash
 python3 web-directory/checks/check_discovery.py
-DIRECTORY_URL=http://49.232.30.3/projects/ node web-directory/checks/check_browser.mjs
+DIRECTORY_URL=http://zr-zhang25.cn/projects/ node web-directory/checks/check_browser.mjs
 ```
 
 浏览器检查复用 `leaderboard/node_modules` 中的 Playwright，覆盖排序、搜索、筛选、手机布局、清单读取失败、恶意标题及 URL；截图写入忽略的 `artifacts/`。发现逻辑检查包含真实本地 HTTP 响应、认证项目去重、时间来源、端口解析和非 HTML API 排除。

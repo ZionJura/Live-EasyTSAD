@@ -1,6 +1,6 @@
 # Phase A A0 仓库盘点与部署机制
 
-复核时间为 2026-12-08 UTC，目标工作区是 `/home/v-zzr25/workplace/Live-EasyTSAD`。当前 Git 分支为 `main`，工作树已有大量未提交改动。本轮新增文件集中在 `phaseA/`，不写入生产队列、Verify 分数或线上服务。
+复核时间为 2026-12-08 UTC，目标工作区是 `repository root`。当前 Git 分支为 `main`，工作树已有大量未提交改动。本轮新增文件集中在 `phaseA/`，不写入生产队列、Verify 分数或线上服务。
 
 ## 四个模块的真实边界
 
@@ -49,7 +49,7 @@ rg -n 'color-scheme|--accent|--navy|--blue|--gold|border-radius|focus-visible' v
 
 ## 静态发布与哈希烟测
 
-榜单前端是 React、TypeScript 和 Vite，构建目录为 `leaderboard/dist/`。发布脚本 `leaderboard/scripts/deploy_webhost.sh` 通过现有 SSH 别名 `webhost` 上传新 release 到 `/var/www/liveadboard/releases/<UTC 时间戳>/`，切换 `/var/www/liveadboard/current`，重载 Nginx，并逐入口比较本地与线上 HTML。路径配置由 `leaderboard/deploy/liveadboard-route.nginx.conf` 提供，HTTP 入口为 `http://49.232.30.3/liveadboard/`，HTTPS 入口为 `https://zr-zhang25.cn/liveadboard/`。
+榜单前端是 React、TypeScript 和 Vite，构建目录为 `leaderboard/dist/`。发布脚本 `leaderboard/scripts/deploy_webhost.sh` 通过现有 SSH 别名 `webhost` 上传新 release 到 `/var/www/liveadboard/releases/<UTC 时间戳>/`，切换 `/var/www/liveadboard/current`，重载 Nginx，并逐入口比较本地与线上 HTML。路径配置由 `leaderboard/deploy/liveadboard-route.nginx.conf` 提供，HTTP 入口为 `http://zr-zhang25.cn/liveadboard/`，HTTPS 入口为 `https://zr-zhang25.cn/liveadboard/`。
 
 发布与回滚命令来自脚本和既有 artifact。
 
@@ -58,13 +58,13 @@ cd leaderboard
 npm run build
 bash leaderboard/scripts/deploy_webhost.sh --skip-build
 sha256sum dist/index.html dist/benchmark.json dist/core-static-scores.json
-curl --fail --location http://49.232.30.3/liveadboard/ -o /tmp/liveadboard-http.html
+curl --fail --location http://zr-zhang25.cn/liveadboard/ -o /tmp/liveadboard-http.html
 curl --fail --location https://zr-zhang25.cn/liveadboard/ -o /tmp/liveadboard-https.html
 cmp dist/index.html /tmp/liveadboard-http.html
 cmp dist/index.html /tmp/liveadboard-https.html
 ```
 
-当前版本的既有双入口证据保存在 `leaderboard/artifacts/release-20261208T035816Z/online-49.232.30.3.sha256`、`online-zr-zhang25.cn.sha256`、`dist.sha256` 和 `DELIVERY.md`。本轮未触碰线上服务。A2 的新页面发布后会追加同样的 HTTP/HTTPS 状态码、逐文件哈希和 smoke 结果。
+当前版本的既有双入口证据保存在 `leaderboard/artifacts/release-20261208T035816Z/online-zr-zhang25.cn.sha256`、`online-zr-zhang25.cn.sha256`、`dist.sha256` 和 `DELIVERY.md`。本轮未触碰线上服务。A2 的新页面发布后会追加同样的 HTTP/HTTPS 状态码、逐文件哈希和 smoke 结果。
 
 ## 数字复核
 
@@ -77,8 +77,8 @@ cmp dist/index.html /tmp/liveadboard-https.html
 | probe | 47 ok、12 dependency_unavailable、10 timeout、7 method_execution_failed、2 output_contract_failed、3 未审计 | `leaderboard/public/benchmark.json` 的 `methods[].probeVerification` |
 | coreStaticScore | 81 项，范围 0–98.36，中位数 45.00，7 项不低于 80 | `leaderboard/public/core-static-scores.json` |
 | verify-scores | 通过 11、失败 3、待复算 45、缺材料 19 | `leaderboard/verify-scores.json` 的 `methods[].reproduction.status` |
-| sp-1 Harness SQLite | 60 jobs，36 done、6 running、6 paused、4 failed、4 queued、1 waiting_gpu、3 cancelled | `runtime/harness-workbench/state.sqlite3` 的 `objects(kind='jobs')` |
-| 本机队列分配 | local 27、zzr2 120、未分配 111，共 258 条 | `/home/v-zzr25/easytsad-orchestrator/queue/state.json` |
+| local runner Harness SQLite | 60 jobs，36 done、6 running、6 paused、4 failed、4 queued、1 waiting_gpu、3 cancelled | `runtime/harness-workbench/state.sqlite3` 的 `objects(kind='jobs')` |
+| 本机队列分配 | local 27、peer-runner 120、未分配 111，共 258 条 | `easytsad-orchestrator/queue/state.json` |
 
 背景卡给出的双机 60+160 任务和本地实际可读快照不一致。报告、CSV 和页面采用上述文件中的当前读数，并保留原始文件路径。
 

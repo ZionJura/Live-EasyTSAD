@@ -8,7 +8,7 @@
   "queue_machine_counts": {
     "unassigned": 111,
     "local": 27,
-    "zzr2": 120
+    "peer-runner": 120
   },
   "queue_status_counts": {
     "blocked": 216,

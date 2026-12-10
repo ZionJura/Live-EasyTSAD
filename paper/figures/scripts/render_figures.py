@@ -181,7 +181,7 @@ def render_fig4():
         if i<len(steps)-1: arrow(L,x+bw+4,y+bh/2,x+bw+gap-8,y+bh/2)
     arrow(L, 1270, 365, 1270, 480, True); arrow(L, 1270, 480, 1380, 480, True); arrow(L, 1380, 480, 1380, 270, True)
     text(L, 1375, 430, "close loop", "tiny", "middle")
-    rect(L,70,500,700,210,PALE["gray"],LINE); text(L,95,540,"Distributed queues", "label"); text(L,95,584,"sp-1 queue", "small"); text(L,95,620,"zzr2 queue · GPU6–7", "small"); text(L,95,666,"Resource leases: method:* · environment:* · gpu:*", "tiny"); text(L,95,696,"job.heartbeat supervises active evaluations", "tiny")
+    rect(L,70,500,700,210,PALE["gray"],LINE); text(L,95,540,"Distributed queues", "label"); text(L,95,584,"local runner queue", "small"); text(L,95,620,"peer-runner queue · GPU6–7", "small"); text(L,95,666,"Resource leases: method:* · environment:* · gpu:*", "tiny"); text(L,95,696,"job.heartbeat supervises active evaluations", "tiny")
     rect(L,820,500,710,210,PALE["red"],RED); text(L,845,540,"Release protection", "label"); text(L,845,584,"Empty or invalid outputs are held", "small"); text(L,845,620,"Unreviewed fallback: ARIMA / CBLOF / KNN", "small"); text(L,845,656,"Duplicate conflicts cancelled: AE / LOF / OCSVM", "small"); text(L,845,696,"Rollback point retained for each revision", "tiny")
     text(L,800,900,"Version identity: benchmark revision SHA-256 + retained rollback artifact", "small", "middle")
     text(L,800,930,"Sources: LiveLeaderBoard/pipeline · LiveLeaderBoard/catalog.toml · leaderboard/artifacts · leaderboard/public", "tiny", "middle")

@@ -27,7 +27,7 @@ import tomlkit
 
 from LiveLeaderBoard.pipeline.dataset_variants import PSM_VARIANT, prepare_psm, variant_metadata
 
-from .config import HarnessError, ROOT, load
+from .config import GPUSelectionError, HarnessError, ROOT, load
 from .guard import load_registry
 from .task import Task, now
 
@@ -249,8 +249,10 @@ def write_spec(task: Task, kind: str, *, epochs: int | None = None,
                 seed=int((s if kind == "eval" else cfg["eval"]).get("seed", 2026)),
                 isolate_workdir=True)
     spec.update(fields)
+    strict_cuda = cfg["eval"].get("require_cuda_execution") is True
+    if kind == "smoke" and strict_cuda:
+        spec.update(require_cuda=True, require_cuda_execution=True)
     if kind == "eval":
-        strict_cuda = cfg["eval"].get("require_cuda_execution") is True
         if (strict_cuda or s.get("compute_device") == "cuda") and s.get("recover_publication") is not True:
             spec["require_cuda"] = True
         if strict_cuda and s.get("recover_publication") is not True:
@@ -533,12 +535,20 @@ def discover_resources(gpus: str | None = None, *, min_gpu_memory_mib: int | flo
         raise HarnessError("Evaluation preferred_gpus must contain GPU indices or UUIDs")
     requested = (gpus or "auto").strip() or "auto"
     automatic = requested.lower() == "auto"
+    cfg = load()
+    allowlist = set(getattr(cfg, "gpu_uuids", ()))
+    reserve_gb = cfg.raw.get("scheduler", {}).get("gpu_reserve_gb", 0)
+    try:
+        reserve_mib = max(0, int(float(reserve_gb) * 1024))
+    except (TypeError, ValueError):
+        raise HarnessError("scheduler.gpu_reserve_gb must be a non-negative number") from None
     mask = os.environ.get("CUDA_VISIBLE_DEVICES")
     selection = mask if automatic else requested
     resources = {"gpus": "", "cpu_count": os.cpu_count() or 1, "devices": [],
                  "requested_gpus": requested, "cuda_visible_devices": mask,
                  "source": "nvidia-smi", "discovered_at": now(),
-                 "min_gpu_memory_mib": min_gpu_memory_mib, "preferred_gpus": preferred_gpus}
+                 "min_gpu_memory_mib": min_gpu_memory_mib, "preferred_gpus": preferred_gpus,
+                 "gpu_reserve_mib": reserve_mib}
     if selection is not None and selection.strip().lower() in ("", "cpu", "-1"):
         resources["reason"] = "CPU explicitly selected or CUDA devices hidden"
         return resources
@@ -574,6 +584,10 @@ def discover_resources(gpus: str | None = None, *, min_gpu_memory_mib: int | flo
     if not devices:
         resources["reason"] = "No GPUs reported by nvidia-smi"
         return resources
+    if allowlist:
+        devices = [device for device in devices if device["uuid"] in allowlist]
+        if not devices:
+            raise GPUSelectionError("No discovered GPU matches the physical host.gpus allowlist")
     if selection is not None:
         visible = []
         for token in selection.split(","):
@@ -583,8 +597,8 @@ def discover_resources(gpus: str | None = None, *, min_gpu_memory_mib: int | flo
                        or (token.startswith("GPU-") and device["uuid"].startswith(token))]
             if len(matches) != 1 or matches[0] in visible:
                 if automatic:
-                    break
-                raise HarnessError(f"Invalid or duplicate GPU selector {token!r}; use GPU indices, UUIDs or cpu")
+                    continue
+                raise GPUSelectionError("GPU selection is invalid, duplicated or outside the allowlist")
             visible.append(matches[0])
         devices = visible
     resources["devices"] = devices
@@ -602,7 +616,7 @@ def discover_resources(gpus: str | None = None, *, min_gpu_memory_mib: int | flo
             count = active[device["uuid"]]
             device["compute_active"] = bool(count)
             device["idle"] = device["idle"] and not device["compute_active"]
-            limit = (managed_gpu_processes or {}).get(str(device["index"]), 0)
+            limit = (managed_gpu_processes or {}).get(device["uuid"] if allowlist else str(device["index"]), 0)
             device["shareable"] = (0 < count <= limit and device["free_memory_mib"] is not None
                                    and device["used_memory_mib"] is not None)
     except (OSError, subprocess.SubprocessError) as error:
@@ -612,10 +626,11 @@ def discover_resources(gpus: str | None = None, *, min_gpu_memory_mib: int | flo
     if not selected or (not automatic and len(selected) != len(devices)):
         raise HarnessError("RESOURCE_EXECUTION (retryable): requested/visible GPUs are busy or their "
                            "idle state cannot be verified; retry discover_resources or launch_eval later")
-    eligible = [device for device in selected if device["free_memory_mib"] >= min_gpu_memory_mib]
+    required_memory = min_gpu_memory_mib + reserve_mib
+    eligible = [device for device in selected if device["free_memory_mib"] >= required_memory]
     if not eligible or (not automatic and len(eligible) != len(selected)):
         raise HarnessError(f"RESOURCE_EXECUTION (retryable): requested/visible idle GPUs do not meet "
-                           f"min_gpu_memory_mib={min_gpu_memory_mib}; retry on a GPU with more free memory")
+                           f"min_gpu_memory_mib={required_memory}; retry on a GPU with more free memory")
     if automatic:
         def preference(device: dict) -> tuple:
             rank = next((index for index, token in enumerate(preferred)
@@ -624,7 +639,7 @@ def discover_resources(gpus: str | None = None, *, min_gpu_memory_mib: int | flo
             return not device["idle"], rank, -device["free_memory_mib"]
 
         eligible.sort(key=preference)
-    resources["gpus"] = ",".join(str(device["index"]) for device in eligible)
+    resources["gpus"] = ",".join(device["uuid"] if allowlist else str(device["index"]) for device in eligible)
     return resources
 
 
@@ -651,7 +666,15 @@ def run_smoke(task: Task, *, epochs: int | None = None) -> dict:
     spec = write_spec(task, "smoke", epochs=ep if key else None)
     src_hash = source_hash(task.method_dir)
     cmd = [str(TSAD), "exp", str(spec), "--methods", task.method, "--force"]
-    if g := _gpu("smoke"):
+    strict_cuda = cfg["eval"].get("require_cuda_execution") is True
+    env = cfg.network_env()
+    g = _gpu("smoke")
+    if strict_cuda or getattr(cfg, "gpu_allowlist", None):
+        g = evaluation_resources({}, g, strict_cuda=strict_cuda)["gpus"]
+        env["CUDA_VISIBLE_DEVICES"] = g.split(",")[0]
+    if strict_cuda:
+        env["TSAD_REQUIRE_CUDA"] = "1"
+    if g:
         cmd += ["--gpus", g.split(",")[0].strip()]
     out_path = task.dir / "runs" / f"smoke-{n:03d}.out"
     task.log("runner/smoke_start", n=n, cmd=cmd, epochs=ep if key else None, epochs_key=key,
@@ -659,7 +682,7 @@ def run_smoke(task: Task, *, epochs: int | None = None) -> dict:
     timeout = 60 * float(s.get("timeout_minutes", 30))
     status, rc = None, None
     with open(out_path, "w") as fh:
-        proc = subprocess.Popen(cmd, cwd=ROOT, env=cfg.network_env(), stdout=fh,
+        proc = subprocess.Popen(cmd, cwd=ROOT, env=env, stdout=fh,
                                 stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                                 start_new_session=True)
         try:

@@ -110,7 +110,10 @@ def prompt(task, role: str, context: dict | None = None) -> str:
     guidance = ""
     if skill_name:
         skill = HARNESS_DIR / "dsh-host/skills" / skill_name / "SKILL.md"
-        guidance = f"Domain skill (EasyTSAD/Harness/dsh-host/skills/{skill_name}/SKILL.md):\n{skill.read_text()}\n\n"
+        # The separately installed host can supply additional guidance. The
+        # role instructions below also work in a clean Python-only checkout.
+        with contextlib.suppress(FileNotFoundError):
+            guidance = f"Domain skill (EasyTSAD/Harness/dsh-host/skills/{skill_name}/SKILL.md):\n{skill.read_text()}\n\n"
     source = layout(task)["source"]
     if role != "fetcher" and source.is_file():
         with contextlib.suppress(HarnessError, OSError, ValueError):

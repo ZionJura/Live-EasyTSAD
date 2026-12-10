@@ -34,8 +34,8 @@
 <text x="1375" y="430" class="tiny" text-anchor="middle">close loop</text>
 <rect class="box" x="70" y="500" width="700" height="210" rx="14" fill="#eef2f7" stroke="#9aa8ba" stroke-width="2"/>
 <text x="95" y="540" class="label" text-anchor="start">Distributed queues</text>
-<text x="95" y="584" class="small" text-anchor="start">sp-1 queue</text>
-<text x="95" y="620" class="small" text-anchor="start">zzr2 queue · GPU6–7</text>
+<text x="95" y="584" class="small" text-anchor="start">local runner queue</text>
+<text x="95" y="620" class="small" text-anchor="start">peer-runner queue · GPU6–7</text>
 <text x="95" y="666" class="tiny" text-anchor="start">Resource leases: method:* · environment:* · gpu:*</text>
 <text x="95" y="696" class="tiny" text-anchor="start">job.heartbeat supervises active evaluations</text>
 <rect class="box" x="820" y="500" width="710" height="210" rx="14" fill="#fee9e7" stroke="#b91c1c" stroke-width="2"/>

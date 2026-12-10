@@ -18,18 +18,18 @@
     "source": "arxiv"
   },
   "pdf": {
-    "path": "/home/v-zzr25/workplace/Live-EasyTSAD/EasyTSAD/Harness/tasks/DIFR/paper/paper.pdf",
+    "path": "EasyTSAD/Harness/tasks/DIFR/paper/paper.pdf",
     "bytes": 5668350,
     "pages": 14
   },
   "markdown": {
-    "path": "/home/v-zzr25/workplace/Live-EasyTSAD/EasyTSAD/Harness/tasks/DIFR/paper/paper.md",
+    "path": "EasyTSAD/Harness/tasks/DIFR/paper/paper.md",
     "chars": 87119
   },
   "code": {
     "url": "https://github.com/xuhongzuo/deep-iForest",
     "branch": "",
-    "dir": "/home/v-zzr25/workplace/Live-EasyTSAD/EasyTSAD/Harness/tasks/DIFR/code/deep-iForest",
+    "dir": "EasyTSAD/Harness/tasks/DIFR/code/deep-iForest",
     "commit": "e77692bbb39c851a580c37154c0a7d0c3a460bdf",
     "source": "task"
   },

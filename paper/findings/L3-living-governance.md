@@ -14,7 +14,7 @@
 
 ## 双入口哈希烟测
 
-`leaderboard/artifacts/release-20261208T035816Z/DELIVERY.md` 及 `leaderboard/artifacts/release-20261208T035816Z/online-49.232.30.3.sha256`、`leaderboard/artifacts/release-20261208T035816Z/online-zr-zhang25.cn.sha256` 记录 HTTP/HTTPS 两入口逐文件回读。`leaderboard/artifacts/release-20261208T035816Z/dist.sha256` 给出 dist bundle、benchmark、core-static-scores 等文件哈希。发布脚本 `publish-webhost.sh` 和 `rollback-webhost.sh` 位于 `leaderboard/artifacts/release-20261208T035816Z/` artifact 目录。当前可核的结论是“两入口与本地 dist 完全一致”这一发布记录存在，线上服务本身未在本轮触碰。
+`leaderboard/artifacts/release-20261208T035816Z/DELIVERY.md` 及 `leaderboard/artifacts/release-20261208T035816Z/online-zr-zhang25.cn.sha256`、`leaderboard/artifacts/release-20261208T035816Z/online-zr-zhang25.cn.sha256` 记录 HTTP/HTTPS 两入口逐文件回读。`leaderboard/artifacts/release-20261208T035816Z/dist.sha256` 给出 dist bundle、benchmark、core-static-scores 等文件哈希。发布脚本 `publish-webhost.sh` 和 `rollback-webhost.sh` 位于 `leaderboard/artifacts/release-20261208T035816Z/` artifact 目录。当前可核的结论是“两入口与本地 dist 完全一致”这一发布记录存在，线上服务本身未在本轮触碰。
 
 ## 可复核命令
 

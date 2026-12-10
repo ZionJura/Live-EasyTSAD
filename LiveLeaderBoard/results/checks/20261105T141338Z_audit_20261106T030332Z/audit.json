@@ -224,7 +224,7 @@
         "user_warning": {
           "count": 29,
           "examples": [
-            "/home/v-zzr25/workplace/Live-EasyTSAD/envs/torch2/venv/lib/python3.11/site-packages/torch/nn/modules/module.py:1313: UserWarning: Complex modules are a new feature under active development whose design may change, and some modules might not work as expected when using complex tensors as parameters or buffers. Please file an issue at https://github.com/pytorch/pytorch/issues/new?template=bug-report"
+            "envs/torch2/venv/lib/python3.11/site-packages/torch/nn/modules/module.py:1313: UserWarning: Complex modules are a new feature under active development whose design may change, and some modules might not work as expected when using complex tensors as parameters or buffers. Please file an issue at https://github.com/pytorch/pytorch/issues/new?template=bug-report"
           ]
         },
         "future_warning": {
@@ -285,7 +285,7 @@
         "user_warning": {
           "count": 9,
           "examples": [
-            "/home/v-zzr25/workplace/Live-EasyTSAD/envs/torch2/venv/lib/python3.11/site-packages/torch/nn/modules/module.py:1313: UserWarning: Complex modules are a new feature under active development whose design may change, and some modules might not work as expected when using complex tensors as parameters or buffers. Please file an issue at https://github.com/pytorch/pytorch/issues/new?template=bug-report"
+            "envs/torch2/venv/lib/python3.11/site-packages/torch/nn/modules/module.py:1313: UserWarning: Complex modules are a new feature under active development whose design may change, and some modules might not work as expected when using complex tensors as parameters or buffers. Please file an issue at https://github.com/pytorch/pytorch/issues/new?template=bug-report"
           ]
         },
         "future_warning": {
@@ -346,7 +346,7 @@
         "user_warning": {
           "count": 15,
           "examples": [
-            "/home/v-zzr25/workplace/Live-EasyTSAD/envs/torch2/venv/lib/python3.11/site-packages/torch/nn/modules/module.py:1313: UserWarning: Complex modules are a new feature under active development whose design may change, and some modules might not work as expected when using complex tensors as parameters or buffers. Please file an issue at https://github.com/pytorch/pytorch/issues/new?template=bug-report"
+            "envs/torch2/venv/lib/python3.11/site-packages/torch/nn/modules/module.py:1313: UserWarning: Complex modules are a new feature under active development whose design may change, and some modules might not work as expected when using complex tensors as parameters or buffers. Please file an issue at https://github.com/pytorch/pytorch/issues/new?template=bug-report"
           ]
         },
         "future_warning": {
@@ -407,7 +407,7 @@
         "user_warning": {
           "count": 198,
           "examples": [
-            "/home/v-zzr25/workplace/Live-EasyTSAD/envs/torch2/venv/lib/python3.11/site-packages/torch/nn/modules/module.py:1313: UserWarning: Complex modules are a new feature under active development whose design may change, and some modules might not work as expected when using complex tensors as parameters or buffers. Please file an issue at https://github.com/pytorch/pytorch/issues/new?template=bug-report"
+            "envs/torch2/venv/lib/python3.11/site-packages/torch/nn/modules/module.py:1313: UserWarning: Complex modules are a new feature under active development whose design may change, and some modules might not work as expected when using complex tensors as parameters or buffers. Please file an issue at https://github.com/pytorch/pytorch/issues/new?template=bug-report"
           ]
         },
         "future_warning": {
@@ -468,7 +468,7 @@
         "user_warning": {
           "count": 205,
           "examples": [
-            "/home/v-zzr25/workplace/Live-EasyTSAD/envs/torch2/venv/lib/python3.11/site-packages/torch/nn/modules/module.py:1313: UserWarning: Complex modules are a new feature under active development whose design may change, and some modules might not work as expected when using complex tensors as parameters or buffers. Please file an issue at https://github.com/pytorch/pytorch/issues/new?template=bug-report"
+            "envs/torch2/venv/lib/python3.11/site-packages/torch/nn/modules/module.py:1313: UserWarning: Complex modules are a new feature under active development whose design may change, and some modules might not work as expected when using complex tensors as parameters or buffers. Please file an issue at https://github.com/pytorch/pytorch/issues/new?template=bug-report"
           ]
         },
         "future_warning": {
@@ -529,8 +529,8 @@
         "user_warning": {
           "count": 137,
           "examples": [
-            "/home/v-zzr25/workplace/Live-EasyTSAD/envs/torch2/venv/lib/python3.11/site-packages/torch/nn/modules/module.py:1313: UserWarning: Complex modules are a new feature under active development whose design may change, and some modules might not work as expected when using complex tensors as parameters or buffers. Please file an issue at https://github.com/pytorch/pytorch/issues/new?template=bug-report",
-            "/home/v-zzr25/workplace/Live-EasyTSAD/envs/torch2/venv/lib/python3.11/site-packages/sklearn/metrics/_ranking.py:1192: UserWarning: No positive class found in y_true, recall is set to one for all thresholds."
+            "envs/torch2/venv/lib/python3.11/site-packages/torch/nn/modules/module.py:1313: UserWarning: Complex modules are a new feature under active development whose design may change, and some modules might not work as expected when using complex tensors as parameters or buffers. Please file an issue at https://github.com/pytorch/pytorch/issues/new?template=bug-report",
+            "envs/torch2/venv/lib/python3.11/site-packages/sklearn/metrics/_ranking.py:1192: UserWarning: No positive class found in y_true, recall is set to one for all thresholds."
           ]
         },
         "future_warning": {
@@ -591,7 +591,7 @@
         "user_warning": {
           "count": 29,
           "examples": [
-            "/home/v-zzr25/workplace/Live-EasyTSAD/envs/torch2/venv/lib/python3.11/site-packages/torch/nn/modules/transformer.py:385: UserWarning: enable_nested_tensor is True, but self.use_nested_tensor is False because encoder_layer was not TransformerEncoderLayer"
+            "envs/torch2/venv/lib/python3.11/site-packages/torch/nn/modules/transformer.py:385: UserWarning: enable_nested_tensor is True, but self.use_nested_tensor is False because encoder_layer was not TransformerEncoderLayer"
           ]
         },
         "future_warning": {
@@ -652,7 +652,7 @@
         "user_warning": {
           "count": 10,
           "examples": [
-            "/home/v-zzr25/workplace/Live-EasyTSAD/envs/torch2/venv/lib/python3.11/site-packages/torch/nn/modules/transformer.py:385: UserWarning: enable_nested_tensor is True, but self.use_nested_tensor is False because encoder_layer was not TransformerEncoderLayer"
+            "envs/torch2/venv/lib/python3.11/site-packages/torch/nn/modules/transformer.py:385: UserWarning: enable_nested_tensor is True, but self.use_nested_tensor is False because encoder_layer was not TransformerEncoderLayer"
           ]
         },
         "future_warning": {
@@ -713,7 +713,7 @@
         "user_warning": {
           "count": 12,
           "examples": [
-            "/home/v-zzr25/workplace/Live-EasyTSAD/envs/torch2/venv/lib/python3.11/site-packages/torch/nn/modules/transformer.py:385: UserWarning: enable_nested_tensor is True, but self.use_nested_tensor is False because encoder_layer was not TransformerEncoderLayer"
+            "envs/torch2/venv/lib/python3.11/site-packages/torch/nn/modules/transformer.py:385: UserWarning: enable_nested_tensor is True, but self.use_nested_tensor is False because encoder_layer was not TransformerEncoderLayer"
           ]
         },
         "future_warning": {
@@ -774,7 +774,7 @@
         "user_warning": {
           "count": 167,
           "examples": [
-            "/home/v-zzr25/workplace/Live-EasyTSAD/envs/torch2/venv/lib/python3.11/site-packages/torch/nn/modules/transformer.py:385: UserWarning: enable_nested_tensor is True, but self.use_nested_tensor is False because encoder_layer was not TransformerEncoderLayer"
+            "envs/torch2/venv/lib/python3.11/site-packages/torch/nn/modules/transformer.py:385: UserWarning: enable_nested_tensor is True, but self.use_nested_tensor is False because encoder_layer was not TransformerEncoderLayer"
           ]
         },
         "future_warning": {
@@ -835,7 +835,7 @@
         "user_warning": {
           "count": 210,
           "examples": [
-            "/home/v-zzr25/workplace/Live-EasyTSAD/envs/torch2/venv/lib/python3.11/site-packages/torch/nn/modules/transformer.py:385: UserWarning: enable_nested_tensor is True, but self.use_nested_tensor is False because encoder_layer was not TransformerEncoderLayer"
+            "envs/torch2/venv/lib/python3.11/site-packages/torch/nn/modules/transformer.py:385: UserWarning: enable_nested_tensor is True, but self.use_nested_tensor is False because encoder_layer was not TransformerEncoderLayer"
           ]
         },
         "future_warning": {
@@ -896,7 +896,7 @@
         "user_warning": {
           "count": 58,
           "examples": [
-            "/home/v-zzr25/workplace/Live-EasyTSAD/envs/torch2/venv/lib/python3.11/site-packages/torch/nn/modules/transformer.py:385: UserWarning: enable_nested_tensor is True, but self.use_nested_tensor is False because encoder_layer was not TransformerEncoderLayer"
+            "envs/torch2/venv/lib/python3.11/site-packages/torch/nn/modules/transformer.py:385: UserWarning: enable_nested_tensor is True, but self.use_nested_tensor is False because encoder_layer was not TransformerEncoderLayer"
           ]
         },
         "future_warning": {
@@ -1252,7 +1252,7 @@
         "user_warning": {
           "count": 6,
           "examples": [
-            "/home/v-zzr25/workplace/Live-EasyTSAD/envs/torch2/venv/lib/python3.11/site-packages/sklearn/metrics/_ranking.py:1192: UserWarning: No positive class found in y_true, recall is set to one for all thresholds."
+            "envs/torch2/venv/lib/python3.11/site-packages/sklearn/metrics/_ranking.py:1192: UserWarning: No positive class found in y_true, recall is set to one for all thresholds."
           ]
         },
         "future_warning": {
@@ -1608,7 +1608,7 @@
         "user_warning": {
           "count": 5,
           "examples": [
-            "/home/v-zzr25/workplace/Live-EasyTSAD/envs/torch2/venv/lib/python3.11/site-packages/sklearn/metrics/_ranking.py:1192: UserWarning: No positive class found in y_true, recall is set to one for all thresholds."
+            "envs/torch2/venv/lib/python3.11/site-packages/sklearn/metrics/_ranking.py:1192: UserWarning: No positive class found in y_true, recall is set to one for all thresholds."
           ]
         },
         "future_warning": {
@@ -2318,7 +2318,7 @@
         "user_warning": {
           "count": 3,
           "examples": [
-            "/home/v-zzr25/workplace/Live-EasyTSAD/envs/torch2/venv/lib/python3.11/site-packages/sklearn/metrics/_ranking.py:1192: UserWarning: No positive class found in y_true, recall is set to one for all thresholds."
+            "envs/torch2/venv/lib/python3.11/site-packages/sklearn/metrics/_ranking.py:1192: UserWarning: No positive class found in y_true, recall is set to one for all thresholds."
           ]
         },
         "future_warning": {
@@ -2383,7 +2383,7 @@
         "future_warning": {
           "count": 770,
           "examples": [
-            "/home/v-zzr25/workplace/Live-EasyTSAD/EasyTSAD/Methods/SRCNN/SRCNN.py:96: FutureWarning: `torch.nn.utils.clip_grad_norm` is now deprecated in favor of `torch.nn.utils.clip_grad_norm_`."
+            "EasyTSAD/Methods/SRCNN/SRCNN.py:96: FutureWarning: `torch.nn.utils.clip_grad_norm` is now deprecated in favor of `torch.nn.utils.clip_grad_norm_`."
           ]
         }
       },
@@ -2444,7 +2444,7 @@
         "future_warning": {
           "count": 30,
           "examples": [
-            "/home/v-zzr25/workplace/Live-EasyTSAD/EasyTSAD/Methods/SRCNN/SRCNN.py:96: FutureWarning: `torch.nn.utils.clip_grad_norm` is now deprecated in favor of `torch.nn.utils.clip_grad_norm_`."
+            "EasyTSAD/Methods/SRCNN/SRCNN.py:96: FutureWarning: `torch.nn.utils.clip_grad_norm` is now deprecated in favor of `torch.nn.utils.clip_grad_norm_`."
           ]
         }
       },
@@ -2505,7 +2505,7 @@
         "future_warning": {
           "count": 45,
           "examples": [
-            "/home/v-zzr25/workplace/Live-EasyTSAD/EasyTSAD/Methods/SRCNN/SRCNN.py:96: FutureWarning: `torch.nn.utils.clip_grad_norm` is now deprecated in favor of `torch.nn.utils.clip_grad_norm_`."
+            "EasyTSAD/Methods/SRCNN/SRCNN.py:96: FutureWarning: `torch.nn.utils.clip_grad_norm` is now deprecated in favor of `torch.nn.utils.clip_grad_norm_`."
           ]
         }
       },
@@ -2566,7 +2566,7 @@
         "future_warning": {
           "count": 1044,
           "examples": [
-            "/home/v-zzr25/workplace/Live-EasyTSAD/EasyTSAD/Methods/SRCNN/SRCNN.py:96: FutureWarning: `torch.nn.utils.clip_grad_norm` is now deprecated in favor of `torch.nn.utils.clip_grad_norm_`."
+            "EasyTSAD/Methods/SRCNN/SRCNN.py:96: FutureWarning: `torch.nn.utils.clip_grad_norm` is now deprecated in favor of `torch.nn.utils.clip_grad_norm_`."
           ]
         }
       },
@@ -2627,7 +2627,7 @@
         "future_warning": {
           "count": 1126,
           "examples": [
-            "/home/v-zzr25/workplace/Live-EasyTSAD/EasyTSAD/Methods/SRCNN/SRCNN.py:96: FutureWarning: `torch.nn.utils.clip_grad_norm` is now deprecated in favor of `torch.nn.utils.clip_grad_norm_`."
+            "EasyTSAD/Methods/SRCNN/SRCNN.py:96: FutureWarning: `torch.nn.utils.clip_grad_norm` is now deprecated in favor of `torch.nn.utils.clip_grad_norm_`."
           ]
         }
       },
@@ -2688,7 +2688,7 @@
         "future_warning": {
           "count": 179,
           "examples": [
-            "/home/v-zzr25/workplace/Live-EasyTSAD/EasyTSAD/Methods/SRCNN/SRCNN.py:96: FutureWarning: `torch.nn.utils.clip_grad_norm` is now deprecated in favor of `torch.nn.utils.clip_grad_norm_`."
+            "EasyTSAD/Methods/SRCNN/SRCNN.py:96: FutureWarning: `torch.nn.utils.clip_grad_norm` is now deprecated in favor of `torch.nn.utils.clip_grad_norm_`."
           ]
         }
       },

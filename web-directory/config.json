@@ -1,6 +1,5 @@
 {
   "public_host": "zr-zhang25.cn",
-  "public_ip": "49.232.30.3",
   "exclude_ports": [22, 1053, 7890],
   "exclude_processes": ["sshd", "mihomo"],
   "exclude_paths": ["/root", "/root/", "/visitor", "/_authorize", "/projects/", "/projects"],

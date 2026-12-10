@@ -23,7 +23,7 @@ npm run preview  # 预览生产构建，默认 4173
 
 ## webhost 部署
 
-IP 访问地址：**http://49.232.30.3/liveadboard/**。HTTPS 地址：**https://zr-zhang25.cn/liveadboard/**。不带末尾 `/` 的地址自动跳转，并保留查询参数。
+IP 访问地址：**http://zr-zhang25.cn/liveadboard/**。HTTPS 地址：**https://zr-zhang25.cn/liveadboard/**。不带末尾 `/` 的地址自动跳转，并保留查询参数。
 
 HTTP 与 HTTPS 入口共用路径转发规则，避免浏览器升级协议或缓存旧重定向后出现 404。现有 TLS 证书签发给 `zr-zhang25.cn`，HTTPS 应使用上述域名；IP 的 HTTPS 路由也能返回页面，但证书不匹配 IP。
 
@@ -37,8 +37,8 @@ bash leaderboard/scripts/deploy_webhost.sh
 
 | 项目 | 配置 |
 | --- | --- |
-| SSH 主机 | `webhost`（`49.232.30.3`） |
-| 公网入口 | `http://49.232.30.3/liveadboard/`，80 端口 |
+| SSH 主机 | `webhost`（`zr-zhang25.cn`） |
+| 公网入口 | `http://zr-zhang25.cn/liveadboard/`，80 端口 |
 | HTTPS 入口 | `https://zr-zhang25.cn/liveadboard/`，443 端口 |
 | 独立站点端口 | `127.0.0.1:8766`，由 Nginx 反向代理 |
 | 当前版本 | `/var/www/liveadboard/current` 软链接 |

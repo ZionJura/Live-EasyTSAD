@@ -1,5 +1,4 @@
 import sys
-sys.path.append("/home/sht/aiops/TestTSAD")
 
 from EasyTSAD.Controller import TSADController
 '''

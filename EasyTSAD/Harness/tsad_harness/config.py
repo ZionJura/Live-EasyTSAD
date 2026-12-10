@@ -3,19 +3,27 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import subprocess
 import tomllib
 from dataclasses import dataclass
-from functools import lru_cache
+from functools import cached_property, lru_cache
 from pathlib import Path
+from urllib.parse import urlsplit
 
 HARNESS_DIR = Path(__file__).resolve().parents[1]          # EasyTSAD/Harness
 ROOT = HARNESS_DIR.parents[1]                               # Live-EasyTSAD repo root
 CONFIG_PATH = Path(os.environ.get("TSAD_HARNESS_CONFIG", HARNESS_DIR / "config.toml"))
+LOCAL_CONFIG_PATH = Path(os.environ.get("TSAD_HARNESS_LOCAL_CONFIG", HARNESS_DIR / "config.local.toml"))
 PROMPTS_DIR = HARNESS_DIR / "prompts"
 
 
 class HarnessError(RuntimeError):
     pass
+
+
+class GPUSelectionError(HarnessError):
+    """An invalid or unavailable physical GPU selection."""
 
 
 @dataclass(frozen=True)
@@ -67,7 +75,7 @@ class Config:
                     key = json.loads(f.read_text()).get(llm.get("api_key_file_field", "OPENAI_API_KEY"), "")
         if not key:
             raise HarnessError(f"no API key: export ${llm['api_key_env']} (the harness hands it to dsh as "
-                               f"${self.dsh_key_env}) or provide {llm.get('api_key_file')}")
+                               f"${self.dsh_key_env}) or configure proxy.secrets_path")
         return key
 
     @property
@@ -86,6 +94,9 @@ class Config:
         """Environment with NO_PROXY extended by the configured direct hosts; never carries the API key."""
         env = dict(os.environ if base is None else base)
         hosts = list(self.raw["network"].get("direct_hosts", []))
+        llm = self.raw["llm"]
+        if llm.get("bypass_proxy") and (proxy := urlsplit(llm.get("base_url", "")).hostname):
+            hosts.append(proxy)
         for var in ("NO_PROXY", "no_proxy"):
             cur = [h for h in env.get(var, "").split(",") if h]
             env[var] = ",".join(dict.fromkeys(cur + hosts))
@@ -106,8 +117,94 @@ class Config:
         env["TQDM_DISABLE"] = env.get("TQDM_DISABLE", "1")
         return env
 
+    @property
+    def require_cuda(self) -> bool:
+        return self.raw.get("eval", {}).get("require_cuda_execution") is True
+
+    @property
+    def gpu_allowlist(self) -> list[str]:
+        return self.raw.get("host", {}).get("gpus", [])
+
+    @cached_property
+    def gpu_uuids(self) -> tuple[str, ...]:
+        """Pin configured indices to the physical devices observed on first use."""
+        if not self.gpu_allowlist:
+            return ()
+        try:
+            result = subprocess.run(
+                ["nvidia-smi", "--query-gpu=index,uuid", "--format=csv,noheader,nounits"],
+                capture_output=True, text=True, timeout=10, check=True,
+            )
+        except (OSError, subprocess.SubprocessError):
+            raise GPUSelectionError("Unable to resolve host.gpus with nvidia-smi") from None
+        devices = {}
+        for line in result.stdout.splitlines():
+            fields = [field.strip() for field in line.split(",")]
+            if len(fields) == 2 and fields[0].isdecimal() and fields[1].startswith("GPU-"):
+                index, uuid = fields
+                devices[index] = devices[uuid] = uuid
+        if any(selector not in devices for selector in self.gpu_allowlist):
+            raise GPUSelectionError("An entry in host.gpus does not identify an available physical GPU")
+        uuids = tuple(devices[selector] for selector in self.gpu_allowlist)
+        if len(uuids) != len(set(uuids)):
+            raise GPUSelectionError("host.gpus selects a physical GPU more than once")
+        return uuids
+
 
 @lru_cache(maxsize=1)
 def load() -> Config:
     with open(CONFIG_PATH, "rb") as f:
-        return Config(tomllib.load(f))
+        raw = tomllib.load(f)
+    local = {}
+    if LOCAL_CONFIG_PATH.is_file():
+        with LOCAL_CONFIG_PATH.open("rb") as f:
+            local = tomllib.load(f)
+    raw = _deep_merge(raw, local)
+    host = raw.get("host", {})
+    scheduler = raw.get("scheduler", {})
+    gpus = host.get("gpus", [])
+    if not isinstance(gpus, list) or any(not isinstance(gpu, str) or
+            not re.fullmatch(r"(?:[0-9]+|GPU-[A-Za-z0-9-]+)", gpu) for gpu in gpus):
+        raise HarnessError("host.gpus must be a list of GPU indices or physical UUIDs")
+    evaluation = raw.setdefault("eval", {})
+    if "require_cuda" in host and ("require_cuda" in local.get("host", {}) or
+                                    "require_cuda_execution" not in evaluation):
+        if type(host["require_cuda"]) is not bool:
+            raise HarnessError("host.require_cuda must be a boolean")
+        evaluation["require_cuda_execution"] = host["require_cuda"]
+    interactive = raw.setdefault("interactive", {})
+    budget = raw.setdefault("budget", {})
+    mappings = {"max_jobs_per_gpu": "gpu_slots_per_device", "cpu_workers": "cpu_eval_slots"}
+    for source, target in mappings.items():
+        if source in scheduler and (source in local.get("scheduler", {}) or target not in interactive):
+            if type(scheduler[source]) is not int or scheduler[source] < 1:
+                raise HarnessError(f"scheduler.{source} must be a positive integer")
+            interactive[target] = scheduler[source]
+    for key in ("gpu_reserve_gb", "stall_timeout_min"):
+        value = scheduler.get(key, 0)
+        if type(value) not in (int, float) or not 0 <= value < float("inf"):
+            raise HarnessError(f"scheduler.{key} must be a finite non-negative number")
+    if type(scheduler.get("fail_fast_on_resource", False)) is not bool:
+        raise HarnessError("scheduler.fail_fast_on_resource must be a boolean")
+    if "stall_timeout_min" in scheduler and ("stall_timeout_min" in local.get("scheduler", {}) or
+                                             "evaluation_progress_timeout_s" not in budget):
+        budget["evaluation_progress_timeout_s"] = int(scheduler["stall_timeout_min"] * 60)
+    proxy = raw.get("proxy", {})
+    llm = raw.setdefault("llm", {})
+    for key in ("base_url", "api_key_env", "bypass_proxy"):
+        if key in proxy:
+            llm[key] = proxy[key]
+    if "secrets_path" in proxy:
+        llm.update(api_key_file=proxy["secrets_path"], api_key_file_format="text")
+    return Config(raw)
+
+
+def _deep_merge(base: dict, override: dict) -> dict:
+    """Recursively merge local overrides without mutating the parsed default."""
+    result = dict(base)
+    for key, value in override.items():
+        if isinstance(value, dict) and isinstance(result.get(key), dict):
+            result[key] = _deep_merge(result[key], value)
+        else:
+            result[key] = value
+    return result

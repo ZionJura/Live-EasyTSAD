@@ -115,6 +115,6 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    host = os.environ.get("TERRA_PROXY_HOST", "192.168.125.151")
+    host = os.environ.get("TERRA_PROXY_HOST", "localhost")
     port = int(os.environ.get("TERRA_PROXY_PORT", "18765"))
     ThreadingHTTPServer((host, port), Handler).serve_forever()
