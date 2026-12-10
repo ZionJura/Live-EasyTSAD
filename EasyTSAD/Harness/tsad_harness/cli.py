@@ -260,6 +260,18 @@ def cmd_serve(a) -> None:
     serve(a.host, a.port)
 
 
+def cmd_bundle_export(a) -> None:
+    from .bundle import export_bundle
+    export_bundle(a.method, a.out, all_done=a.all_done, archive=a.archive)
+    print(json.dumps({"exported": True, "method": a.method}, ensure_ascii=False))
+
+
+def cmd_bundle_import(a) -> None:
+    from .bundle import import_bundle
+    result = import_bundle(a.bundle_path, conflict=a.on_conflict, dry_run=a.dry_run, verify=a.verify)
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+
+
 def cmd_chat(a) -> None:
     from .bridge import RemoteClient
     client = RemoteClient(a.url).ensure()
@@ -467,6 +479,21 @@ def main(argv: list[str] | None = None) -> int:
 
     p = sub.add_parser("doctor", help="check installation, API key, endpoint and profile")
     p.set_defaults(fn=cmd_doctor)
+
+    bundle = sub.add_parser("bundle", help="export or import a portable method bundle")
+    bundle_sub = bundle.add_subparsers(dest="bundle_cmd", required=True)
+    p = bundle_sub.add_parser("export", help="export method source, environment declarations and scores")
+    p.add_argument("method")
+    p.add_argument("--all-done", action="store_true")
+    p.add_argument("--out", required=True, type=Path)
+    p.add_argument("--archive", action="store_true", help="write a .tar.gz or .tar.zst archive")
+    p.set_defaults(fn=cmd_bundle_export)
+    p = bundle_sub.add_parser("import", help="import and verify a portable method bundle")
+    p.add_argument("bundle_path", type=Path)
+    p.add_argument("--on-conflict", choices=["keep-newer", "keep-local", "replace"], default="keep-newer")
+    p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--verify", action="store_true")
+    p.set_defaults(fn=cmd_bundle_import)
 
     a = ap.parse_args(argv)
     try:
