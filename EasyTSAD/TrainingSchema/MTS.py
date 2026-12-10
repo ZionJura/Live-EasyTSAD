@@ -5,6 +5,7 @@ import numpy as np
 import sys
 
 from .BaseSchema import BaseSchema
+from .IndependentCurves import run_independent_curves
 from ..Methods import BaseMethodMeta
 from ..Controller.PathManager import PathManager
 
@@ -25,6 +26,8 @@ class MTS(BaseSchema):
         self.pm = PathManager.get_instance()
         
     def do_exp(self, tsDatas, hparams=None):
+        if hparams is not None and run_independent_curves(self, tsDatas, hparams):
+            return
         for dataset_name, value in tsDatas.items():
             model_params = {}
             if "Model_Params" in self.cfg:

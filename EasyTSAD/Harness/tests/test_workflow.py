@@ -441,7 +441,7 @@ class SchedulerTests(Fixture, unittest.IsolatedAsyncioTestCase):
         await self.scheduler.close()
         self.teardown_fixture()
 
-    async def test_progress_watchdog_stops_owned_group_before_diagnosis(self):
+    async def test_progress_watchdog_stops_owned_group_before_failure(self):
         plan = {"schema": "naive", "datasets": ["A", "B"]}
         info = {"pid": 99999999, "processIdentity": "1", "datasets": ["A", "B"],
                 "started_at": "2026-11-20T10:00:00+00:00", "log": "runs/eval.out",
@@ -468,7 +468,8 @@ class SchedulerTests(Fixture, unittest.IsolatedAsyncioTestCase):
             await self.scheduler.work("job")
         stop.assert_called_once_with(info)
         job = self.store.get("jobs", "job")
-        self.assertEqual(job["stage"], "DIAGNOSE")
+        self.assertEqual(job["stage"], "EVALUATE")
+        self.assertEqual(job["status"], "failed")
         self.assertEqual(job["diagnosticFindings"][0]["category"], "progress_stalled")
         self.assertEqual(job["diagnosticFindings"][0]["evidence"][0]["resources"]["cpu_cores"], 1)
         self.assertEqual(job["datasetResults"]["A"]["status"], "success")

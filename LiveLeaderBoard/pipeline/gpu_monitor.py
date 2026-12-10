@@ -9,6 +9,8 @@ import threading
 import time
 from pathlib import Path
 
+from EasyTSAD.Runtime.Privacy import portable
+
 
 class GPUMonitor:
     def __init__(self, run_dir: Path, interval: float = 5.0):
@@ -122,7 +124,7 @@ class GPUMonitor:
         }
         path = self.run_dir / "gpu_memory.json"
         tmp = path.with_suffix(".json.tmp")
-        tmp.write_text(json.dumps(report, indent=2) + "\n")
+        tmp.write_text(json.dumps(portable(report), indent=2) + "\n")
         os.replace(tmp, path)
 
     def stop(self):

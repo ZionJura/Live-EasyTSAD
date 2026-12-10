@@ -8,6 +8,7 @@ import errno
 import hashlib
 import json
 import logging
+import math
 import os
 import re
 import signal
@@ -90,8 +91,6 @@ class Scheduler:
         interactive = load().raw.get("interactive", {})
         self.gpu_slots = max(1, int(interactive.get("gpu_slots_per_device", 1)))
         self.max_active_gpus = int(interactive.get("max_active_gpus", 0))
-        self.gpu_job_memory_mib = max(1, int(interactive.get("gpu_job_memory_mib", 24576)))
-        self.gpu_headroom_mib = max(0, int(interactive.get("gpu_headroom_mib", 8192)))
         scheduler_cfg = load().raw.get("scheduler", {})
         self.fail_fast_on_resource = scheduler_cfg.get("fail_fast_on_resource") is True
         self.strict_cuda = load().raw.get("eval", {}).get("require_cuda_execution") is True
@@ -199,8 +198,31 @@ class Scheduler:
     def gpu_lease_details(self, plan):
         if self.gpu_slots <= 1:
             return {}
-        return {"gpuSlots": self.gpu_slots, "gpuReservationMiB": max(
-            self.gpu_job_memory_mib, int(plan.get("min_gpu_memory_mib", 0)))}
+        return {"gpuSlots": self.gpu_slots,
+                "gpuReservationMiB": int(plan.get("min_gpu_memory_mib", 0))}
+
+    def memory_requirement(self, method, plan):
+        key = f"gpu-memory:{method}:{plan['schema']}"
+        history = self.store.get("cursors", key) or {}
+        return max(int(plan.get("min_gpu_memory_mib", 0)), history.get("peakMiB", 0))
+
+    def record_gpu_peaks(self, method, plan, datasets):
+        key = f"gpu-memory:{method}:{plan['schema']}"
+        history = self.store.get("cursors", key) or {}
+        peak = history.get("peakMiB", 0)
+        for dataset in datasets.values():
+            if not dataset.get("run_dir"):
+                continue
+            try:
+                info = json.loads((ROOT / dataset["run_dir"] / "gpu_memory.json").read_text())
+                observed = [value for value in info.get("nvidia_smi_peak_process_used_mib", {}).values()]
+                observed.extend(row.get("peak_reserved_mib", 0) for row in info.get("torch_devices", []))
+                if observed:
+                    peak = max(peak, math.ceil(max(observed)))
+            except (OSError, ValueError, TypeError, OverflowError):
+                continue
+        if peak:
+            self.store.put("cursors", {"id": key, "peakMiB": peak})
 
     def managed_gpu_leases(self):
         """Find numeric leases and identify the ones with a live evaluation."""
@@ -608,6 +630,7 @@ class Scheduler:
                     0 if job.get("evaluation") else 1,
                     job.get("gpuWaitStartedAt") if job["status"] == "waiting_gpu"
                     and job.get("gpuWaitStartedAt") is not None else float("inf"),
+                    job.get("readySince") or 0,
                 ))
                 active = [job for job in jobs if job["id"] in self.workers]
                 evaluations = [job for job in active if job.get("stage") == "EVALUATE"]
@@ -1844,7 +1867,18 @@ class Scheduler:
                         self.store.release(job_id, resources)
                     return
             resource_options = {"strict_cuda": True} if self.strict_cuda else {}
-            share = self.gpu_slots > 1 and training and launch_plan.get("compute_device") != "cpu"
+            cpu = launch_plan.get("compute_device") == "cpu" and not self.strict_cuda
+            if training:
+                launch_plan["async_score_io"] = True
+                launch_plan["monitor_gpu"] = not cpu
+                peak = 0 if cpu else self.memory_requirement(task.method, launch_plan)
+                if peak:
+                    launch_plan["min_gpu_memory_mib"] = peak
+            else:
+                peak = 0
+            # Unknown jobs run alone until a real run supplies their memory envelope.
+            independent = launch_plan.get("curve_independent") is True
+            share = self.gpu_slots > 1 and training and not cpu and peak > 0 and not independent
             gpu_lease = self.gpu_lease_details(launch_plan) if share else {}
             managed_processes = {}
             if share:
@@ -1871,15 +1905,16 @@ class Scheduler:
             other_papers = any(other["id"] != job_id and
                                other["status"] in QUEUED_STATES | {"running"}
                                for other in self.store.all("jobs"))
-            if not available or other_papers or not training or share or self.max_active_gpus:
+            if not available or other_papers or not training or share or independent or self.max_active_gpus:
                 max_datasets = 1
-            selected = []
+            selected, selected_resources = [], []
             env_name = runner.method_env(task.method) or task.method
             base_resources = ["method:" + task.method, "environment:" + env_name]
             active_leases = self.managed_gpu_leases() if share or self.max_active_gpus else {}
             devices = {key: device for device in discovered.get("devices", [])
                        for key in (str(device["index"]), device.get("uuid"))}
             launch_options = {}
+            curve_workers = 1
             slots = available or ["cpu", *(f"cpu:{index}" for index in range(2, self.cpu_eval_slots + 1))]
             for g in slots:
                 if available and self.max_active_gpus and g not in active_leases and len(active_leases) >= self.max_active_gpus:
@@ -1893,24 +1928,38 @@ class Scheduler:
                     requested = gpu_lease["gpuReservationMiB"]
                     reserved = sum(lease["gpuReservationMiB"] for lease in leases)
                     used = device["used_memory_mib"]
-                    minimum_free = requested + self.gpu_headroom_mib + max(0, reserved - used)
-                    if device["free_memory_mib"] < minimum_free:
+                    minimum_free = requested + max(0, reserved - used)
+                    if device["free_memory_mib"] < minimum_free + discovered.get("gpu_reserve_mib", 0):
                         continue
                 candidate = [*selected, g]
                 resources = base_resources + ["gpu:" + gpu for gpu in candidate]
+                if (not available and independent and not other_papers and training
+                        and launch_plan["schema"] in ("naive", "mts")
+                        and self.store.acquire(base_resources + ["gpu:" + gpu for gpu in slots],
+                                               job_id, mode="read", datasets=remaining[:1])):
+                    selected, selected_resources = candidate, base_resources + ["gpu:" + gpu for gpu in slots]
+                    curve_workers = self.cpu_eval_slots
+                    break
                 if self.store.acquire(resources, job_id, mode="read", datasets=remaining[:len(candidate)], **gpu_lease):
                     if available and share:
                         launch_plan["min_gpu_memory_mib"] = minimum_free
                         if leases:
                             launch_options["managed_gpu_processes"] = {g: len(leases)}
-                    selected = candidate
+                    selected, selected_resources = candidate, resources
                     if len(selected) >= min(max_datasets, len(remaining)):
                         break
             if not selected:
                 self.wait_for_gpu(job_id, "Waiting for a resource lease")
                 return
             datasets = remaining[:len(selected)]
-            resources = base_resources + ["gpu:" + gpu for gpu in selected]
+            resources = selected_resources
+            if training and launch_plan["schema"] in ("naive", "mts") and not other_papers:
+                if available and independent and not share and peak and len(selected) == 1:
+                    # The method holds an exclusive lease during curve parallelism.
+                    free = devices[selected[0]]["free_memory_mib"] - discovered.get("gpu_reserve_mib", 0)
+                    curve_workers = max(1, min(self.gpu_slots, int(free // peak)))
+            if curve_workers > 1:
+                launch_plan["curve_workers"] = curve_workers
             gpus = ",".join(selected) if available else "cpu"
             attempt = job.get("attemptId")
             if not attempt and not launch_plan.get("recover_publication"):
@@ -1999,6 +2048,9 @@ class Scheduler:
             await asyncio.sleep(2)
         if self.shutdown:
             return
+        if not (info.get("evaluation") or {}).get("recover_publication"):
+            await asyncio.to_thread(self.record_gpu_peaks, task.method,
+                                    info.get("evaluation") or selected_plan, state["datasets"])
         findings = pipeline.evaluation_findings(state)
         if interruption:
             # Preserve independent failures and publication recovery. Signal
@@ -2017,11 +2069,18 @@ class Scheduler:
             self.change(job_id, stage=next_stage, datasetResults=results, evaluation=None,
                         resources=[], evaluationLaunching=False, diagnosticFindings=findings, progressInterruption=None,
                         lastEvaluationResources=info.get("resources", {}),
-                        evaluationFailed=not state.get("done"), status="queued", repairTarget="IMPLEMENT" if findings else None,
+                        evaluationFailed=not state.get("done"), status="queued", readySince=time.time(),
+                        repairTarget="IMPLEMENT" if findings else None,
                         failure=next((finding for finding in findings if finding["category"] != "score_anomaly"), None))
             for finding in findings:
                 self.diagnose(job_id, {**finding, "action": "report_only"})
             self.store.release(job_id)
+        if interruption and interruption["finding"]["category"] == "progress_stalled":
+            finding = interruption["finding"]
+            self.change(job_id, stage="EVALUATE", repairTarget=None)
+            task.set(phase=Phase.EVALUATE, eval=None, evaluation_findings=findings)
+            self.fail_job(job_id, finding["message"], finding["category"], finding["evidence"])
+            return
         task.set(phase=Phase(next_stage), status=Status.READY, eval=None, evaluation_findings=findings)
         if findings:
             self.route_runtime_failure(job_id, task, findings)

@@ -139,3 +139,32 @@ cd EasyTSAD/Harness/dsh-host && npm test
 后台状态在 `runtime/harness-workbench/`，DSH 自己管理会话日志，SQLite 管理任务、租约和可重放事件。恢复时核对进程身份，暂停和取消状态不会自动恢复；每个方法只允许一个代码写者。GPU 租约与模型并发独立，当前配置最多五个模型请求、四轮算法修复、每轮 120 步和 90 分钟。
 
 [离线 DeepSeek Harness 中文教学报告](docs/deepseek-harness-guide.html) 包含上游能力索引、配置、源码证据、教程和当前 TSAD 流程。另见 [DESIGN.md](DESIGN.md)。
+
+### Local configuration and scheduling
+
+Copy `config.local.example.toml` to the ignored `config.local.toml` and configure
+the local GPU allowlist and proxy. A GPU index is resolved to a physical UUID
+when first used. Restart the Harness after changing the allowlist.
+
+A dataset is the checkpoint and queue boundary. Admission uses current free
+memory minus the configured reserve and a per-method, per-schema peak measured
+by previous runs. An evaluation with no memory estimate starts on an idle GPU.
+The no-progress watchdog stops the owned process group before releasing leases.
+
+Naive and MTS adapters can declare `curve_independent = True` on the adapter
+class. This asserts that training and inference on different curves can overlap
+without sharing a random stream, mutable state, or output files. For GPU
+within-dataset parallelism, also declare `curve_independent = true` under method
+compatibility so the scheduler can reserve an exclusive GPU and bound the
+number of workers. Retain serial execution if this contract does not hold.
+Scores and metrics are committed in curve order.
+
+### Method bundles
+
+`scripts/harness bundle export METHOD --all-done --out METHOD.tar.gz --archive`
+exports portable source, environment declarations and retained results for a
+method. Omit `--archive` for a directory. A `.tar.zst` archive requires the
+`zstd` executable. Start an import with
+`scripts/harness bundle import METHOD.tar.gz --dry-run --verify`.
+Remove `--dry-run` to install the validated files and register completed
+results. Import does not install environment packages or execute method code.

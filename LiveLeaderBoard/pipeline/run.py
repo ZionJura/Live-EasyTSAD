@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import argparse
 import copy
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 import fcntl
 import tempfile
 import datetime as dt
@@ -21,7 +23,6 @@ import platform
 import random
 import shutil
 import signal
-import socket
 import subprocess
 import sys
 import time
@@ -33,9 +34,11 @@ import toml
 
 # EasyTSAD.Controller must be imported before EasyTSAD.Methods (circular import).
 import EasyTSAD.Controller  # noqa: F401
+from EasyTSAD.Methods import BaseMethodMeta
 from EasyTSAD.Controller.PathManager import PathManager
 from EasyTSAD.DataFactory.LoadData import load_data
 from EasyTSAD.Evaluations import Performance
+from EasyTSAD.Runtime.Privacy import portable
 from EasyTSAD.Runtime.Progress import observe_progress, phase_reporter
 from EasyTSAD.Evaluations.Protocols import (EventF1PA, PointAuprcPA, PointF1,
                                             PointF1PA, PointPrc, PointRoc)
@@ -125,8 +128,7 @@ def env_info() -> dict:
     lock = environment_lock_path(env)
     info = {"name": env or None, "python": platform.python_version(),
             "uv_lock_sha256": hashlib.sha256(lock.read_bytes()).hexdigest() if lock and lock.exists() else None,
-            "packages": package_versions(), "host": socket.gethostname(),
-            "cuda_visible_devices": os.environ.get("CUDA_VISIBLE_DEVICES")}
+            "packages": package_versions()}
     try:
         import torch
         info["torch_cuda_version"] = torch.version.cuda
@@ -152,7 +154,7 @@ def set_seed(seed: int) -> None:
 def write_json(path: Path, obj) -> None:
     """Durably replace one complete JSON document."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    payload = (json.dumps(obj, separators=(",", ":"), default=float, allow_nan=False) + "\n").encode()
+    payload = (json.dumps(portable(obj), separators=(",", ":"), default=float, allow_nan=False) + "\n").encode()
     fd, temporary = tempfile.mkstemp(prefix="." + path.name + "-", dir=path.parent)
     try:
         with os.fdopen(fd, "wb") as stream:
@@ -397,7 +399,7 @@ def run_one(spec: dict, method: str, dataset: str, run_id: str, force: bool) -> 
                 "status": "running", "execution_phase": "recovery" if recovering else "execution",
                 "started_at": now(), "finished_at": None,
                 "duration_s": None, "config_hash": chash, "config": resolved,
-                "git": git_info(), "env": env_info(), "command": sys.argv, "error": None}
+                "git": git_info(), "env": env_info(), "error": None}
     if recovering and isinstance(previous_manifest, dict):
         manifest.update(recovery_source_run_id=previous_manifest.get("run_id"),
                         recovery_source_manifest=recovery_backup.name,
@@ -463,6 +465,9 @@ def run_one(spec: dict, method: str, dataset: str, run_id: str, force: bool) -> 
             __import__(f"EasyTSAD.Methods.{method}.{method}")  # registers the method class
             exp = SCHEMAS[schema](dc, method, None, None, None)
             exp.cfg["Data_Params"] = dict(data_params)
+            adapter = BaseMethodMeta.registry.get(method)
+            if schema in ("naive", "mts") and getattr(adapter, "curve_independent", False):
+                exp.curve_workers = max(1, int(spec.get("curve_workers", 1)))
         if gpu_monitor is not None:
             gpu_monitor.set_phase("load_train_test")
         def phase_progress(phase, curve=None):
@@ -505,7 +510,9 @@ def run_one(spec: dict, method: str, dataset: str, run_id: str, force: bool) -> 
             if curve in scored_curves:
                 raise ValueError("duplicate curve callback: " + curve)
             # Evaluation may not alter random streams used by subsequent training.
-            np_state, py_state = np.random.get_state(), random.getstate()
+            asynchronous = spec.get("async_score_io") and not recovering
+            if not asynchronous:
+                np_state, py_state = np.random.get_state(), random.getstate()
             emit("evaluation_started", curve)
             try:
                 score = np.load(score_path, allow_pickle=False)
@@ -556,20 +563,21 @@ def run_one(spec: dict, method: str, dataset: str, run_id: str, force: bool) -> 
                      first_score=manifest["first_score"] if len(scored_curves) == 1 else None,
                      diagnostics=flags, provisional=True)
             finally:
-                np.random.set_state(np_state)
-                random.setstate(py_state)
+                if not asynchronous:
+                    np.random.set_state(np_state)
+                    random.setstate(py_state)
+        execution_devices = set()
         def observer(event, dataset=None, curve=None, **data):
             if strict_cuda and event == "train_started":
                 if str(data.get("device")).lower().split(":")[0] == "cpu":
                     raise RuntimeError("CUDA training required but the adapter selected CPU")
-                torch.cuda.reset_peak_memory_stats()
+                if getattr(exp, "curve_workers", 1) == 1:
+                    torch.cuda.reset_peak_memory_stats()
             if strict_cuda and event == "train_finished" and not torch.cuda.max_memory_allocated():
                 raise RuntimeError("CUDA training required but the adapter allocated no CUDA tensors")
             emit(event, curve, **data)
             if device := data.get("device"):
-                devices = manifest.setdefault("execution_devices", [])
-                if device not in devices:
-                    devices.append(device)
+                execution_devices.add(device)
             if event == "curve_scored":
                 evaluate_curve(curve, data["score_path"])
         if recovering:
@@ -590,7 +598,19 @@ def run_one(spec: dict, method: str, dataset: str, run_id: str, force: bool) -> 
                                 or len({x.shape[1] for x in splits}) != 1):
                             raise ValueError(f"MTS inputs for {curve_name} must share a [time, channels] layout")
             emit("preprocess_finished", elapsed_s=round(time.monotonic() - preprocess_started_clock, 3))
-            exp.do_exp(tsDatas=training_data, hparams=hparams)
+            if spec.get("async_score_io"):
+                pending_writes = deque()
+                with ThreadPoolExecutor(max_workers=1) as writer:
+                    def write(function, *args):
+                        if len(pending_writes) >= 4:
+                            pending_writes.popleft().result()
+                        pending_writes.append(writer.submit(function, *args))
+                    exp.score_writer = write
+                    exp.do_exp(tsDatas=training_data, hparams=hparams)
+                    for pending in pending_writes:
+                        pending.result()
+            else:
+                exp.do_exp(tsDatas=training_data, hparams=hparams)
             del training_data
             if strict_cuda and not torch.cuda.max_memory_allocated():
                 raise RuntimeError("CUDA training required but the adapter allocated no CUDA tensors")
@@ -603,6 +623,8 @@ def run_one(spec: dict, method: str, dataset: str, run_id: str, force: bool) -> 
                 # write a score after this attempt started.
                 if score_file.stat().st_mtime >= t0:
                     evaluate_curve(score_file.stem, score_file)
+        if execution_devices:
+            manifest["execution_devices"] = sorted(execution_devices)
         actual_curves = scored_curves
         if schema in ("naive", "mts", "all_in_one", "zero_shot", "zero_shot_cross_ds") and actual_curves != expected_curves:
             raise ValueError("incomplete curve coverage: missing=" + repr(sorted(expected_curves - actual_curves)) + "; unexpected=" + repr(sorted(actual_curves - expected_curves)))

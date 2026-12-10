@@ -258,7 +258,8 @@ def write_spec(task: Task, kind: str, *, epochs: int | None = None,
         if strict_cuda and s.get("recover_publication") is not True:
             spec["require_cuda_execution"] = True
         for key in ("src_datasets", "dst_datasets", "dataset_dir", "curves", "global_cfg",
-                    "overrides", "recover_publication", "mts_input_layout"):
+                    "overrides", "recover_publication", "mts_input_layout", "curve_workers",
+                    "async_score_io", "monitor_gpu"):
             if key in s:
                 spec[key] = deepcopy(s[key])
     hp = dict(hparams or {})
@@ -569,12 +570,16 @@ def discover_resources(gpus: str | None = None, *, min_gpu_memory_mib: int | flo
         except ValueError:
             return None
 
+    from .phase3 import nvml_memory
+
+    memory = nvml_memory()
     devices = []
     for line in result.stdout.splitlines():
         fields = [field.strip() for field in line.split(",")]
         if len(fields) != 6 or not fields[0].isdigit() or not fields[1]:
             continue
         total, used, free, utilization = [number(value) for value in fields[2:]]
+        total, used, free = memory.get(fields[1], (total, used, free))
         idle = (total is not None and total > 0 and free is not None and free > 0
                 and used is not None and used <= 256 and utilization is not None and utilization <= 5)
         devices.append({"index": int(fields[0]), "uuid": fields[1],

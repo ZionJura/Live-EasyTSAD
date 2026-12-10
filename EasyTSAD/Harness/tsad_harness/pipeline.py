@@ -169,6 +169,8 @@ def evaluation_plan(task: Task, *, refresh=False, persist=True) -> list[dict]:
             dict(plan) for plan in legacy_plans if plan["schema"] != "mts"]
     for plan in ensure_modalities(plans):
         plan["compute_device"] = compatibility.get("compute_device", "auto")
+        if compatibility.get("curve_independent") is True:
+            plan["curve_independent"] = True
     if persist:
         task.set(evaluation_plan=plans)
     return plans

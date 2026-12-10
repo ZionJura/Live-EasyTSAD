@@ -138,6 +138,13 @@ class BaseSchema(object):
         return result
 
     def _save_score(self, path, score, dataset, curve):
+        writer = getattr(self, "score_writer", None)
+        if writer is not None:
+            writer(self._persist_score, path, np.array(score, copy=True), dataset, curve)
+            return
+        self._persist_score(path, score, dataset, curve)
+
+    def _persist_score(self, path, score, dataset, curve):
         """Publish a complete score array before notifying an observer."""
         directory = os.path.dirname(os.path.abspath(path))
         fd, temporary = tempfile.mkstemp(prefix=".score-", suffix=".npy", dir=directory)
