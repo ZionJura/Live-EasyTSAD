@@ -1,0 +1,182 @@
+import json
+import os
+import time
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import pytest
+
+from tsad_harness import config, fast_probe, workers
+from tsad_harness.verify_dynamic import verify_dynamic
+
+
+def test_environment_replaces_ambient_paths():
+    env = config.isolated_subprocess_env({'TMPDIR': '/tmp', 'HF_HOME': '/tmp'})
+    assert all(Path(env[k]) == config.runtime_tmp_root() for k in ('TMPDIR', 'TEMP', 'TMP'))
+    assert all(Path(env[k]).is_relative_to(config.runtime_cache_root()) for k in
+               ('XDG_CACHE_HOME', 'HF_HOME', 'TORCH_HOME', 'MPLCONFIGDIR', 'UV_CACHE_DIR'))
+    assert env['PYTHONDONTWRITEBYTECODE'] == '1'
+    with pytest.raises(ValueError):
+        config.isolated_subprocess_env({}, tmp_dir='/tmp')
+
+
+def test_scratch_cleanup_and_locked_orphan_reclamation():
+    with pytest.raises(RuntimeError):
+        with config.runtime_scratch('fast-probe') as path:
+            assert path.is_relative_to(config.runtime_tmp_root())
+            os.utime(path, (time.time() - 100, time.time() - 100))
+            config.reclaim_runtime_scratch(1)
+            assert path.is_dir()
+            raise RuntimeError('failure')
+    assert not path.exists()
+    with config.runtime_scratch('fast-probe') as orphan:
+        pass
+    orphan.mkdir()
+    (orphan / '.lock').touch()
+    os.utime(orphan, (time.time() - 100, time.time() - 100))
+    config.reclaim_runtime_scratch(1)
+    assert not orphan.exists()
+
+
+def test_fast_probe_failure_cleans_workdir(tmp_path, monkeypatch):
+    task = SimpleNamespace(method='Example', method_dir=tmp_path)
+    (tmp_path / 'config.toml').write_text('[Model_Params.Default]\n')
+    monkeypatch.setattr(fast_probe.runner, 'method_env', lambda _: 'example')
+    monkeypatch.setattr(fast_probe.runner, '_registry', lambda: {})
+    monkeypatch.setattr(fast_probe.runner, 'source_hash', lambda _: 'hash')
+    monkeypatch.setattr(fast_probe, '_interpreter_version', lambda _: 'test')
+    monkeypatch.setattr(fast_probe, 'load', lambda: SimpleNamespace(network_env=lambda: {}))
+    calls = []
+    def fail(*args, **kwargs):
+        calls.append(kwargs)
+        assert Path(kwargs['cwd']).name == 'work'
+        assert Path(kwargs['cwd']).is_relative_to(config.runtime_tmp_root())
+        assert Path(kwargs['env']['TMPDIR']).is_relative_to(config.runtime_tmp_root())
+        raise RuntimeError('unexpected')
+    monkeypatch.setattr(fast_probe.subprocess, 'Popen', fail)
+    with pytest.raises(RuntimeError):
+        fast_probe.run_fast_probe(task, cache_dir=tmp_path / 'cache')
+    assert not Path(calls[0]['cwd']).exists()
+
+
+def test_dynamic_isolated_workdir_and_cleanup(tmp_path):
+    source = tmp_path / 'source.py'
+    source.write_text('import os\ndef score(values):\n assert os.getcwd().endswith("/work")\n assert os.environ["TMPDIR"].startswith(' + repr(str(config.runtime_tmp_root())) + ')\n open("relative-file", "w").write("isolated")\n return values\n')
+    assert verify_dynamic(source, source)['formal_dynamic_score'] == pytest.approx(100)
+    assert not (config.ROOT / 'relative-file').exists()
+    assert not list((config.runtime_tmp_root() / 'verify-dynamic').glob('tsad-verify-dynamic-*'))
+    source.write_text('def score(values): raise RuntimeError("broken")\n')
+    with pytest.raises(ValueError, match='broken'):
+        verify_dynamic(source, source)
+    assert not list((config.runtime_tmp_root() / 'verify-dynamic').glob('tsad-verify-dynamic-*'))
+
+
+def test_bridge_permissions(monkeypatch, tmp_path):
+    monkeypatch.setattr(workers, 'ROOT', tmp_path)
+    task = SimpleNamespace(method='Example', method_dir=tmp_path / 'Example')
+    bridge = task.method_dir / 'reproduction/official_probe.py'
+    assert all(workers.is_write_allowed(task, role, bridge) for role in ('implementer', 'diagnoser'))
+    assert not workers.is_write_allowed(task, 'diagnoser', bridge.with_name('other.py'))
+
+
+def test_default_gate_requires_bridge_and_applies_thresholds(tmp_path, monkeypatch):
+    from tsad_harness import scheduler
+    method = tmp_path / 'method'
+    (method / 'upstream').mkdir(parents=True)
+    (method / 'reproduction').mkdir()
+    (method / 'upstream/Example.py').write_text('def run(values): return values\n')
+    (method / 'Example.py').write_text('class Example: pass\n')
+    (method / 'config.toml').write_text('[Model_Params.Default]\nepochs=1\n')
+    task = SimpleNamespace(method='Example', method_dir=method, dir=tmp_path / 'task')
+    monkeypatch.setattr(scheduler, 'load', lambda: SimpleNamespace(raw={'verify': {'min_static': 90., 'min_dynamic': 90.}}))
+    monkeypatch.setattr(scheduler.runner, 'method_env', lambda _: None)
+    controller = object.__new__(scheduler.Scheduler)
+    assert controller.default_gate_options(task) is None
+    (method / 'reproduction/official_probe.py').write_text('def score(module, probe): return module.run(probe["values"])\n')
+    opts = controller.default_gate_options(task)
+    assert opts['official_probe'] == Path('Example.py')
+    assert opts['min_static'] == opts['min_dynamic'] == 90
+    assert opts['reproduced_params'] == {'epochs': 1}
+
+
+def test_bundle_exception_cleans_project_local_scratch(monkeypatch):
+    from tsad_harness import bundle
+    locations = []
+    def fail(source, work):
+        locations.append(work)
+        assert work.is_relative_to(config.runtime_tmp_root() / 'bundle')
+        raise RuntimeError('broken bundle')
+    monkeypatch.setattr(bundle, '_extract', fail)
+    with pytest.raises(RuntimeError, match='broken bundle'):
+        bundle.import_bundle(Path('unused'))
+    assert not locations[0].exists()
+
+
+def test_autonomous_loop_rejects_repairs_and_distills(monkeypatch):
+    import asyncio
+    from unittest.mock import AsyncMock, patch
+    from test_workflow import Fixture
+    from tsad_harness import pipeline, report, scheduler, verify
+
+    fixture = Fixture()
+    fixture.setup_fixture()
+    try:
+        controller, task = fixture.scheduler, fixture.task
+        method = task.method_dir
+        (method / 'upstream').mkdir()
+        (method / 'reproduction').mkdir(exist_ok=True)
+        (method / 'upstream/Example.py').write_text('def score(values): return values\n')
+        (method / 'reproduction/official_probe.py').write_text('def score(module, probe): return module.score(probe["values"])\n')
+        (method / 'Example.py').write_text('class Example: pass\n')
+        (method / 'config.toml').write_text('[Model_Params.Default]\n')
+        fixture.cfg.raw['verify'] = {'min_static': 90., 'min_dynamic': 90.}
+        fixture.job(stage='IMPLEMENT')
+        events = []
+        async def implement(job_id, task):
+            events.append('ADAPT')
+            controller.change(job_id, stage='FAST_PROBE')
+        async def evaluate(job, task):
+            events.append('FULL_EVAL')
+            controller.change(job['id'], stage='REPORT', status='queued', datasetResults={'A': {'status': 'success', 'manifest': 'ok'}})
+        async def worker(job, task, role, context):
+            if role == 'diagnoser':
+                events.append(context['diagnostic_packet']['trigger'])
+                return {'category': 'execution', 'action': 'repair', 'evidence': [{'file': 'methods/Example/Example.py', 'line': 1}]}
+            return {}
+        def gate(**options):
+            events.append('REPRODUCE_GATE')
+            assert options['min_static'] == options['min_dynamic'] == 90.
+            directory = options['output_dir'] / 'verify'
+            directory.mkdir(parents=True)
+            (directory / 'static_verification.json').write_text(json.dumps({'rubric_tree': {}}))
+            (directory / 'behavioral_verification.json').write_text(json.dumps({'trace_match': {}}))
+            return {'passed': events.count('REPRODUCE_GATE') > 1, 'status': 'complete'}
+        def probe(task):
+            events.append('FAST_PROBE')
+            return {'status': 'PASS'}
+        benchmark = task.dir / 'benchmark.json'
+        benchmark.write_text('{"revision": "1"}')
+        async def run():
+            with patch.object(controller, 'finish_implementation', implement), patch.object(controller, 'install_environment', AsyncMock()), \
+                 patch.object(controller, 'evaluate', evaluate), patch.object(controller, 'run_worker', worker), \
+                 patch.object(controller, 'cleanup_completed_runtime', AsyncMock()), \
+                 patch.object(controller, 'recovery_circuit_open', return_value=False), \
+                 patch.object(scheduler.runner, 'method_env', return_value=None), \
+                 patch.object(scheduler.fast_probe, 'run_fast_probe', probe), \
+                 patch.object(pipeline, 'audit_evaluations', return_value=[]), \
+                 patch.object(report, 'finalize', return_value=benchmark), \
+                 patch.object(verify, 'run_dual_gate_audit', gate):
+                for _ in range(5):
+                    await controller.work('job')
+                    if fixture.store.get('jobs', 'job')['status'] == 'done':
+                        break
+        asyncio.run(run())
+        job = fixture.store.get('jobs', 'job')
+        assert (job['stage'], job['status'], job['repairRounds']) == ('DONE', 'done', 1)
+        assert events == ['ADAPT', 'FAST_PROBE', 'FULL_EVAL', 'REPRODUCE_GATE', 'audit_reject',
+                          'ADAPT', 'FAST_PROBE', 'FULL_EVAL', 'REPRODUCE_GATE']
+        kinds = {row[0] for row in fixture.store.db.execute('SELECT kind FROM memories')}
+        assert {'audit_pitfall', 'adapter_prototype', 'error_patch'} <= kinds
+    finally:
+        fixture.teardown_fixture()

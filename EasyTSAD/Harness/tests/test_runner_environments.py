@@ -1037,17 +1037,19 @@ for distribution,module in json.loads(os.environ.get('FAKE_UV_PACKAGES','{}')).i
         with self.assertRaises(environments.EnvironmentStorageError):
             environments.install(self.task,on_process=self.processes.append)
         record = json.loads((self.root/'uv-record.json').read_text())
-        self.assertEqual(record['cache'],str(self.root/'local-disk/cache'))
+        from tsad_harness.config import runtime_cache_root
+        self.assertEqual(record['cache'], str(runtime_cache_root() / 'uv'))
         self.assertEqual(record['venv'],str(self.method/'environment/.venv'))
 
-    def test_uv_cache_recreates_a_missing_symlink_target(self):
+    def test_uv_cache_ignores_external_symlink_target(self):
         target = self.root / 'local-disk/cache'
         link = self.root / 'uv-cache'
         link.symlink_to(target, target_is_directory=True)
         self.env['UV_CACHE_DIR'] = str(link)
         environments.install(self.task)
-        self.assertTrue(target.is_dir())
-        self.assertEqual(json.loads((self.root/'uv-record.json').read_text())['cache'], str(target))
+        self.assertFalse(target.exists())
+        from tsad_harness.config import runtime_cache_root
+        self.assertEqual(json.loads((self.root/'uv-record.json').read_text())['cache'], str(runtime_cache_root() / 'uv'))
 
     def test_new_method_environment_uses_configured_local_storage(self):
         self.config['paths']['method_env_root'] = str(self.root/'method-venvs')

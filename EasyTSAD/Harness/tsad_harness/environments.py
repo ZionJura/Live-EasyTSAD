@@ -158,7 +158,7 @@ def gpu_capabilities() -> list[tuple[int, int]]:
     try:
         process = subprocess.run(
             ["nvidia-smi", "--query-gpu=compute_cap", "--format=csv,noheader"],
-            capture_output=True, text=True, timeout=30)
+            capture_output=True, text=True, timeout=30, env=load().network_env())
     except (OSError, subprocess.SubprocessError):
         return []
     result = []
@@ -557,7 +557,8 @@ def install(task, *, on_process=None, cancel=None, recovery=None) -> dict:
     logs = task.method_dir / "reproduction"
     logs.mkdir(parents=True, exist_ok=True)
     log_path = logs / "environment-install.log"
-    env = cfg.network_env()
+    from .config import isolated_subprocess_env
+    env = isolated_subprocess_env(cfg.network_env())
     cache = Path(env.get("UV_CACHE_DIR") or cfg.raw.get("paths", {}).get("uv_cache_dir", "runtime/uv-cache")).expanduser()
     if not cache.is_absolute():
         cache = ROOT / cache
@@ -636,7 +637,7 @@ def install(task, *, on_process=None, cancel=None, recovery=None) -> dict:
     if python is not None:
         try:
             site = subprocess.check_output([str(python), "-c", "import site; print(site.getsitepackages()[0])"],
-                                           text=True, cwd=ROOT).strip()
+                                           text=True, cwd=ROOT, env=load().network_env()).strip()
             method_dir = task.method_dir
             paths = [method_dir / "upstream", method_dir / "upstream/src"]
             injected = [str(path.resolve()) for path in paths if path.is_dir()]

@@ -27,7 +27,7 @@ import tomlkit
 
 from LiveLeaderBoard.pipeline.dataset_variants import PSM_VARIANT, prepare_psm, variant_metadata
 
-from .config import GPUSelectionError, HarnessError, ROOT, load
+from .config import GPUSelectionError, HarnessError, ROOT, load, isolated_subprocess_env
 from .guard import load_registry
 from .task import Task, now
 
@@ -557,7 +557,7 @@ def discover_resources(gpus: str | None = None, *, min_gpu_memory_mib: int | flo
         result = subprocess.run(
             ["nvidia-smi", "--query-gpu=index,uuid,memory.total,memory.used,memory.free,utilization.gpu",
              "--format=csv,noheader,nounits"],
-            capture_output=True, text=True, timeout=10, check=True,
+            capture_output=True, text=True, timeout=10, check=True, env=isolated_subprocess_env(),
         )
     except (OSError, subprocess.SubprocessError) as error:
         resources["reason"] = f"GPU discovery unavailable: {type(error).__name__}: {error}"
@@ -614,7 +614,7 @@ def discover_resources(gpus: str | None = None, *, min_gpu_memory_mib: int | flo
     try:
         processes = subprocess.run(
             ["nvidia-smi", "--query-compute-apps=gpu_uuid", "--format=csv,noheader,nounits"],
-            capture_output=True, text=True, timeout=10, check=True,
+            capture_output=True, text=True, timeout=10, check=True, env=isolated_subprocess_env(),
         )
         active = Counter(line.strip() for line in processes.stdout.splitlines() if line.strip())
         for device in devices:
@@ -672,7 +672,7 @@ def run_smoke(task: Task, *, epochs: int | None = None) -> dict:
     src_hash = source_hash(task.method_dir)
     cmd = [str(TSAD), "exp", str(spec), "--methods", task.method, "--force"]
     strict_cuda = cfg["eval"].get("require_cuda_execution") is True
-    env = cfg.network_env()
+    env = isolated_subprocess_env(cfg.network_env())
     g = _gpu("smoke")
     if strict_cuda or getattr(cfg, "gpu_allowlist", None):
         g = evaluation_resources({}, g, strict_cuda=strict_cuda)["gpus"]
@@ -806,7 +806,7 @@ def launch_eval(task: Task, gpus: str | None = None, *, datasets: list[str] | No
     log_path = task.dir / "runs" / f"eval-{ts}.out"
     cmd = ["nohup", str(TSAD), "exp", str(spec), "--methods", task.method, "--force",
            *(["--gpus", gpus] if gpus else [])]
-    env = cfg.network_env()
+    env = isolated_subprocess_env(cfg.network_env())
     env.update(CUDA_VISIBLE_DEVICES=gpus, UV_NO_SYNC="1", PYTHONUTF8="1")
     if strict_cuda and effective.get("recover_publication") is not True:
         env["TSAD_REQUIRE_CUDA"] = "1"
@@ -1020,7 +1020,7 @@ def _run(cmd: list[str], timeout: float) -> tuple[int, str]:
     """Run a command in its own session with a timeout; returns (returncode, output)."""
     # The controller already installed the method environment. Check what is
     # actually installed instead of letting uv repair or replace it mid-check.
-    env = {**load().network_env(), "UV_NO_SYNC": "1"}
+    env = {**isolated_subprocess_env(load().network_env()), "UV_NO_SYNC": "1"}
     proc = subprocess.Popen(cmd, cwd=ROOT, env=env, stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True,
                             start_new_session=True)

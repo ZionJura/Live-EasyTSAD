@@ -91,7 +91,8 @@ def _tool_environment(task: Task, role: str, write_enabled: bool) -> dict:
         if os.environ.get(var):
             tool_env[var] = os.environ[var]
     tool_env.update({k: v for k, v in cfg.network_env().items() if k in ("NO_PROXY", "no_proxy")})
-    return _loopback_env(tool_env)
+    from .config import isolated_subprocess_env
+    return _loopback_env(isolated_subprocess_env(tool_env))
 
 
 def worker_session_store(cfg, session_id: str | None = None) -> tuple[Path, str]:

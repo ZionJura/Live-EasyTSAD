@@ -5,7 +5,7 @@ umask 077
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PROJECT="$ROOT/EasyTSAD/Harness/tui"
-CACHE="${TSAD_TUI_CACHE_DIR:-/tmp/tsad-harness-tui-$UID}"
+CACHE="${TSAD_TUI_CACHE_DIR:-$ROOT/runtime/tui-cache}"
 MODE="${1:-prepare}"
 
 case "$MODE" in

@@ -17,11 +17,12 @@ import sqlite3
 import subprocess
 import time
 import threading
+import uuid
 from pathlib import Path
 
 from . import agent, environments, guard, model_transport, papers, pipeline, report, runner, telemetry, workers, fast_probe, memory
 from .domain import State, advance, normalize_phase
-from .config import ROOT, GPUSelectionError, HarnessError, load
+from .config import ROOT, GPUSelectionError, HarnessError, load, reclaim_runtime_scratch
 from .store import Store, identity
 from .skill_loader import load_skill
 from .task import Phase, Status, Task, now
@@ -165,6 +166,40 @@ class Scheduler:
         memory.distill_experience(self.store, trigger=trigger, **info, fingerprint=fingerprint,
             evidence_ref=workers.relative(task.dir), evidence=evidence, validation=validation)
 
+    def default_gate_options(self, task):
+        """Build a bound audit only when both official code and its bridge exist."""
+        verify = load().raw.get('verify', {})
+        if verify.get('enabled', True) is False:
+            return None
+        upstream = task.method_dir / 'upstream'
+        bridge = task.method_dir / 'reproduction/official_probe.py'
+        reproduced = task.method_dir / (task.method + '.py')
+        if not upstream.is_dir() or not bridge.is_file() or not reproduced.is_file():
+            return None
+        sources = sorted(p for p in upstream.rglob('*.py') if p.name != '__init__.py' and not p.is_symlink())
+        if not sources:
+            return None
+        preferred = next((p for p in sources if p.stem.lower() == task.method.lower()), sources[0])
+        import tomllib
+        with (task.method_dir / 'config.toml').open('rb') as stream:
+            params = tomllib.load(stream).get('Model_Params', {}).get('Default', {})
+        options = dict(official_source=upstream, official_probe=preferred.relative_to(upstream),
+                       reproduced_source=task.method_dir, reproduced_probe=reproduced.name,
+                       official_adapter_path=bridge, reproduced_mode='base_method',
+                       reproduced_method=task.method, reproduced_params=params,
+                       config=task.method_dir / 'config.toml', output_dir=task.dir / 'reproduce-gate' / uuid.uuid4().hex)
+        for key in ('min_static', 'min_dynamic'):
+            if key in verify:
+                options[key] = verify[key]
+        env_name = runner.method_env(task.method)
+        if env_name:
+            spec = runner._registry().get(env_name, {})
+            project = ROOT / spec.get('project', f'envs/{env_name}')
+            interpreter = project / ('.venv' if project.resolve() == (task.method_dir / 'environment').resolve() else 'venv') / 'bin/python'
+            if interpreter.is_file():
+                options.update(official_python=interpreter, reproduced_python=interpreter)
+        return options
+
     def run_reproduce_gate(self, job, task, **audit_options):
         """Run the paired audit and route a rejected result to diagnosis."""
         from .verify import run_dual_gate_audit
@@ -203,6 +238,7 @@ class Scheduler:
         return outcome
 
     async def start(self):
+        await asyncio.to_thread(reclaim_runtime_scratch)
         await asyncio.to_thread(self.import_legacy)
         historical_processes = self.store.all("processes")
         for job in self.store.all("jobs"):
@@ -1757,8 +1793,9 @@ class Scheduler:
                             self.store.update("attempts", job["attemptId"], status="repair_required")
                         rejected = {item.get("result_key") for item in original_findings
                                     if item.get("category") == "audit" and item.get("result_key")}
-                        retained = {key: value for key, value in (job.get("datasetResults") or {}).items()
-                                    if key not in rejected}
+                        retained = ({} if any(item.get('category') == 'audit_reject' for item in original_findings) else
+                                    {key: value for key, value in (job.get("datasetResults") or {}).items()
+                                     if key not in rejected})
                         self.store.update('jobs', job_id, pendingMemoryRepair={
                             'fingerprint': packet.get('error_fingerprint', ''),
                             'trigger': packet.get('trigger', ''), 'findings': original_findings,
@@ -1793,6 +1830,11 @@ class Scheduler:
                         self.change(job_id, stage=action.phase, diagnosticFindings=findings,
                                     diagnosticPacket=packet, evaluationFailed=True, repairTarget="IMPLEMENT")
                         continue
+                    gate_options = self.default_gate_options(task)
+                    if gate_options:
+                        outcome = await self.thread(self.run_reproduce_gate, job, task, **gate_options)
+                        if not outcome['passed']:
+                            continue
                     audit_results = job.get('datasetResults') or {}
                     audit_verified = bool(audit_results) and all(
                         isinstance(result, dict) and result.get('status') == 'success' and result.get('manifest')

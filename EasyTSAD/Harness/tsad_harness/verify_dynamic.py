@@ -4,6 +4,8 @@ from __future__ import annotations
 import hashlib
 import json
 import subprocess
+
+from .config import isolated_subprocess_env, runtime_scratch
 import sys
 import os
 from pathlib import Path
@@ -152,11 +154,14 @@ def verify_dynamic(official, reproduced, seed=42, length=256, *, official_python
             mode_name = official_mode if role == 'official' else reproduced_mode
             method = (official_method if role == 'official' else reproduced_method) or path.stem
             params = (official_params if role == 'official' else reproduced_params) or {}
-            env = {**os.environ, 'CUDA_VISIBLE_DEVICES': '', 'PYTHONDONTWRITEBYTECODE': '1', 'OMP_NUM_THREADS': '1', 'MKL_NUM_THREADS': '1'}
-            env['PYTHONPATH'] = str(Path(__file__).resolve().parents[3])
-            result = subprocess.run([str(interpreter), '-B', '-c', _CHILD, str(path), hashes[role],
+            with runtime_scratch('verify-dynamic') as scratch:
+                work = scratch / 'work'
+                work.mkdir()
+                env = {**isolated_subprocess_env(os.environ, tmp_dir=scratch / 'tmp'), 'CUDA_VISIBLE_DEVICES': '', 'OMP_NUM_THREADS': '1', 'MKL_NUM_THREADS': '1'}
+                env['PYTHONPATH'] = str(Path(__file__).resolve().parents[3])
+                result = subprocess.run([str(interpreter), '-B', '-c', _CHILD, str(path), hashes[role],
                                      str(bridge_path or ''), bridge_hash, mode_name, method, json.dumps(params)],
-                                    input=raw, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120, check=False, env=env)
+                                    input=raw, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120, check=False, env=env, cwd=work)
             if result.returncode:
                 raise ValueError(f'{role} probe failed: {result.stderr.decode(errors="replace")[-1000:]}')
             if hashlib.sha256(path.read_bytes()).hexdigest() != hashes[role]:

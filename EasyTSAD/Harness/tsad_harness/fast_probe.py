@@ -13,7 +13,7 @@ import shutil
 
 if __name__ != '__main__':
     from . import runner
-    from .config import ROOT, load
+    from .config import ROOT, load, isolated_subprocess_env, runtime_scratch
 
 PROBE_VER = '3'
 _MARKER = 'TSAD_FAST_PROBE_RESULT='
@@ -44,7 +44,7 @@ def _load_config(path):
 
 def _interpreter_version(path):
     try:
-        result = subprocess.run([str(path), '--version'], capture_output=True, text=True, timeout=5, check=True)
+        result = subprocess.run([str(path), '--version'], capture_output=True, text=True, timeout=5, check=True, env=isolated_subprocess_env())
         return (result.stdout or result.stderr).strip()
     except (OSError, subprocess.SubprocessError):
         return 'unavailable'
@@ -100,74 +100,73 @@ def run_fast_probe(task, *, timeout=60, cache_dir=None, probe_data=None, python_
     probe_value = probe_data if probe_data is not None else getattr(task, 'probe_data', None)
     if probe_value is None and isinstance(getattr(task, 'spec', None), dict):
         probe_value = task.spec.get('probe_data')
-    scratch = Path(tempfile.mkdtemp(prefix='tsad-fast-probe-'))
-    try:
-        data_file, data_hash = _probe_data_file(probe_value, scratch)
-    except Exception as error:
-        shutil.rmtree(scratch, ignore_errors=True)
-        return {'status': 'CODE_ERROR', 'error': str(error), 'cached': False}
-    key = {'code_hash': runner.source_hash(method_dir),
-           'config_hash': _hash([method_dir / 'config.toml', interface]),
-           'env_hash': _hash([project / 'pyproject.toml', project / 'uv.lock', venv / 'pyvenv.cfg', *metadata]),
-           'probe_ver': PROBE_VER, 'config_json_sha256': hashlib.sha256(config_json.encode()).hexdigest(),
-           'probe_data_sha256': data_hash, 'interpreter': str(interpreter.absolute()),
-           'interpreter_resolved': str(interpreter.resolve()),
-           'python_version': _interpreter_version(interpreter)}
-    identity = hashlib.sha256(json.dumps(key, sort_keys=True).encode()).hexdigest()
-    cache = Path(cache_dir) if cache_dir is not None else method_dir / 'reproduction/fast-probe-cache'
-    result_path = cache / (identity + '.json')
-    try:
-        saved = json.loads(result_path.read_text())
-        if saved.get('key') == key and saved.get('status') == 'PASS':
-            shutil.rmtree(scratch, ignore_errors=True)
-            return {**saved, 'cached': True}
-    except (OSError, ValueError, TypeError):
-        pass
-    env = {**load().network_env(), 'UV_NO_SYNC': '1', 'CUDA_VISIBLE_DEVICES': '',
-           'PYTHONDONTWRITEBYTECODE': '1', 'OMP_NUM_THREADS': '1', 'MKL_NUM_THREADS': '1'}
-    env['PYTHONPATH'] = os.pathsep.join([str(ROOT), str(ROOT / 'EasyTSAD/Harness'), str(method_dir),
-                                        str(method_dir / 'upstream')])
-    env['TSAD_PROBE_CONFIG_JSON'] = config_json
-    if data_file:
-        env['TSAD_PROBE_DATA'] = str(data_file)
-    command = [str(runner.TSAD), 'run', task.method, '--', 'python', '-m',
-               'tsad_harness.fast_probe', task.method, str(method_dir)]
-    if python_path:
-        command = [str(interpreter), '-m', 'tsad_harness.fast_probe', task.method, str(method_dir)]
-    started = time.monotonic()
-    try:
-        proc = subprocess.Popen(command, cwd=ROOT, env=env, stdin=subprocess.DEVNULL,
-                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
+    with runtime_scratch('fast-probe') as scratch:
+        work = scratch / 'work'
+        work.mkdir()
         try:
-            output, _ = proc.communicate(timeout=timeout)
-        except subprocess.TimeoutExpired:
-            try:
-                os.killpg(proc.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-            output, _ = proc.communicate()
-            result = {'status': 'TIMEOUT', 'error': f'Probe exceeded {timeout}s', 'output': output[-4000:]}
-        else:
-            lines = [line[len(_MARKER):] for line in output.splitlines() if line.startswith(_MARKER)]
-            try:
-                result = json.loads(lines[-1])
-            except (IndexError, ValueError):
-                result = {'status': 'ENV_FAILURE', 'error': 'Probe process did not return a result', 'output': output[-4000:]}
-    except OSError as error:
-        result = {'status': 'ENV_FAILURE', 'error': str(error)}
-    result.update(key=key, elapsed_s=round(time.monotonic() - started, 3), cached=False)
-    cache.mkdir(parents=True, exist_ok=True)
-    if result.get('status') == 'PASS':
-        fd, tmp = tempfile.mkstemp(dir=cache, prefix='.probe-', suffix='.tmp')
+            data_file, data_hash = _probe_data_file(probe_value, scratch)
+        except Exception as error:
+            return {'status': 'CODE_ERROR', 'error': str(error), 'cached': False}
+        key = {'code_hash': runner.source_hash(method_dir),
+               'config_hash': _hash([method_dir / 'config.toml', interface]),
+               'env_hash': _hash([project / 'pyproject.toml', project / 'uv.lock', venv / 'pyvenv.cfg', *metadata]),
+               'probe_ver': PROBE_VER, 'config_json_sha256': hashlib.sha256(config_json.encode()).hexdigest(),
+               'probe_data_sha256': data_hash, 'interpreter': str(interpreter.absolute()),
+               'interpreter_resolved': str(interpreter.resolve()),
+               'python_version': _interpreter_version(interpreter)}
+        identity = hashlib.sha256(json.dumps(key, sort_keys=True).encode()).hexdigest()
+        cache = Path(cache_dir) if cache_dir is not None else method_dir / 'reproduction/fast-probe-cache'
+        result_path = cache / (identity + '.json')
         try:
-            with os.fdopen(fd, 'w') as stream:
-                json.dump(result, stream, ensure_ascii=False)
-            os.replace(tmp, result_path)
-        finally:
-            if os.path.exists(tmp):
-                os.unlink(tmp)
-    shutil.rmtree(scratch, ignore_errors=True)
-    return result
+            saved = json.loads(result_path.read_text())
+            if saved.get('key') == key and saved.get('status') == 'PASS':
+                return {**saved, 'cached': True}
+        except (OSError, ValueError, TypeError):
+            pass
+        env = {**isolated_subprocess_env(load().network_env(), tmp_dir=scratch / 'tmp'), 'UV_NO_SYNC': '1', 'CUDA_VISIBLE_DEVICES': '',
+               'PYTHONDONTWRITEBYTECODE': '1', 'OMP_NUM_THREADS': '1', 'MKL_NUM_THREADS': '1'}
+        env['PYTHONPATH'] = os.pathsep.join([str(ROOT), str(ROOT / 'EasyTSAD/Harness'), str(method_dir),
+                                            str(method_dir / 'upstream'), env.get('PYTHONPATH', '')])
+        env['TSAD_PROBE_CONFIG_JSON'] = config_json
+        if data_file:
+            env['TSAD_PROBE_DATA'] = str(data_file)
+        command = [str(runner.TSAD), 'run', task.method, '--', 'python', '-m',
+                   'tsad_harness.fast_probe', task.method, str(method_dir)]
+        if python_path:
+            command = [str(interpreter), '-m', 'tsad_harness.fast_probe', task.method, str(method_dir)]
+        started = time.monotonic()
+        try:
+            proc = subprocess.Popen(command, cwd=work, env=env, stdin=subprocess.DEVNULL,
+                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
+            try:
+                output, _ = proc.communicate(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                output, _ = proc.communicate()
+                result = {'status': 'TIMEOUT', 'error': f'Probe exceeded {timeout}s', 'output': output[-4000:]}
+            else:
+                lines = [line[len(_MARKER):] for line in output.splitlines() if line.startswith(_MARKER)]
+                try:
+                    result = json.loads(lines[-1])
+                except (IndexError, ValueError):
+                    result = {'status': 'ENV_FAILURE', 'error': 'Probe process did not return a result', 'output': output[-4000:]}
+        except OSError as error:
+            result = {'status': 'ENV_FAILURE', 'error': str(error)}
+        result.update(key=key, elapsed_s=round(time.monotonic() - started, 3), cached=False)
+        cache.mkdir(parents=True, exist_ok=True)
+        if result.get('status') == 'PASS':
+            fd, tmp = tempfile.mkstemp(dir=cache, prefix='.probe-', suffix='.tmp')
+            try:
+                with os.fdopen(fd, 'w') as stream:
+                    json.dump(result, stream, ensure_ascii=False)
+                os.replace(tmp, result_path)
+            finally:
+                if os.path.exists(tmp):
+                    os.unlink(tmp)
+        return result
 
 
 def _child(method, method_dir):

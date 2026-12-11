@@ -23,6 +23,7 @@ from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
 from .config import ROOT, HarnessError, load
 from .store import Store, identity
 from .task import ID_RE, Task, _dump_toml, now
+from .config import runtime_scratch
 from .verify import audit
 from .verify_artifacts import AuditError, json_object
 
@@ -606,7 +607,7 @@ def _import_lease(cfg, method):
 def import_bundle(bundle_path: Path, *, conflict: str = "keep-newer", dry_run: bool = False, verify: bool = False) -> dict:
     if conflict not in {"keep-newer", "keep-local", "replace"}:
         raise HarnessError("unknown bundle conflict policy")
-    with _bundle_errors(), tempfile.TemporaryDirectory(prefix="tsad-bundle-") as tmp:
+    with _bundle_errors(), runtime_scratch("bundle") as tmp:
         work = Path(tmp)
         root = _extract(bundle_path, work)
         manifest, metrics = _validate(root)

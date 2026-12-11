@@ -57,10 +57,10 @@ def write_paths(task, role: str) -> list[Path]:
     if role == "environment":
         return [paths["environment"], paths["environment_evidence"]]
     if role == "diagnoser":
-        return [paths["diagnosis"]]
+        return [paths["diagnosis"], task.method_dir / "reproduction/official_probe.py"]
     if role == "implementer":
         return [task.method_dir / name for name in
-                (f"{task.method}.py", "__init__.py", "config.toml")]
+                (f"{task.method}.py", "__init__.py", "config.toml", "reproduction/official_probe.py")]
     raise HarnessError("Unknown CLI worker role " + role)
 
 

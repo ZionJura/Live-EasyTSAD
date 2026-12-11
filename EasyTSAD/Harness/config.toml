@@ -109,3 +109,10 @@ paths = [
     "LiveLeaderBoard/pipeline", "LiveLeaderBoard/catalog.toml", "LiveLeaderBoard/experiments",
     "scripts", "leaderboard/src", "pyproject.toml",
 ]
+
+[verify]
+# Run the reproduction gate after complete evaluation when an official bridge exists.
+enabled = true
+# Uncomment to require both dimensions to score at least 90.
+# min_static = 90.0
+# min_dynamic = 90.0

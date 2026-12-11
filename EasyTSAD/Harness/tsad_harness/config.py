@@ -2,6 +2,11 @@
 from __future__ import annotations
 
 import json
+import contextlib
+import fcntl
+import shutil
+import tempfile
+import time
 import os
 import re
 import subprocess
@@ -15,6 +20,86 @@ HARNESS_DIR = Path(__file__).resolve().parents[1]          # EasyTSAD/Harness
 ROOT = HARNESS_DIR.parents[1]                               # Live-EasyTSAD repo root
 CONFIG_PATH = Path(os.environ.get("TSAD_HARNESS_CONFIG", HARNESS_DIR / "config.toml"))
 LOCAL_CONFIG_PATH = Path(os.environ.get("TSAD_HARNESS_LOCAL_CONFIG", HARNESS_DIR / "config.local.toml"))
+
+
+def runtime_tmp_root() -> Path:
+    return ROOT / "runtime" / "tmp"
+
+
+def runtime_cache_root() -> Path:
+    return ROOT / "runtime" / "cache"
+
+
+def isolated_subprocess_env(base_env=None, *, tmp_dir=None, cache_root=None):
+    """Replace ambient temporary and cache paths with repository-local paths."""
+    tmp = Path(tmp_dir or runtime_tmp_root()).resolve()
+    cache = Path(cache_root or runtime_cache_root()).resolve()
+    root = (ROOT / "runtime").resolve()
+    if not tmp.is_relative_to((root / "tmp").resolve()) or not cache.is_relative_to((root / "cache").resolve()):
+        raise ValueError("subprocess temporary and cache directories must be project-local")
+    env = dict(os.environ if base_env is None else base_env)
+    tmp.mkdir(parents=True, exist_ok=True)
+    for name in ("TMPDIR", "TEMP", "TMP"):
+        env[name] = str(tmp)
+    for name, child in {"XDG_CACHE_HOME": "xdg", "HF_HOME": "huggingface", "TORCH_HOME": "torch", "MPLCONFIGDIR": "matplotlib", "UV_CACHE_DIR": "uv"}.items():
+        path = cache / child
+        path.mkdir(parents=True, exist_ok=True)
+        env[name] = str(path)
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    return env
+
+
+@contextlib.contextmanager
+def runtime_scratch(kind):
+    """Own a locked scratch directory until all its work is complete."""
+    parent = runtime_tmp_root() / kind
+    parent.mkdir(parents=True, exist_ok=True)
+    # The shared parent lock closes the creation versus scavenging race.
+    with (runtime_tmp_root() / ".gc.lock").open("a+") as guard:
+        fcntl.flock(guard, fcntl.LOCK_EX)
+        scratch = Path(tempfile.mkdtemp(prefix="tsad-" + kind + "-", dir=parent))
+        lock = (scratch / ".lock").open("w")
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        fcntl.flock(guard, fcntl.LOCK_UN)
+    try:
+        yield scratch
+    finally:
+        with (runtime_tmp_root() / ".gc.lock").open("a+") as guard:
+            fcntl.flock(guard, fcntl.LOCK_EX)
+            shutil.rmtree(scratch, ignore_errors=True)
+            lock.close()
+
+
+def reclaim_runtime_scratch(ttl_seconds=86400):
+    """Remove only old, unlocked scratch directories owned by this factory."""
+    root = runtime_tmp_root()
+    root.mkdir(parents=True, exist_ok=True)
+    with (root / ".gc.lock").open("a+") as guard:
+        fcntl.flock(guard, fcntl.LOCK_EX)
+        for kind in ("fast-probe", "verify-dynamic", "bundle"):
+            parent = root / kind
+            if parent.is_symlink() or not parent.is_dir():
+                continue
+            for path in parent.glob("tsad-" + kind + "-*"):
+                try:
+                    if path.is_symlink() or not path.is_dir() or time.time() - path.stat().st_mtime < ttl_seconds:
+                        continue
+                    lock_path = path / ".lock"
+                    if lock_path.is_symlink():
+                        continue
+                    if not lock_path.exists():
+                        shutil.rmtree(path)
+                        continue
+                    if not lock_path.is_file():
+                        continue
+                    with lock_path.open("r+") as lock:
+                        try:
+                            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                        except BlockingIOError:
+                            continue
+                        shutil.rmtree(path)
+                except FileNotFoundError:
+                    continue
 
 
 class HarnessError(RuntimeError):
@@ -104,7 +189,7 @@ class Config:
                 if env.get(var, "").startswith("socks"):
                     env.pop(var)
         env["TSAD_ROOT"] = str(ROOT)
-        return self._drop_secrets(env)
+        return isolated_subprocess_env(self._drop_secrets(env))
 
     def agent_env(self) -> dict:
         """Environment for the `dsh` process: network + API key + DSH paths."""
