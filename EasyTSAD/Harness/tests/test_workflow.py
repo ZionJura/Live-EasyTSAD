@@ -65,6 +65,21 @@ class ArtifactTests(Fixture, unittest.TestCase):
     def tearDown(self):
         self.teardown_fixture()
 
+    def test_local_audit_rejection_routes_packet_and_repair_budget(self):
+        finding = {"category": "audit", "message": "manifest mismatch", "evidence": [{"error": "bad digest"}]}
+        self.task.set(phase=Phase.REPORT, status=Status.READY, audit_results={})
+        with patch.object(pipeline, "audit_evaluations", return_value=[finding]):
+            pipeline.step(self.task)
+        self.assertEqual(self.task.phase, Phase.DIAGNOSE)
+        self.assertEqual(self.task.state["diagnostic_packet"]["trigger"], "audit_reject")
+        (self.task.method_dir / "reproduction").mkdir(exist_ok=True)
+        diagnosis = {"category": "execution", "action": "repair", "evidence": [{"error": "bad digest"}]}
+        with patch.object(pipeline, "_call", return_value=diagnosis) as worker:
+            pipeline.step(self.task)
+        self.assertEqual(self.task.phase, Phase.IMPLEMENT)
+        self.assertEqual(self.task.counter("eval_repairs"), 1)
+        self.assertEqual(worker.call_args.args[2]["diagnostic_packet"]["trigger"], "audit_reject")
+
     def test_telemetry_identifies_busy_process_in_the_experiment_session(self):
         def process(start, cpu_time, session, name):
             return start, cpu_time, 20, "S", 1, session, name
@@ -673,7 +688,7 @@ class SchedulerTests(Fixture, unittest.IsolatedAsyncioTestCase):
         install.assert_awaited_once_with("job", self.task, recovery=plan)
         worker.assert_not_called()
         current = self.store.get("jobs", "job")
-        self.assertEqual(current["stage"], "EVALUATE")
+        self.assertEqual(current["stage"], "FAST_PROBE")
         self.assertTrue(current["environmentRecovery"]["verifiedImport"])
         self.assertEqual(current["environmentRepairs"], 1)
 
@@ -1350,6 +1365,34 @@ class SchedulerTests(Fixture, unittest.IsolatedAsyncioTestCase):
         self.assertIn(f"{stage} fixture error", current["diagnosticFindings"][0]["message"])
     async def test_fetch_exception_queues_diagnosis_for_fetch(self):
         await self.check_stage_exception("FETCH", scheduler.pipeline, "fetch_paper")
+    async def test_audit_rejection_routes_packet_and_obeys_repair_budget(self):
+        finding = {"category": "audit", "result_key": "A", "message": "manifest mismatch", "evidence": [{"error": "bad digest"}]}
+        self.job(stage="REPORT", until="IMPLEMENT", datasetResults={"A": {"status": "success"}, "B": {"status": "success"}})
+        (self.task.method_dir / "Example.py").write_text("broken = True\n")
+        diagnosis = {"category": "execution", "action": "repair",
+                     "evidence": [{"file": "methods/Example/Example.py", "line": 1}]}
+        with patch.object(pipeline, "audit_evaluations", return_value=[finding]), \
+             patch.object(self.scheduler, "run_worker", AsyncMock(return_value=diagnosis)) as worker:
+            await self.scheduler.work("job")
+        current = self.store.get("jobs", "job")
+        self.assertEqual(current["stage"], "IMPLEMENT", current)
+        self.assertEqual(current["repairRounds"], 1)
+        self.assertEqual(set(current["datasetResults"]), {"B"})
+        self.assertEqual(worker.await_args.args[3]["diagnostic_packet"]["trigger"], "audit_reject")
+
+    async def test_audit_rejection_exhausted_budget_fails(self):
+        finding = {"category": "audit", "message": "manifest mismatch", "evidence": [{"error": "bad digest"}]}
+        self.job(stage="REPORT", repairRounds=4)
+        (self.task.method_dir / "Example.py").write_text("broken = True\n")
+        diagnosis = {"category": "execution", "action": "repair",
+                     "evidence": [{"file": "methods/Example/Example.py", "line": 1}]}
+        with patch.object(pipeline, "audit_evaluations", return_value=[finding]), \
+             patch.object(self.scheduler, "run_worker", AsyncMock(return_value=diagnosis)):
+            await self.scheduler.work("job")
+        current = self.store.get("jobs", "job")
+        self.assertEqual(current["status"], "failed")
+        self.assertEqual(current["repairRounds"], 4)
+
     async def test_report_exception_queues_diagnosis_for_report(self):
         await self.check_stage_exception("REPORT", scheduler.report, "finalize")
     async def test_orphan_tool_server_blocks_cached_turn_and_holds_the_write_lease(self):

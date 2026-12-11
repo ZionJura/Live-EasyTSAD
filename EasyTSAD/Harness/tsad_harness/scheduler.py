@@ -18,7 +18,8 @@ import time
 import threading
 from pathlib import Path
 
-from . import agent, environments, guard, model_transport, papers, pipeline, report, runner, telemetry, workers
+from . import agent, environments, guard, model_transport, papers, pipeline, report, runner, telemetry, workers, fast_probe
+from .domain import State, advance, normalize_phase
 from .config import ROOT, GPUSelectionError, HarnessError, load
 from .store import Store, identity
 from .skill_loader import load_skill
@@ -1361,14 +1362,14 @@ class Scheduler:
         if not check.get("ok"):
             finding = {"category": pipeline.failure_category(check.get("error", ""), task.method),
                        "message": "Method import failed", "evidence": [check]}
-            task.set(phase=Phase.DIAGNOSE, status=Status.READY,
+            task.set(phase=Phase(advance(State("IMPLEMENT"), "failure").phase), status=Status.READY,
                      implementation_errors=[check], evaluation_findings=[finding])
-            self.change(job_id, stage="DIAGNOSE", diagnosticFindings=[finding], evaluationFailed=True,
+            self.change(job_id, stage=advance(State("IMPLEMENT"), "failure").phase, diagnosticFindings=[finding], evaluationFailed=True,
                         repairTarget="IMPLEMENT", failure=finding)
             self.route_runtime_failure(job_id, task, [finding])
             return False
         pipeline.snapshot_implementation(task)
-        task.set(phase=Phase.EVALUATE, status=Status.READY, eval=None)
+        task.set(phase=Phase(advance(State("IMPLEMENT"), "success").phase), status=Status.READY, eval=None)
         job = self.store.get("jobs", job_id)
         if job.get("attemptId"):
             self.store.update("attempts", job["attemptId"], sourceHash=runner.source_hash(task.method_dir), status="evaluating")
@@ -1381,7 +1382,7 @@ class Scheduler:
                 plans = [{**plan, "compute_device": device} for plan in job["evaluationPlan"]]
                 task.set(evaluation_plan=plans)
                 updates["evaluationPlan"] = plans
-        self.change(job_id, stage="EVALUATE", evaluation=None, diagnosticFindings=[],
+        self.change(job_id, stage=advance(State("IMPLEMENT"), "success").phase, evaluation=None, diagnosticFindings=[],
                     gpuFeedback=None, environmentError=None,
                     environmentRecovery={**recovery, "verifiedImport": True} if recovery else None, **updates)
         return True
@@ -1481,7 +1482,7 @@ class Scheduler:
                     task.set(evaluation_plan=job["evaluationPlan"])
                 stage = job["stage"]
                 if stage in ("EVIDENCE", "SMOKE"):
-                    stage = "RESEARCH" if stage == "EVIDENCE" else "EVALUATE"
+                    stage = normalize_phase(stage)
                     job = self.change(job_id, stage=stage)
                 if job.get("until") == stage:
                     self.change(job_id, status="paused", authorized=False, reason="Reached requested phase")
@@ -1534,8 +1535,8 @@ class Scheduler:
                                                   ("title", "url", "pdf_url", "arxiv_id", "authors", "venue", "year")
                                                   if paper.get(k)} or None,
                                     }.items() if value not in (None, "", [], {})})
-                            task.set(phase=Phase.RESEARCH, status=Status.READY)
-                            self.change(job_id, stage="RESEARCH", runtimeRetries=0, runtimeRetryKey=None, nextRunAt=0,
+                            task.set(phase=Phase(advance(State("FETCH"), "success").phase), status=Status.READY)
+                            self.change(job_id, stage=advance(State("FETCH"), "success").phase, runtimeRetries=0, runtimeRetryKey=None, nextRunAt=0,
                                         fetchModelWaitStartedAt=None)
                         elif stage == "RESEARCH":
                             if job.get("environmentError"):
@@ -1567,8 +1568,8 @@ class Scheduler:
                             existing_env = (task.method_dir / "environment/pyproject.toml").is_file()
                             registered = runner.method_env(task.method)
                             if legacy and existing_env and registered:
-                                task.set(phase=Phase.IMPLEMENT, status=Status.READY)
-                                self.change(job_id, stage="IMPLEMENT", environment=registered,
+                                task.set(phase=Phase(advance(State("RESEARCH"), "success").phase), status=Status.READY)
+                                self.change(job_id, stage=advance(State("RESEARCH"), "success").phase, environment=registered,
                                             reason="Reusing the existing valid method environment after resume")
                                 continue
                             task.set(phase=Phase.RESEARCH, status=Status.RUNNING)
@@ -1592,8 +1593,8 @@ class Scheduler:
                             plans = await self.thread(pipeline.evaluation_plan, task)
                             job = self.change(job_id, evaluationPlan=plans)
                             environment = await self.install_environment(job_id, task)
-                            task.set(phase=Phase.IMPLEMENT, status=Status.READY)
-                            self.change(job_id, stage="IMPLEMENT", environment=environment.get("environment"), repairTarget=None,
+                            task.set(phase=Phase(advance(State("RESEARCH"), "success").phase), status=Status.READY)
+                            self.change(job_id, stage=advance(State("RESEARCH"), "success").phase, environment=environment.get("environment"), repairTarget=None,
                                         environmentError=None)
                         else:
                             previous = self.store.get("attempts", job.get("attemptId", ""))
@@ -1608,6 +1609,23 @@ class Scheduler:
                             await self.finish_implementation(job_id, task)
                     finally:
                         await self.release_if_idle(job_id)
+                elif stage == "FAST_PROBE":
+                    resources = ["method:" + task.method, "environment:method_" + task.method,
+                                 "environment:" + workers.relative(task.method_dir / "environment")]
+                    if not self.store.acquire(resources, job_id, mode="write", stage=stage):
+                        self.change(job_id, status="queued", reason="Waiting for method/environment writer")
+                        return
+                    try:
+                        result = await self.thread(fast_probe.run_fast_probe, task)
+                    finally:
+                        await self.release_if_idle(job_id)
+                    action = advance(State("FAST_PROBE"), "success" if result["status"] == "PASS" else "failure")
+                    category = {"ENV_FAILURE": "environment", "MISSING_PARAM": "params"}.get(result["status"], "execution")
+                    findings = [] if result["status"] == "PASS" else [{"category": category, "message": "Fast probe failed", "evidence": [result]}]
+                    task.set(phase=Phase(action.phase), status=Status.READY, fast_probe=result,
+                             evaluation_findings=findings, implementation_errors=findings)
+                    self.change(job_id, stage=action.phase, diagnosticFindings=findings,
+                                evaluationFailed=bool(findings), repairTarget="IMPLEMENT" if findings else None)
                 elif stage == "EVALUATE":
                     await self.evaluate(job, task)
                     return
@@ -1615,23 +1633,34 @@ class Scheduler:
                     if self.route_runtime_failure(job_id, task, job.get("diagnosticFindings", [])):
                         return
                     task.set(phase=Phase.DIAGNOSE, status=Status.RUNNING)
-                    diagnosis = await self.run_worker(job, task, "diagnoser", {"findings": job.get("diagnosticFindings", [])})
+                    findings = job.get("diagnosticFindings", [])
+                    packet = job.get("diagnosticPacket") or pipeline.diagnostic_packet(task, findings)
+                    diagnosis = await self.run_worker(job, task, "diagnoser", {"findings": findings, "diagnostic_packet": packet})
                     diagnostic = self.diagnose(job_id, diagnosis)
                     if self.route_runtime_failure(job_id, task, [diagnostic]):
                         return
                     budget = min(4, int(load()["budget"]["max_repair_rounds"]))
-                    if diagnostic["action"] == "repair" and job.get("repairRounds", 0) < budget:
+                    action = advance(State("DIAGNOSE", job.get("repairRounds", 0), budget,
+                                           bool(job.get("evaluationFailed")), job.get("repairTarget") or
+                                           ("IMPLEMENT" if job.get("evaluationFailed") else "EVALUATE")),
+                                     "repair" if diagnostic["action"] == "repair" else "report_only")
+                    if action.consume_repair:
                         original_findings = job.get("diagnosticFindings") or [diagnostic]
                         if (not any(item.get("category") == "resource" for item in original_findings)
                                 and self.recovery_circuit_open(self.store.get("jobs", job_id), task, original_findings)):
                             return
-                        target = job.get("repairTarget") or "IMPLEMENT"
+                        target = action.phase
                         task.set(phase=Phase(target), status=Status.READY, implementation_errors=[diagnostic], eval=None)
                         if job.get("attemptId"):
                             self.store.update("attempts", job["attemptId"], status="repair_required")
+                        rejected = {item.get("result_key") for item in original_findings
+                                    if item.get("category") == "audit" and item.get("result_key")}
+                        retained = {key: value for key, value in (job.get("datasetResults") or {}).items()
+                                    if key not in rejected}
                         self.change(job_id, stage=target, repairRounds=job.get("repairRounds", 0) + 1,
-                                    evaluation=None, status="queued", repairTarget=None)
-                    elif job.get("evaluationFailed"):
+                                    evaluation=None, status="queued", repairTarget=None, diagnosticPacket=None,
+                                    datasetResults=retained)
+                    elif action.status == "failed":
                         self.fail_job(job_id, "No evidenced repair or repair budget exhausted",
                                       diagnostic["category"], diagnostic.get("evidence"))
                         return
@@ -1639,15 +1668,24 @@ class Scheduler:
                         # Diagnosis concerns the completed dataset. Continue the
                         # configured queue; only evaluate() can establish that
                         # every dataset has finished before entering REPORT.
-                        task.set(phase=Phase.EVALUATE, status=Status.READY)
-                        self.change(job_id, stage="EVALUATE", status="queued")
+                        task.set(phase=Phase(action.phase), status=Status.READY)
+                        self.change(job_id, stage=action.phase, status="queued")
                 elif stage == "REPORT":
+                    findings = await self.thread(pipeline.audit_evaluations, job.get("datasetResults", {}))
+                    if findings:
+                        action = advance(State("REPORT"), "audit_reject")
+                        packet = pipeline.diagnostic_packet(task, findings)
+                        task.set(phase=Phase(action.phase), status=Status.READY, evaluation_findings=findings,
+                                 evaluation_failed=True, diagnostic_packet=packet)
+                        self.change(job_id, stage=action.phase, diagnosticFindings=findings,
+                                    diagnosticPacket=packet, evaluationFailed=True, repairTarget="IMPLEMENT")
+                        continue
                     task.set(phase=Phase.REPORT, status=Status.RUNNING)
                     benchmark = await self.thread(report.finalize, task)
                     manifest = json.loads(benchmark.read_text())
                     await self.cleanup_completed_runtime(job, task)
-                    task.set(phase=Phase.DONE, status=Status.DONE)
-                    self.change(job_id, status="done", stage="DONE", authorized=False,
+                    task.set(phase=Phase(advance(State("REPORT"), "success").phase), status=Status.DONE)
+                    self.change(job_id, status="done", stage=advance(State("REPORT"), "success").phase, authorized=False,
                                 benchmarkRevision=manifest.get("revision"), evaluationTelemetry=None)
                     if job.get("attemptId"):
                         self.store.update("attempts", job["attemptId"], status="done")
@@ -1740,9 +1778,10 @@ class Scheduler:
                 # potentially live training process. Keep exact ownership.
                 self.change(job_id, status="paused", reason=str(error)[:2000], authorized=False, failure=finding)
             elif job.get("taskId") and job.get("stage") in (
-                    "FETCH", "RESEARCH", "IMPLEMENT", "EVALUATE", "REPORT"):
-                task.set(phase=Phase.DIAGNOSE, status=Status.READY, evaluation_findings=[finding])
-                self.change(job_id, stage="DIAGNOSE", status="queued", evaluationFailed=True,
+                    "FETCH", "RESEARCH", "IMPLEMENT", "FAST_PROBE", "EVALUATE", "REPORT"):
+                action = advance(State(job["stage"]), "failure")
+                task.set(phase=Phase(action.phase), status=Status.READY, evaluation_findings=[finding])
+                self.change(job_id, stage=action.phase, status="queued", evaluationFailed=True,
                             diagnosticFindings=[finding], failure=finding, repairTarget=job["stage"] if job["stage"] in (
                                 "FETCH", "RESEARCH", "REPORT") else "IMPLEMENT")
             else:
@@ -1878,7 +1917,7 @@ class Scheduler:
             selected_plan, selected_dataset = plans[0], None
         remaining = [dataset for plan, dataset in pending if plan == selected_plan]
         if not pending and not job.get("evaluation"):
-            self.change(job_id, stage="REPORT", evaluation=None, status="queued")
+            self.change(job_id, stage=advance(State("EVALUATE"), "success").phase, evaluation=None, status="queued")
             return
         if not job.get("evaluation"):
             started = job.get("gpuWaitStartedAt")
@@ -2107,14 +2146,15 @@ class Scheduler:
                             if v.get("status") in ("success", "failed") or runner.publication_failure(v)}
                 findings = [interruption["finding"], *(
                     pipeline.evaluation_findings({**state, "datasets": failures}) if failures else [])]
-        next_stage = "DIAGNOSE" if findings else "REPORT" if all(
-            results.get(self.result_key(plan, dataset, plans), {}).get("status") == "success"
-            for plan in plans for dataset in plan["datasets"]) else "EVALUATE"
+        complete = all(results.get(self.result_key(plan, dataset, plans), {}).get("status") == "success"
+                       for plan in plans for dataset in plan["datasets"])
+        next_stage = (advance(State("EVALUATE"), "failure").phase if findings else
+                      advance(State("EVALUATE"), "success").phase if complete else "EVALUATE")
         # Results, the completed attempt and lease release are one durable
         # transition. A crash cannot clear ownership before recording success.
         with self.store.transaction():
             self.change(job_id, stage=next_stage, datasetResults=results, evaluation=None,
-                        resources=[], evaluationLaunching=False, diagnosticFindings=findings, progressInterruption=None,
+                        resources=[], evaluationLaunching=False, diagnosticFindings=findings, diagnosticPacket=None, progressInterruption=None,
                         lastEvaluationResources=info.get("resources", {}),
                         evaluationFailed=not state.get("done"), status="queued", readySince=time.time(),
                         repairTarget="IMPLEMENT" if findings else None,

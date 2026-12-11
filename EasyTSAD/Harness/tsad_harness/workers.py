@@ -15,6 +15,7 @@ from urllib.parse import urlsplit
 import yaml
 
 from .config import ROOT, HarnessError
+from .diagnostic import DiagnosticPacket, packet_from_findings
 from .skill_loader import load_skill
 
 
@@ -87,6 +88,14 @@ def is_write_allowed(task, role: str, path: Path) -> bool:
 
 def prompt(task, role: str, context: dict | None = None) -> str:
     guidance = ""
+    context = dict(context or {})
+    if role == "diagnoser":
+        supplied = context.get("diagnostic_packet")
+        packet = (DiagnosticPacket(**supplied) if isinstance(supplied, dict) else supplied)
+        if packet is None:
+            findings = context.get("findings") or context.get("implementation_errors") or []
+            packet = packet_from_findings(findings, [relative(p) for p in write_paths(task, role)])
+        context["diagnostic_packet"] = packet.as_dict()
     source = layout(task)["source"]
     if role != "fetcher" and source.is_file():
         with contextlib.suppress(HarnessError, OSError, ValueError):
@@ -108,13 +117,7 @@ def prompt(task, role: str, context: dict | None = None) -> str:
         guidance += (
             load_skill("fragments/worker-1.md"))
     if role == "diagnoser":
-        findings = (context or {}).get("findings") or []
-        categories = {item.get("category") for item in findings if isinstance(item, dict)}
-        skill = ("diagnose-env" if "environment" in categories else
-                 "diagnose-params" if categories & {"params", "parameters"} else
-                 "diagnose-audit" if categories & {"audit", "fidelity"} else "diagnose-code")
-        if skill != "diagnose-code":
-            guidance += load_skill(skill + "/SKILL.md") + "\n"
+        guidance += load_skill(packet.skill + "/SKILL.md") + "\n"
         guidance += load_skill("fragments/worker-2.md")
     compatibility = ""
     if role in ("fetcher", "interface"):
@@ -123,7 +126,7 @@ def prompt(task, role: str, context: dict | None = None) -> str:
         compatibility = (
             requirement
             + load_skill("fragments/worker-4.md"))
-    return (guidance + f"You are the TSAD {role} worker. {role_prompt(role)}\n" + compatibility
+    return (guidance + f"You are the TSAD {role} worker. {role_prompt(role) if role != 'diagnoser' else ''}\n" + compatibility
             + load_skill("fragments/worker-5.md")
             + json.dumps({"method": task.method, "task": relative(task.dir),
                           "method_dir": relative(task.method_dir),

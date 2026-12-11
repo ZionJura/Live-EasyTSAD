@@ -35,6 +35,7 @@ from enum import Enum
 from pathlib import Path
 
 from .config import ROOT, HarnessError, load
+from .domain import State, advance, normalize_phase
 
 ID_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,63}$")   # must be a valid EasyTSAD class name
 
@@ -43,6 +44,7 @@ class Phase(str, Enum):
     FETCH = "FETCH"
     RESEARCH = "RESEARCH"
     IMPLEMENT = "IMPLEMENT"
+    FAST_PROBE = "FAST_PROBE"
     EVALUATE = "EVALUATE"
     DIAGNOSE = "DIAGNOSE"      # entered only for execution failures or abnormal output
     REPORT = "REPORT"
@@ -52,14 +54,10 @@ class Phase(str, Enum):
 
     @property
     def next(self) -> "Phase":
-        if self is Phase.EVIDENCE:
-            return Phase.RESEARCH
-        if self is Phase.SMOKE:
-            return Phase.EVALUATE
-        if self is Phase.DIAGNOSE:
-            return Phase.IMPLEMENT
-        order = [Phase.FETCH, Phase.RESEARCH, Phase.IMPLEMENT, Phase.EVALUATE, Phase.REPORT, Phase.DONE]
-        return order[min(order.index(self) + 1, len(order) - 1)]
+        if self in (Phase.EVIDENCE, Phase.SMOKE):
+            return Phase(normalize_phase(self.value))
+        event = "repair" if self is Phase.DIAGNOSE else "success"
+        return Phase(advance(State(self.value), event).phase)
 
 
 AGENT_PHASES = (Phase.FETCH, Phase.RESEARCH, Phase.IMPLEMENT, Phase.DIAGNOSE)
@@ -162,7 +160,9 @@ class Task:
             raise HarnessError(f"no task {task_id!r} in {d.parent}")
         with open(d / "task.toml", "rb") as f:
             spec = tomllib.load(f)
-        return cls(d, spec, json.loads((d / "state.json").read_text()))
+        state = json.loads((d / "state.json").read_text())
+        state["phase"] = normalize_phase(state["phase"])
+        return cls(d, spec, state)
 
     @staticmethod
     def all() -> list["Task"]:
@@ -218,6 +218,7 @@ class Task:
     def reload(self) -> "Task":
         """Re-read state.json (the MCP tool server or another CLI process may have written it)."""
         self.state = json.loads((self.dir / "state.json").read_text())
+        self.state["phase"] = normalize_phase(self.state["phase"])
         return self
 
     def save(self) -> None:

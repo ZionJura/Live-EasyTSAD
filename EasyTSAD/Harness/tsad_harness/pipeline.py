@@ -14,7 +14,9 @@ from pathlib import Path
 
 from LiveLeaderBoard.pipeline.dataset_variants import PSM_VARIANT, variant_metadata
 
-from . import papers, report, runner, workers
+from . import papers, report, runner, workers, fast_probe
+from .domain import State, advance
+from .diagnostic import packet_from_findings
 from .agent import run_agent
 from .config import HarnessError, ROOT, load
 from .task import Phase, Status, Task, now
@@ -422,6 +424,33 @@ def evaluation_findings(state: dict) -> list[dict]:
     return findings
 
 
+def audit_evaluations(results: dict) -> list[dict]:
+    """Read-only audit of retained evaluation manifests before publication."""
+    from .verify import audit
+    findings = []
+    for name, result in (results or {}).items():
+        if not isinstance(result, dict) or result.get("status") != "success" or not result.get("manifest"):
+            continue  # Legacy and fixture results may have no retained manifest.
+        path = (ROOT / result["manifest"]).resolve()
+        if not path.is_relative_to(ROOT.resolve()):
+            findings.append({"category": "audit", "result_key": name, "message": f"{name}: manifest outside repository",
+                             "evidence": [{"error": "Manifest path is outside repository"}]})
+            continue
+        outcome = audit(path)
+        # Benchmark verification reports overall incomplete until metric
+        # recomputation exists; use its independent integrity verdict here.
+        verdict = outcome.get("integrity_status", outcome.get("status"))
+        if verdict not in {"passed", "partial"}:
+            findings.append({"category": "audit", "result_key": name, "message": f"{name}: audit {verdict}",
+                             "evidence": [{"file": str(path.relative_to(ROOT.resolve())),
+                                           "error": "; ".join(outcome.get("issues") or [])}]})
+    return findings
+
+
+def diagnostic_packet(task, findings):
+    return packet_from_findings(findings, [workers.relative(p) for p in workers.write_paths(task, "diagnoser")]).as_dict()
+
+
 def _call(task: Task, role: str, context=None):
     retries = int(load()["budget"].get("max_transient_resumes", 3))
     for attempt in range(retries + 1):
@@ -438,11 +467,13 @@ def _agent_phase(task: Task, phase: Phase):
     workers.validate(task, "implementer")
     check = runner.check_method(task)
     if not check.get("ok"):
-        task.set(phase=Phase.DIAGNOSE, status=Status.READY,
-                 implementation_errors=[json.dumps(check, ensure_ascii=False)])
+        finding = {"category": failure_category(check.get("error", ""), task.method),
+                   "message": "Method import failed", "evidence": [check]}
+        task.set(phase=Phase(advance(State("IMPLEMENT"), "failure").phase), status=Status.READY,
+                 implementation_errors=[check], evaluation_findings=[finding])
         return
     snapshot_implementation(task)
-    task.set(phase=Phase.EVALUATE, status=Status.READY, eval=None)
+    task.set(phase=Phase(advance(State("IMPLEMENT"), "success").phase), status=Status.READY, eval=None)
 
 
 def step(task: Task, *, gpus: str | None = None) -> None:
@@ -457,16 +488,23 @@ def step(task: Task, *, gpus: str | None = None) -> None:
             if not use_supplied_source(task, meta):
                 _call(task, "fetcher", {"paper_metadata": meta})
         prepare_source(task)
-        task.set(phase=Phase.RESEARCH, status=Status.READY)
+        task.set(phase=Phase(advance(State("FETCH"), "success").phase), status=Status.READY)
     elif phase in (Phase.RESEARCH, Phase.EVIDENCE):
         with ThreadPoolExecutor(max_workers=3) as pool:
             futures = [pool.submit(_call, task, role) for role in ("hyperparameters", "interface", "environment")]
             for future in futures:
                 future.result()
         install_environment(task)
-        task.set(phase=Phase.IMPLEMENT, status=Status.READY)
+        task.set(phase=Phase(advance(State("RESEARCH"), "success").phase), status=Status.READY)
     elif phase is Phase.IMPLEMENT:
         _agent_phase(task, phase)
+    elif phase is Phase.FAST_PROBE:
+        result = fast_probe.run_fast_probe(task)
+        action = advance(State("FAST_PROBE"), "success" if result["status"] == "PASS" else "failure")
+        category = {"ENV_FAILURE": "environment", "MISSING_PARAM": "params"}.get(result["status"], "execution")
+        findings = [] if result["status"] == "PASS" else [{"category": category, "message": "Fast probe failed", "evidence": [result]}]
+        task.set(phase=Phase(action.phase), status=Status.READY, fast_probe=result,
+                 evaluation_findings=findings, implementation_errors=findings, diagnostic_packet=None)
     elif phase is Phase.SMOKE:
         task.set(phase=Phase.EVALUATE, status=Status.READY)
     elif phase is Phase.EVALUATE:
@@ -484,25 +522,37 @@ def step(task: Task, *, gpus: str | None = None) -> None:
         if state.get("running"):
             return
         findings = evaluation_findings(state)
-        task.set(phase=Phase.DIAGNOSE if findings else Phase.REPORT, status=Status.READY,
-                 evaluation_findings=findings, evaluation_failed=not state.get("done"), eval=None)
+        action = advance(State("EVALUATE"), "failure" if findings else "success")
+        task.set(phase=Phase(action.phase), status=Status.READY,
+                 evaluation_findings=findings, evaluation_failed=not state.get("done"),
+                 audit_results=state.get("datasets", {}), diagnostic_packet=None, eval=None)
     elif phase is Phase.DIAGNOSE:
         diagnosis = _call(task, "diagnoser", {"findings": task.state.get("evaluation_findings"),
-                                             "implementation_errors": task.state.get("implementation_errors")})
+                                             "implementation_errors": task.state.get("implementation_errors"),
+                                             "diagnostic_packet": task.state.get("diagnostic_packet")})
         diagnostic_path = task.method_dir / "reproduction/diagnostics.jsonl"
         with open(diagnostic_path, "a") as stream:
             stream.write(json.dumps({"at": now(), **diagnosis}, ensure_ascii=False) + "\n")
         repairs = task.counter("eval_repairs")
-        if diagnosis["action"] == "repair" and repairs < min(4, int(load()["budget"]["max_repair_rounds"])):
+        action = advance(State("DIAGNOSE", repairs, int(load()["budget"]["max_repair_rounds"]),
+                               bool(task.state.get("evaluation_failed") or task.state.get("implementation_errors"))),
+                         "repair" if diagnosis["action"] == "repair" else "report_only")
+        if action.consume_repair:
             task.bump("eval_repairs")
-            task.set(phase=Phase.IMPLEMENT, status=Status.READY, implementation_errors=[diagnosis])
-        elif task.state.get("evaluation_failed") or task.state.get("implementation_errors"):
+            task.set(phase=Phase(action.phase), status=Status.READY, implementation_errors=[diagnosis])
+        elif action.status == "failed":
             task.set(status=Status.FAILED, reason="No evidenced repair or repair budget exhausted")
         else:
-            task.set(phase=Phase.REPORT, status=Status.READY)
+            task.set(phase=Phase(action.phase), status=Status.READY)
     elif phase is Phase.REPORT:
+        findings = audit_evaluations(task.state.get("audit_results", {}))
+        if findings:
+            action = advance(State("REPORT"), "audit_reject")
+            task.set(phase=Phase(action.phase), status=Status.READY, evaluation_findings=findings,
+                     evaluation_failed=True, diagnostic_packet=diagnostic_packet(task, findings))
+            return
         benchmark = report.finalize(task)
-        task.set(phase=Phase.DONE, status=Status.DONE, report=workers.relative(task.method_dir / "README.md"),
+        task.set(phase=Phase(advance(State("REPORT"), "success").phase), status=Status.DONE, report=workers.relative(task.method_dir / "README.md"),
                  benchmark=workers.relative(Path(benchmark)))
 
 
