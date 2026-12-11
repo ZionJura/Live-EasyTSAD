@@ -415,6 +415,8 @@ def audit_dual_gate(directory: Path, *, allow_injected_callbacks: bool = False) 
         if not allow_injected_callbacks:
             raise incomplete('injected callback execution is only allowed in explicit test mode')
     elif mode == 'bound_subprocess':
+        if binding.get('execution_mode') != mode:
+            raise AuditError('dynamic execution mode binding mismatch')
         entries = object_value(manifest.get('dynamic_sources'), 'dynamic sources')
         for role in ('official', 'reproduced'):
             entry = entries.get(role)
@@ -423,6 +425,11 @@ def audit_dual_gate(directory: Path, *, allow_injected_callbacks: bool = False) 
                 raise AuditError(f'{role} dynamic source is outside its static source')
             if binding.get(role + '_source_path') != entry or entry not in files or files[entry] != binding.get(role + '_source_sha256'):
                 raise AuditError(f'{role} dynamic source SHA-256 does not match manifest')
+        for role, entry in (manifest.get('dynamic_adapters') or {}).items():
+            relative_path(entry, f'{role} adapter')
+            key = 'adapter_sha256' if role == 'official' else 'reproduced_adapter_sha256'
+            if entry not in files or files[entry] != binding.get(key):
+                raise AuditError(f'{role} adapter SHA-256 does not match manifest')
     else:
         raise incomplete('dynamic execution mode is not bound')
     traces = dynamic_report['traces']

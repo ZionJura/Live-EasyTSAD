@@ -65,6 +65,7 @@ def test_cache_hit_does_not_spawn(tmp_path, monkeypatch):
     monkeypatch.setattr(fast_probe.runner, '_registry', lambda: {'method_Example': {'project': str(tmp_path / 'environment')}})
     monkeypatch.setattr(fast_probe.runner, 'source_hash', lambda _: 'hash')
     monkeypatch.setattr(fast_probe, 'load', lambda: SimpleNamespace(network_env=lambda: {}))
+    monkeypatch.setattr(fast_probe, '_interpreter_version', lambda _: 'Python test')
     process = Mock(return_value=Mock(communicate=Mock(return_value=(fast_probe._MARKER + json.dumps({'status': 'PASS'}) + '\n', None))))
     monkeypatch.setattr(fast_probe.subprocess, 'Popen', process)
     assert fast_probe.run_fast_probe(task, cache_dir=tmp_path / 'cache')['cached'] is False

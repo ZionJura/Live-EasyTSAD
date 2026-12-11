@@ -5,6 +5,7 @@ import hashlib
 import json
 import subprocess
 import sys
+import os
 from pathlib import Path
 import numpy as np
 
@@ -61,8 +62,8 @@ def trace_match(official, reproduced, positions):
 
 # The child hashes the exact bytes it compiles; it does not import a module by name.
 _CHILD = r'''
-import contextlib, hashlib, json, sys, types
-path, expected = sys.argv[1:]
+import contextlib, hashlib, json, sys, types, os, random
+path, expected, bridge, bridge_hash, mode, method_name, params_json = sys.argv[1:]
 raw = open(path, "rb").read()
 if hashlib.sha256(raw).hexdigest() != expected:
     raise ValueError("bound source SHA-256 mismatch")
@@ -70,19 +71,65 @@ module = types.ModuleType("bound_probe")
 module.__file__ = path
 sys.modules[module.__name__] = module
 sys.path.insert(0, __import__("os").path.dirname(path))
+if mode == 'base_method':
+    import EasyTSAD.DataFactory
+    import EasyTSAD.Methods
+    package_name = 'EasyTSAD.Methods.' + method_name
+    package = types.ModuleType(package_name)
+    package.__path__ = [os.path.dirname(path)]
+    package.__package__ = package_name
+    sys.modules[package_name] = package
+    module.__package__ = package_name
 with contextlib.redirect_stdout(sys.stderr):
     exec(compile(raw, path, "exec"), module.__dict__)
     probe = json.load(sys.stdin)
-    result = module.score(probe["values"])
+    random.seed(probe['seed'])
+    try:
+        import numpy as np
+        np.random.seed(probe['seed'])
+        import torch
+        torch.manual_seed(probe['seed'])
+        torch.set_num_threads(1)
+    except ImportError:
+        pass
+    if bridge:
+        bridge_raw = open(bridge, 'rb').read()
+        if hashlib.sha256(bridge_raw).hexdigest() != bridge_hash:
+            raise ValueError('bound adapter SHA-256 mismatch')
+        adapter = types.ModuleType('bound_adapter')
+        adapter.__file__ = bridge
+        exec(compile(bridge_raw, bridge, 'exec'), adapter.__dict__)
+        result = adapter.score(module, probe)
+    elif mode == 'base_method':
+        from EasyTSAD.DataFactory import TSData
+        values = np.asarray(probe['values'])
+        train = np.asarray(probe.get('train', probe['values']))
+        labels = np.zeros(len(values), dtype=int)
+        data = TSData(train, train.copy(), values, np.zeros(len(train), dtype=int), np.zeros(len(train), dtype=int), labels, {})
+        obj = getattr(module, method_name)(json.loads(params_json))
+        obj.train_valid_phase(data)
+        obj.test_phase(data)
+        result = obj.anomaly_score()
+    else:
+        result = module.score(probe["values"])
     if hasattr(result, "tolist"):
         result = result.tolist()
 print(json.dumps({"scores": result}, allow_nan=False))
 '''
 
 
-def verify_dynamic(official, reproduced, seed=42, length=256):
+def verify_dynamic(official, reproduced, seed=42, length=256, *, official_python=None, reproduced_python=None,
+                   official_adapter_path=None, reproduced_adapter_path=None, probe_data=None,
+                   official_mode='score', reproduced_mode='score', official_method=None, reproduced_method=None,
+                   official_params=None, reproduced_params=None):
     """Execute source files exposing score(values); callables are test-only evidence."""
     probe = probe_input(seed, length)
+    if probe_data is not None:
+        train, test = probe_data
+        probe['train'] = np.asarray(train).tolist()
+        probe['values'] = np.asarray(test).tolist()
+        length = len(probe['values'])
+        probe['anomaly_positions'] = []
     raw = json.dumps(probe, sort_keys=True, separators=(',', ':'), allow_nan=False).encode()
     modes = ['injected_callback' if callable(item) else 'bound_subprocess' for item in (official, reproduced)]
     if modes[0] != modes[1]:
@@ -98,12 +145,25 @@ def verify_dynamic(official, reproduced, seed=42, length=256):
             if not path.is_file():
                 raise ValueError(f'{role} source must be a file')
             hashes[role] = hashlib.sha256(path.read_bytes()).hexdigest()
-            result = subprocess.run([sys.executable, '-I', '-B', '-c', _CHILD, str(path), hashes[role]],
-                                    input=raw, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120, check=False)
+            bridge = official_adapter_path if role == 'official' else reproduced_adapter_path
+            bridge_path = Path(bridge).resolve(strict=True) if bridge else None
+            bridge_hash = hashlib.sha256(bridge_path.read_bytes()).hexdigest() if bridge_path else ''
+            interpreter = (official_python if role == 'official' else reproduced_python) or sys.executable
+            mode_name = official_mode if role == 'official' else reproduced_mode
+            method = (official_method if role == 'official' else reproduced_method) or path.stem
+            params = (official_params if role == 'official' else reproduced_params) or {}
+            env = {**os.environ, 'CUDA_VISIBLE_DEVICES': '', 'PYTHONDONTWRITEBYTECODE': '1', 'OMP_NUM_THREADS': '1', 'MKL_NUM_THREADS': '1'}
+            env['PYTHONPATH'] = str(Path(__file__).resolve().parents[3])
+            result = subprocess.run([str(interpreter), '-B', '-c', _CHILD, str(path), hashes[role],
+                                     str(bridge_path or ''), bridge_hash, mode_name, method, json.dumps(params)],
+                                    input=raw, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120, check=False, env=env)
             if result.returncode:
                 raise ValueError(f'{role} probe failed: {result.stderr.decode(errors="replace")[-1000:]}')
             if hashlib.sha256(path.read_bytes()).hexdigest() != hashes[role]:
                 raise ValueError(f'{role} source changed during execution')
+            if bridge_path and hashlib.sha256(bridge_path.read_bytes()).hexdigest() != bridge_hash:
+                raise ValueError(f'{role} adapter changed during execution')
+            hashes[role + '_adapter'] = bridge_hash or None
             value = json.loads(result.stdout)
         traces[role] = value['scores'] if isinstance(value, dict) else value
         runs[role + '_run'] = {'status': 'passed', 'returncode': 0}
@@ -118,7 +178,10 @@ def verify_dynamic(official, reproduced, seed=42, length=256):
             'probe_config_validation': {'status': 'passed'}, 'probe_output_validation': {'status': 'passed'},
             'dynamic_input_binding': {'status': 'passed', 'sha256': probe_hash, 'probe_input_sha256': probe_hash,
                                       'official_source_sha256': hashes['official'],
-                                      'reproduced_source_sha256': hashes['reproduced'], 'probe': probe},
+                                      'reproduced_source_sha256': hashes['reproduced'],
+                                      'adapter_sha256': hashes.get('official_adapter'),
+                                      'reproduced_adapter_sha256': hashes.get('reproduced_adapter'),
+                                      'execution_mode': mode, 'probe': probe},
             'trace_match': match, 'traces': traces, 'evidence_coverage': 1.0,
             'continuous_dynamic_score': {'basis': 'paired_trace_match', 'coverage': 1.0, 'evidence_coverage': 1.0,
                                          'components': components, 'formal_dynamic_score': score, 'score_valid': True}}

@@ -108,7 +108,8 @@ def main() -> int:
 
 def run_dual_gate_audit(official_source, reproduced_source, output_dir, official_probe=None, reproduced_probe=None,
                         *, config=None, infra_patches=None, seed=42, length=256, total_threshold=80,
-                        min_static=None, min_dynamic=None, llm_review=None, allow_injected_callbacks=False):
+                        min_static=None, min_dynamic=None, llm_review=None, allow_injected_callbacks=False,
+                        **dynamic_options):
     """Snapshot sources, execute score(values) in isolated subprocesses, and audit evidence.
 
     Directory sources require an entry path via the corresponding probe argument.
@@ -158,6 +159,14 @@ def run_dual_gate_audit(official_source, reproduced_source, output_dir, official
             if not Path(path).is_file():
                 raise ValueError(f'{role} file does not exist')
             paths[f'inputs/{role}/{Path(path).name}'] = Path(path)
+    adapters = {}
+    for role in ('official', 'reproduced'):
+        key = role + '_adapter_path'
+        if dynamic_options.get(key):
+            adapter = Path(dynamic_options[key]).resolve(strict=True)
+            name = f'inputs/adapters/{role}/{adapter.name}'
+            adapters[role] = name
+            paths[name] = adapter
     for name, source in paths.items():
         dest = output / name
         dest.parent.mkdir(parents=True, exist_ok=True)
@@ -170,8 +179,13 @@ def run_dual_gate_audit(official_source, reproduced_source, output_dir, official
                            output / static_inputs['config'] if config else None,
                            output / static_inputs['infra_patches'] if infra_patches and 'infra_patches' in static_inputs else None,
                            llm_review)
+    static_path = output / 'verify/static_verification.json'
+    static_path.parent.mkdir(parents=True, exist_ok=True)
+    static_path.write_text(json.dumps(static, indent=2, sort_keys=True, allow_nan=False) + '\n')
+    for role, name in adapters.items():
+        dynamic_options[role + '_adapter_path'] = output / name
     dynamic = verify_dynamic(*(probes[role] if callable(probes[role]) else output / entries[role]
-                               for role in ('official', 'reproduced')), seed=seed, length=length)
+                               for role in ('official', 'reproduced')), seed=seed, length=length, **dynamic_options)
     for role, entry in entries.items():
         dynamic['dynamic_input_binding'][role + '_source_path'] = entry
     if not static['score_valid'] or not dynamic['score_valid']:
@@ -188,6 +202,7 @@ def run_dual_gate_audit(official_source, reproduced_source, output_dir, official
         path.write_text(json.dumps(value, indent=2, sort_keys=True, allow_nan=False) + '\n')
     names = list(documents) + list(paths)
     manifest = {'schema_version': 1, 'static_inputs': static_inputs, 'dynamic_sources': entries,
+                'dynamic_adapters': adapters,
                 'files': {name: hashlib.sha256((output / name).read_bytes()).hexdigest() for name in names}}
     (output / 'dual_gate_manifest.json').write_text(json.dumps(manifest, indent=2, sort_keys=True) + '\n')
     return audit_dual_gate(output, allow_injected_callbacks=allow_injected_callbacks)

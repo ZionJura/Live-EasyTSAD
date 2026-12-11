@@ -14,6 +14,7 @@ import re
 import signal
 import shutil
 import sqlite3
+import subprocess
 import time
 import threading
 from pathlib import Path
@@ -168,7 +169,22 @@ class Scheduler:
         """Run the paired audit and route a rejected result to diagnosis."""
         from .verify import run_dual_gate_audit
         output = Path(audit_options['output_dir'])
-        outcome = run_dual_gate_audit(**audit_options)
+        try:
+            outcome = run_dual_gate_audit(**audit_options)
+        except Exception as error:
+            detail = f'{type(error).__name__}: {error}'
+            category = ('environment' if isinstance(error, (OSError, TimeoutError, subprocess.TimeoutExpired))
+                        or any(s in detail.lower() for s in ('modulenotfounderror', 'importerror', 'no such file', 'timed out'))
+                        else 'code_error')
+            findings = [{'category': category, 'message': 'Reproduce gate execution failed',
+                         'evidence': [{'file': str(output), 'error': detail}]}]
+            packet = pipeline.diagnostic_packet(task, findings)
+            self.change(job['id'], stage='DIAGNOSE', status='queued', authorized=True,
+                        diagnosticFindings=findings, diagnosticPacket=packet, evaluationFailed=True,
+                        repairTarget='IMPLEMENT', reason='Reproduce gate execution failed')
+            task.set(phase=Phase.DIAGNOSE, status=Status.READY, evaluation_findings=findings,
+                     diagnostic_packet=packet)
+            return {'passed': False, 'status': 'failed', 'issues': [detail], 'diagnostic_packet': packet}
         if not outcome['passed']:
             static = json.loads((output / 'verify/static_verification.json').read_text())
             dynamic = json.loads((output / 'verify/behavioral_verification.json').read_text())
@@ -182,6 +198,8 @@ class Scheduler:
                         evaluationFailed=True, repairTarget='IMPLEMENT', reason='Reproduce gate rejected')
             task.set(phase=Phase.DIAGNOSE, status=Status.READY, evaluation_findings=findings,
                      diagnostic_packet=packet)
+        else:
+            self.memory_distill(job, task, 'audit_pass', outcome, 'AUDIT')
         return outcome
 
     async def start(self):
