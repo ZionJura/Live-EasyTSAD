@@ -50,6 +50,8 @@ class Store:
                 PRIMARY KEY(kind,id));
             CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY AUTOINCREMENT,
                 at TEXT NOT NULL, type TEXT NOT NULL, body TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS progress_snapshots(job_id TEXT, type TEXT, seq INTEGER NOT NULL,
+                PRIMARY KEY(job_id, type));
             CREATE TABLE IF NOT EXISTS requests(id TEXT PRIMARY KEY, operation TEXT NOT NULL,
                 input TEXT NOT NULL, result TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS leases(resource TEXT NOT NULL, owner TEXT NOT NULL,
@@ -138,16 +140,33 @@ class Store:
         """CAS-style worker write: user pause/cancel always wins stale worker updates."""
         with self.lock:
             current = self.get(kind, key)
-            if not current or current.get("status") in ("paused", "cancelled", "failed", "done"):
+            if not current or current.get("status") in ("paused", "cancelled", "failed", "done", "blocked"):
                 return None
             return self.put(kind, {**current, **fields})
 
-    def event(self, event_type: str, **data) -> int:
+    def event(self, event_type: str, *, coalesce: bool = False, **data) -> int:
         data = _compact_event(data)
+        if coalesce and (event_type not in {"job.progress", "experiment.method_progress"} or not data.get("jobId")):
+            raise ValueError("Only job-scoped intermediate progress can be coalesced")
+        payload = json.dumps(data, ensure_ascii=False, default=str, allow_nan=False)
         with self.lock:
-            cur = self.db.execute("INSERT INTO events(at,type,body) VALUES(?,?,?)",
-                                  (now(), event_type, json.dumps(data, ensure_ascii=False, default=str, allow_nan=False)))
-            return cur.lastrowid
+            self.db.execute("SAVEPOINT event_write")
+            try:
+                if coalesce:
+                    old = self.db.execute("SELECT seq FROM progress_snapshots WHERE job_id=? AND type=?",
+                                          (data["jobId"], event_type)).fetchone()
+                    if old:
+                        self.db.execute("DELETE FROM events WHERE seq=?", (old[0],))
+                cur = self.db.execute("INSERT INTO events(at,type,body) VALUES(?,?,?)", (now(), event_type, payload))
+                if coalesce:
+                    self.db.execute("INSERT OR REPLACE INTO progress_snapshots VALUES(?,?,?)",
+                                    (data["jobId"], event_type, cur.lastrowid))
+                self.db.execute("RELEASE event_write")
+                return cur.lastrowid
+            except BaseException:
+                self.db.execute("ROLLBACK TO event_write")
+                self.db.execute("RELEASE event_write")
+                raise
 
     def events(self, after: int = 0, limit: int = 300) -> list[dict]:
         with self.lock:

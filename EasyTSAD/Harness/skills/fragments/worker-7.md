@@ -1,0 +1,1 @@
+adapter.yaml is a mapping with nonempty source, target and align sections and the compatibility object described below. Provenance may accompany the relevant entries. The sections may be descriptive mappings or text; no undocumented callable, adapter base class or additional format is required.

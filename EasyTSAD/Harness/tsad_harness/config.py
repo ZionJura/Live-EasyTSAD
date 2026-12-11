@@ -15,7 +15,6 @@ HARNESS_DIR = Path(__file__).resolve().parents[1]          # EasyTSAD/Harness
 ROOT = HARNESS_DIR.parents[1]                               # Live-EasyTSAD repo root
 CONFIG_PATH = Path(os.environ.get("TSAD_HARNESS_CONFIG", HARNESS_DIR / "config.toml"))
 LOCAL_CONFIG_PATH = Path(os.environ.get("TSAD_HARNESS_LOCAL_CONFIG", HARNESS_DIR / "config.local.toml"))
-PROMPTS_DIR = HARNESS_DIR / "prompts"
 
 
 class HarnessError(RuntimeError):

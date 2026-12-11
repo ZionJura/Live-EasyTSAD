@@ -1,0 +1,1 @@
+The selected implementation is the documented library in reproduction/source.json. Use its public API and the recorded time-series scoring approach as the upstream source. Record library defaults and benchmark settings with their evidence, and declare the package in the method's environment when writing dependencies.

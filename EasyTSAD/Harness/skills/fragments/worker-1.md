@@ -1,0 +1,1 @@
+Attach EasyTSAD.Runtime.Progress.progress_iter or report_progress to real completed batches, iterations and other available units. Give the total when known and the epoch when counts reset. Name the boundaries of any fitting or scoring call without a progress callback.

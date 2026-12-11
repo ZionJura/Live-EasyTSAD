@@ -1,0 +1,1 @@
+config.toml uses [Model_Params.Default] for official parameter values; optional [Data_Params] declares preprocessing only when required by the official method. hyperparameters.json records parameter values, origins and uncertainty; provenance may be nested with each parameter and has no fixed layout. Do not copy another method's values or add dataset-specific tuning.

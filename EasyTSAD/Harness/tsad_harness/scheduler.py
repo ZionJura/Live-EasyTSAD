@@ -18,10 +18,15 @@ import time
 import threading
 from pathlib import Path
 
-from . import agent, environments, model_transport, papers, pipeline, report, runner, telemetry, workers
+from . import agent, environments, guard, model_transport, papers, pipeline, report, runner, telemetry, workers
 from .config import ROOT, GPUSelectionError, HarnessError, load
 from .store import Store, identity
+from .skill_loader import load_skill
 from .task import Phase, Status, Task, now
+
+
+class GuardViolation(HarnessError):
+    pass
 
 
 MAX_RUNTIME_RETRIES = 5
@@ -483,7 +488,7 @@ class Scheduler:
                     raise HarnessError(f"No evaluation plan supports schema {schema}")
             job.update(backfillRequested=True, backfillSchema=schema, datasetResults={}, resultsRecovered=False,
                        legacy=False)
-            if job.get("status") in ("done", "failed", "paused", "cancelled"):
+            if job.get("status") in ("done", "failed", "paused", "cancelled", "blocked"):
                 job.update(status="queued", authorized=True, reason="", nextRunAt=0, until=None,
                            environmentRepairs=0, environmentRecovery=None, gpuWaitStartedAt=None,
                            gpuFeedback=None, publicationRecovery=None, terminalFailure=None, repairRounds=0,
@@ -830,8 +835,15 @@ class Scheduler:
 
     async def run_worker(self, job, task, role, context=None, *, read_only=False, message=None):
         async with self.session_locks.setdefault((job["id"], role), asyncio.Lock()):
+            async with self.session_locks.setdefault((job["id"], "guard-baseline"), asyncio.Lock()):
+                await self.thread(guard.baseline, task)
             async with self.model_slots:
-                return await self._run_worker(job, task, role, context, read_only=read_only, message=message)
+                try:
+                    return await self._run_worker(job, task, role, context, read_only=read_only, message=message)
+                finally:
+                    changes = await self.thread(guard.check, task)
+                    if changes:
+                        raise GuardViolation(guard.restore_hint(changes, task.id))
 
     async def _run_worker(self, job, task, role, context=None, *, read_only=False, message=None):
         slot = role + ":chat" if read_only else role
@@ -890,13 +902,10 @@ class Scheduler:
         if handoff_error:
             prompts += (
                 "\nYour previous handoff could not be read by the controller: " + handoff_error
-                + "\nCorrect only the assigned handoff using the source already inspected, publish it "
-                "and stop. Do not investigate the algorithm or Harness internals again.\n")
+                + load_skill("fragments/scheduler-2.md"))
         if previous.get("reason") == "max-tokens":
             prompts += (
-                "\nThe previous response hit its output limit. Continue from the source already inspected "
-                "in this session; do not restart the investigation. Publish a concise version of the "
-                "assigned deliverable now, recording any unresolved detail in it, then stop.\n")
+                load_skill("fragments/scheduler-0.md"))
         recovery = dict((current_job.get("workerRecovery") or {}).get(role) or {})
         if recovery.get("stageToken") != token:
             recovery = {"stageToken": token, "outputLimits": 0, "noProgress": 0, "freshSessions": 0}
@@ -918,9 +927,9 @@ class Scheduler:
             self.store.update("jobs", job["id"], workerRecovery={**(current_job.get("workerRecovery") or {}), role: recovery})
             task.log("worker/recovery", role=role, action="fresh_session", previous_session=previous.get("sessionId"),
                      max_output_tokens=output_tokens, existing_files=list(before))
-            prompts += "\nContinue the integration from the existing files on disk. Implement the missing assigned files in small tool writes and finish.\n"
+            prompts += load_skill("fragments/scheduler-1.md")
         if read_only:
-            prompts = "This is a read-only continuation of your existing worker session. Explain and inspect artifacts. For changes, ask the user to submit a job correction.\n" + str(message or "")
+            prompts = load_skill("fragments/scheduler-3.md") + str(message or "")
         for row in queued:
             self.store.update("messages", row["id"], status="delivering")
         operation = asyncio.create_task(asyncio.to_thread(agent.run_agent, task, prompts, label=role,
@@ -1148,6 +1157,30 @@ class Scheduler:
                          selected=policy["limit"], effective=self.environment_capacity(), success=succeeded)
                 self.environment_condition.notify_all()
 
+    def recovery_circuit_open(self, job, task, findings):
+        """Persist a recovery key; a repeated unchanged failure cannot spin forever."""
+        stable = [{"category": item.get("category"), "message": item.get("message"),
+                   "errors": [entry.get("error") for entry in item.get("evidence", []) if entry.get("error")]}
+                  for item in findings]
+        fingerprint = hashlib.sha256(json.dumps(stable, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+        digest = hashlib.sha256(runner.source_hash(task.method_dir).encode())
+        environment = task.method_dir / "environment"
+        if environment.is_dir():
+            for path in sorted(environment.rglob("*")):
+                if path.is_file() and path.name in {"pyproject.toml", "uv.lock", "requirements.txt"}:
+                    digest.update(str(path.relative_to(environment)).encode())
+                    digest.update(path.read_bytes())
+        key = {"jobId": job["id"], "attempt": job.get("attemptId"),
+               "errorFingerprint": fingerprint, "codeHash": digest.hexdigest()}
+        previous = job.get("recoveryCircuit") or {}
+        if all(previous.get(field) == key[field] for field in ("jobId", "errorFingerprint", "codeHash")):
+            reason = "Repeated failure without a code or environment change; recovery blocked"
+            self.change(job["id"], status="blocked", authorized=False, reason=reason, failure=findings[0])
+            self.store.event("job.recovery_blocked", jobId=job["id"], key=key, findings=findings)
+            return True
+        self.store.update("jobs", job["id"], recoveryCircuit=key)
+        return False
+
     def route_runtime_failure(self, job_id, task, findings):
         job = self.store.get("jobs", job_id)
         normalized = []
@@ -1242,6 +1275,8 @@ class Scheduler:
                      action="isolate_failure")
             return True
         environment_errors = [finding for finding in findings if finding.get("category") == "environment"]
+        if environment_errors and self.recovery_circuit_open(job, task, environment_errors):
+            return True
         if environment_errors and environments.cuda_arch_mismatch(errors):
             # A torch wheel without kernels for this GPU (e.g. cu102 on sm_86) is a
             # deterministic environment defect: repoint the method project at the
@@ -1281,6 +1316,10 @@ class Scheduler:
             return True
         resource_errors = [finding for finding in findings if finding.get("category") == "resource"]
         if resource_errors:
+            if job.get("stage") == "DIAGNOSE":
+                return False
+            if self.recovery_circuit_open(job, task, resource_errors):
+                return True
             # Resource and watchdog findings are routed through the diagnoser so
             # an implementer can add cancellation, isolation or heartbeat
             # protection while preserving the official algorithm parameters.
@@ -1420,7 +1459,7 @@ class Scheduler:
         try:
             while not self.shutdown:
                 job = self.store.get("jobs", job_id)
-                if not job or job["status"] in ("done", "failed", "paused", "cancelled"):
+                if not job or job["status"] in ("done", "failed", "paused", "cancelled", "blocked"):
                     return
                 if not job.get("taskId"):
                     self.change(job_id, status="running", reason="")
@@ -1582,6 +1621,10 @@ class Scheduler:
                         return
                     budget = min(4, int(load()["budget"]["max_repair_rounds"]))
                     if diagnostic["action"] == "repair" and job.get("repairRounds", 0) < budget:
+                        original_findings = job.get("diagnosticFindings") or [diagnostic]
+                        if (not any(item.get("category") == "resource" for item in original_findings)
+                                and self.recovery_circuit_open(self.store.get("jobs", job_id), task, original_findings)):
+                            return
                         target = job.get("repairTarget") or "IMPLEMENT"
                         task.set(phase=Phase(target), status=Status.READY, implementation_errors=[diagnostic], eval=None)
                         if job.get("attemptId"):
@@ -1626,6 +1669,10 @@ class Scheduler:
             evaluation_storage = (job["stage"] == "EVALUATE" and bool(job.get("evaluation"))
                                   and isinstance(error, OSError)
                                   and error.errno in (errno.EIO, errno.ESTALE, errno.ETIMEDOUT))
+            if isinstance(error, GuardViolation):
+                self.change(job_id, status="blocked", authorized=False, reason=str(error)[:2000])
+                self.store.event("job.guard_blocked", jobId=job_id, error=str(error))
+                return
             if isinstance(error, environments.EnvironmentInstallError):
                 finding = self.failure_record(job, "environment", str(error))
                 self.change(job_id, failure=finding)
@@ -2146,11 +2193,19 @@ class Scheduler:
                     for event, replay in pending:
                         if not isinstance(event, dict) or "type" not in event or event.get("run_id", run_id) != run_id:
                             continue
+                        payload = event.get("data") or {}
+                        previous = by_dataset.get(dataset) or {}
+                        prior_step = previous.get("step") or {}
+                        intermediate = (event["type"] == "method_progress"
+                                        and previous.get("runId") == run_id
+                                        and previous.get("curve") == event.get("curve")
+                                        and all(prior_step.get(k) == payload.get(k) for k in ("step", "unit", "epoch"))
+                                        and not payload.get("invalid_counters")
+                                        and not (payload.get("total") is not None and payload.get("completed") == payload.get("total")))
                         if not replay:
                             self.store.event("experiment." + event["type"], jobId=job["id"],
-                                             attemptId=job.get("attemptId"), data=event)
-                        payload = event.get("data") or {}
-                        previous = by_dataset.get(dataset)
+                                             attemptId=job.get("attemptId"), data=event,
+                                             coalesce=intermediate)
                         progress = telemetry.advance_progress(previous, event, dataset, run_id)
                         if (job.get("evaluation") or {}).get("progressTimeoutSeconds", 0) > 0:
                             watch = previous.get("watchdog") if previous and previous.get("runId") == run_id else None
@@ -2165,7 +2220,8 @@ class Scheduler:
                         latest_progress = progress
                         if replay:
                             continue
-                        self.store.event("job.progress", jobId=job["id"], progress=progress)
+                        self.store.event("job.progress", jobId=job["id"], progress=progress,
+                                         coalesce=intermediate)
                         if event["type"] == "curve_evaluated":
                             self.publish_metric(job, dataset, run_id, {
                                 "summary": payload.get("summary", {}),

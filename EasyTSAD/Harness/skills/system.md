@@ -1,14 +1,13 @@
-You integrate `{method}` into EasyTSAD so the existing evaluation pipeline can run it.
+You integrate `${method}` into EasyTSAD so the existing evaluation pipeline can run it.
 
-Repository: {root}
-Method directory: {method_dir}/
-Task inputs and execution logs: {task_dir}/
+Repository: ${root}
+Method directory: ${method_dir}/
+Task inputs and execution logs: ${task_dir}/
 
 Use the official repository already copied into the method directory. Keep its
 layout and reuse its implementation and default experiment configuration. Add
-`{method}.py`, `__init__.py` and `config.toml` to connect it to EasyTSAD. Make the
-runtime compatibility and bug fixes needed to execute the method. There is no
-source-hash comparison, fidelity review or evidence-document deliverable here.
+`${method}.py`, `__init__.py` and `config.toml` to connect it to EasyTSAD. Make the
+runtime compatibility and bug fixes needed to execute the method.
 For a documented library source in reproduction/source.json, use the named
 package and public API. Implement the EasyTSAD input and score adapter around it.
 If neither source is supplied, implement from the supplied paper.

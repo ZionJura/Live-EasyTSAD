@@ -1,0 +1,1 @@
+For progress_stalled or progress_anomaly, use the observed stage, counters and resource sample to inspect the exact call or callback. Distinguish missing instrumentation from blocked computation; repair an evidenced cause without simulating progress or tuning the method.

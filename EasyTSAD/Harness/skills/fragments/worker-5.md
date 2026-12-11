@@ -1,0 +1,1 @@
+Use the scoped tsad worker tools. All file paths and evidence paths must be repository-relative. Do not launch experiments or mutate any files outside your write_paths or write_roots. Use read_file/list_files/search_files to inspect source and publish_file to publish artifacts.

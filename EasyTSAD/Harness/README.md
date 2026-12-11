@@ -168,3 +168,15 @@ method. Omit `--archive` for a directory. A `.tar.zst` archive requires the
 `scripts/harness bundle import METHOD.tar.gz --dry-run --verify`.
 Remove `--dry-run` to install the validated files and register completed
 results. Import does not install environment packages or execute method code.
+
+### Worker skills and recovery
+
+Worker instructions live in the Git-managed `skills/` directory. The controller
+loads Markdown through `tsad_harness.skill_loader`; changing a template refreshes
+the cached copy when its modification time or size changes. Intermediate method
+progress is coalesced; phase boundaries, errors and audits remain in the event
+log. Repeated unchanged recovery failures are blocked for inspection.
+
+The four diagnostic skill categories are an integration seam for Milestone 1B's
+unified `DiagnosticPacket`, state machine (`domain.py`) and `fast_probe.py`; those
+components are not implemented in Milestone 1A.

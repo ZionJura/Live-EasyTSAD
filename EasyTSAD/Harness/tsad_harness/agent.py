@@ -13,6 +13,7 @@ import http.client
 import json
 import shutil
 import os
+import re
 import signal
 import socket
 import time
@@ -24,8 +25,9 @@ from pathlib import Path
 
 import yaml
 
-from .config import HARNESS_DIR, PROMPTS_DIR, ROOT, HarnessError, load
-from .workers import ROLES, relative
+from .config import HARNESS_DIR, ROOT, HarnessError, load
+from .workers import role_prompt, relative
+from .skill_loader import load_skill
 from .task import Task, now
 
 
@@ -60,9 +62,8 @@ class RunResult:
 
 
 def render_system_prompt(task: Task) -> str:
-    text = (PROMPTS_DIR / "system.md").read_text()
-    return text.format(root=ROOT, task_dir=task.dir, method=task.method,
-                       method_dir=task.method_dir.relative_to(ROOT))
+    return load_skill("system.md", {"root": ROOT, "task_dir": task.dir, "method": task.method,
+                                    "method_dir": task.method_dir.relative_to(ROOT)})
 
 
 def _loopback_env(env: dict) -> dict:
@@ -144,7 +145,7 @@ def render_patch(task: Task, role: str = "implementer", *, write_enabled: bool =
                                                "TRANSPORT", "PI_AI_ERROR"]},
         }}}},
         {"id": "agent-default-model", "config": default_model},
-        {"id": "persona", "config": {"prefix": f"You are the TSAD {role} worker. {ROLES[role]} Use only scoped MCP tools."}},
+        {"id": "persona", "config": {"prefix": f"You are the TSAD {role} worker. {role_prompt(role)} Use only scoped MCP tools."}},
         {"id": "session-persistence-jsonl",
          "config": {"root": str(session_root), "compression": compression}},
         {"insert": [{"id": "tsad-tools", "name": "@deepseek-ai/dsh-mcp-client", "config": {
@@ -306,11 +307,22 @@ def _run_agent(task: Task, prompt: str, *, label: str, role: str = "implementer"
     try:
         with _worker_mcp(cfg, task, role, write_enabled=write_enabled, cancel=cancel,
                          on_process=on_process, deadline=deadline, stage_token=stage_token) as owned:
-            return _run_agent_cli(task, prompt, label=label, role=role, session_id=session_id,
-                                  cancel=cancel, on_process=on_process, on_event=on_event,
-                                  stage_token=stage_token, write_enabled=write_enabled,
-                                  permit=permit, deadline=deadline, mcp_process=owned,
-                                  max_output_tokens=max_output_tokens, fresh_session=fresh_session)
+            options = dict(label=label, role=role, cancel=cancel, on_process=on_process,
+                           on_event=on_event, stage_token=stage_token, write_enabled=write_enabled,
+                           permit=permit, deadline=deadline, mcp_process=owned,
+                           max_output_tokens=max_output_tokens)
+            result = _run_agent_cli(task, prompt, session_id=session_id, fresh_session=fresh_session, **options)
+            if (result.session_id and not result.reached_model and not result.ok
+                    and re.search(r"(?:session(?:[-_ ]id)?[^\n]{0,100}(?:not found|does not exist|unknown|invalid)|(?:not found|unknown|invalid)[^\n]{0,100}session)", result.error, re.I)):
+                session_path = task.method_dir / "reproduction/agents" / role / "session.json"
+                try:
+                    if json.loads(session_path.read_text()).get("sessionId") == result.session_id:
+                        session_path.unlink()
+                except (OSError, ValueError):
+                    pass
+                task.log("worker/recovery", role=role, action="invalid_session", previous_session=result.session_id)
+                return _run_agent_cli(task, prompt, session_id=None, fresh_session=True, **options)
+            return result
     except HarnessError as error:
         if owned is None:
             raise WorkerStartupError(str(error)) from error
