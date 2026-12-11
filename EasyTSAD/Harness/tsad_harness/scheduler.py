@@ -18,7 +18,7 @@ import time
 import threading
 from pathlib import Path
 
-from . import agent, environments, guard, model_transport, papers, pipeline, report, runner, telemetry, workers, fast_probe
+from . import agent, environments, guard, model_transport, papers, pipeline, report, runner, telemetry, workers, fast_probe, memory
 from .domain import State, advance, normalize_phase
 from .config import ROOT, GPUSelectionError, HarnessError, load
 from .store import Store, identity
@@ -115,6 +115,54 @@ class Scheduler:
         self.environment_policy = store.get("cursors", "environment-policy") or {
             "id": "environment-policy", "limit": 1, "successes": 0}
         self.environment_policy["limit"] = min(self.environment_ceiling, self.environment_policy["limit"])
+
+    def memory_context(self, task):
+        """Read optional research metadata without inventing missing classifications."""
+        metadata = dict(task.spec or {})
+        for key in ('source', 'interface', 'environment_evidence'):
+            path = workers.layout(task)[key]
+            if path.is_file():
+                with contextlib.suppress(HarnessError, OSError, ValueError):
+                    data = workers.parse_artifact(path, path.read_text(), key)
+                    for field in ('paradigm', 'framework'):
+                        if data.get(field) and not metadata.get(field):
+                            metadata[field] = data[field]
+        return {field: str(metadata.get(field) or '') for field in ('paradigm', 'framework')}
+
+    def memory_inject(self, job, task, role, context):
+        if role not in {'hyperparameters', 'interface', 'environment', 'implementer', 'diagnoser'}:
+            return context
+        context = dict(context)
+        packet = context.get('diagnostic_packet') or {}
+        if role == 'diagnoser' and not packet:
+            packet = pipeline.diagnostic_packet(task, context.get('findings') or [])
+        info = self.memory_context(task)
+        found = memory.retrieve_memories(self.store, role, **info,
+            fingerprint=packet.get('error_fingerprint', ''), trigger=packet.get('trigger', ''))
+        if role == 'diagnoser':
+            context['diagnostic_packet'] = {**packet, 'retrieved_memories': found}
+        else:
+            context['retrieved_memories'] = found
+        if found:
+            current = self.store.get('jobs', job['id']) or job
+            used = dict(current.get('memoryUses') or {})
+            group = 'diagnose' if role == 'diagnoser' else 'integration'
+            used[group] = sorted(set(used.get(group, [])) | {item['id'] for item in found})
+            self.store.update('jobs', job['id'], memoryUses=used)
+        return context
+
+    def memory_feedback(self, job_id, group, succeeded):
+        job = self.store.get('jobs', job_id)
+        used = dict(job.get('memoryUses') or {})
+        ids = used.pop(group, [])
+        if ids:
+            memory.record_outcome(self.store, ids, succeeded)
+            self.store.update('jobs', job_id, memoryUses=used)
+
+    def memory_distill(self, job, task, trigger, evidence, validation, fingerprint=''):
+        info = self.memory_context(task)
+        memory.distill_experience(self.store, trigger=trigger, **info, fingerprint=fingerprint,
+            evidence_ref=workers.relative(task.dir), evidence=evidence, validation=validation)
 
     async def start(self):
         await asyncio.to_thread(self.import_legacy)
@@ -899,6 +947,7 @@ class Scheduler:
             combined["installation_error"] = current_job["environmentError"]
         if role == "diagnoser":
             combined["human_corrections"] = task.read_jsonl(task.dir / "corrections.jsonl")[-5:]
+        combined = self.memory_inject(current_job, task, role, combined) if not read_only else combined
         prompts = workers.prompt(task, role, combined)
         if handoff_error:
             prompts += (
@@ -1619,6 +1668,16 @@ class Scheduler:
                         result = await self.thread(fast_probe.run_fast_probe, task)
                     finally:
                         await self.release_if_idle(job_id)
+                    passed = result['status'] == 'PASS'
+                    self.memory_feedback(job_id, 'integration', passed)
+                    pending = (self.store.get('jobs', job_id) or {}).get('pendingMemoryRepair')
+                    if pending and (not passed or pending.get('trigger') != 'audit_reject'):
+                        self.memory_feedback(job_id, 'diagnose', passed)
+                        if passed:
+                            self.memory_distill(job, task, 'repair_verified',
+                                {'diagnosis': pending, 'validation': result}, 'FAST_PROBE',
+                                pending.get('fingerprint', ''))
+                        self.store.update('jobs', job_id, pendingMemoryRepair=None)
                     action = advance(State("FAST_PROBE"), "success" if result["status"] == "PASS" else "failure")
                     category = {"ENV_FAILURE": "environment", "MISSING_PARAM": "params"}.get(result["status"], "execution")
                     findings = [] if result["status"] == "PASS" else [{"category": category, "message": "Fast probe failed", "evidence": [result]}]
@@ -1657,10 +1716,15 @@ class Scheduler:
                                     if item.get("category") == "audit" and item.get("result_key")}
                         retained = {key: value for key, value in (job.get("datasetResults") or {}).items()
                                     if key not in rejected}
+                        self.store.update('jobs', job_id, pendingMemoryRepair={
+                            'fingerprint': packet.get('error_fingerprint', ''),
+                            'trigger': packet.get('trigger', ''), 'findings': original_findings,
+                            'diagnosis': diagnosis})
                         self.change(job_id, stage=target, repairRounds=job.get("repairRounds", 0) + 1,
                                     evaluation=None, status="queued", repairTarget=None, diagnosticPacket=None,
                                     datasetResults=retained)
                     elif action.status == "failed":
+                        self.memory_feedback(job_id, 'diagnose', False)
                         self.fail_job(job_id, "No evidenced repair or repair budget exhausted",
                                       diagnostic["category"], diagnostic.get("evidence"))
                         return
@@ -1675,15 +1739,42 @@ class Scheduler:
                     if findings:
                         action = advance(State("REPORT"), "audit_reject")
                         packet = pipeline.diagnostic_packet(task, findings)
+                        self.memory_feedback(job_id, 'integration', False)
+                        pending = (self.store.get('jobs', job_id) or {}).get('pendingMemoryRepair')
+                        if pending:
+                            self.memory_feedback(job_id, 'diagnose', False)
+                            self.store.update('jobs', job_id, pendingMemoryRepair=None)
+                        self.memory_distill(job, task, 'audit_reject', findings, 'AUDIT', packet['error_fingerprint'])
                         task.set(phase=Phase(action.phase), status=Status.READY, evaluation_findings=findings,
                                  evaluation_failed=True, diagnostic_packet=packet)
                         self.change(job_id, stage=action.phase, diagnosticFindings=findings,
                                     diagnosticPacket=packet, evaluationFailed=True, repairTarget="IMPLEMENT")
                         continue
+                    audit_results = job.get('datasetResults') or {}
+                    audit_verified = bool(audit_results) and all(
+                        isinstance(result, dict) and result.get('status') == 'success' and result.get('manifest')
+                        for result in audit_results.values())
+                    pending = (self.store.get('jobs', job_id) or {}).get('pendingMemoryRepair')
+                    if pending and audit_verified:
+                        self.memory_feedback(job_id, 'diagnose', True)
+                        self.memory_distill(job, task, 'repair_verified',
+                            {'diagnosis': pending, 'results': job.get('datasetResults', {})},
+                            'AUDIT', pending.get('fingerprint', ''))
+                        self.store.update('jobs', job_id, pendingMemoryRepair=None)
+                    self.memory_feedback(job_id, 'integration', True)
                     task.set(phase=Phase.REPORT, status=Status.RUNNING)
                     benchmark = await self.thread(report.finalize, task)
                     manifest = json.loads(benchmark.read_text())
                     await self.cleanup_completed_runtime(job, task)
+                    evidence = {'results': job.get('datasetResults', {}), 'benchmark': workers.relative(benchmark)}
+                    for key in ('interface', 'environment', 'environment_evidence'):
+                        path = workers.layout(task)[key]
+                        if path.is_file():
+                            with contextlib.suppress(OSError):
+                                evidence[key] = path.read_text()[:8000]
+                    if audit_verified:
+                        self.memory_distill(job, task, 'audit_pass', evidence, 'AUDIT',
+                            hashlib.sha256(json.dumps(evidence, sort_keys=True, default=str).encode()).hexdigest())
                     task.set(phase=Phase(advance(State("REPORT"), "success").phase), status=Status.DONE)
                     self.change(job_id, status="done", stage=advance(State("REPORT"), "success").phase, authorized=False,
                                 benchmarkRevision=manifest.get("revision"), evaluationTelemetry=None)

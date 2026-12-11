@@ -54,6 +54,14 @@ class Store:
                 PRIMARY KEY(job_id, type));
             CREATE TABLE IF NOT EXISTS requests(id TEXT PRIMARY KEY, operation TEXT NOT NULL,
                 input TEXT NOT NULL, result TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS memories(
+                id TEXT PRIMARY KEY, kind TEXT NOT NULL,
+                paradigm TEXT NOT NULL DEFAULT '', framework TEXT NOT NULL DEFAULT '',
+                fingerprint TEXT NOT NULL, tags TEXT NOT NULL, summary_md TEXT NOT NULL,
+                evidence_ref TEXT NOT NULL, success_count INTEGER NOT NULL DEFAULT 0,
+                fail_count INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+                UNIQUE(kind, fingerprint, paradigm, framework));
+            CREATE INDEX IF NOT EXISTS memories_lookup ON memories(kind, paradigm, framework, fingerprint);
             CREATE TABLE IF NOT EXISTS leases(resource TEXT NOT NULL, owner TEXT NOT NULL,
                 body TEXT NOT NULL, PRIMARY KEY(resource, owner));
         """)
