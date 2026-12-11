@@ -164,6 +164,26 @@ class Scheduler:
         memory.distill_experience(self.store, trigger=trigger, **info, fingerprint=fingerprint,
             evidence_ref=workers.relative(task.dir), evidence=evidence, validation=validation)
 
+    def run_reproduce_gate(self, job, task, **audit_options):
+        """Run the paired audit and route a rejected result to diagnosis."""
+        from .verify import run_dual_gate_audit
+        output = Path(audit_options['output_dir'])
+        outcome = run_dual_gate_audit(**audit_options)
+        if not outcome['passed']:
+            static = json.loads((output / 'verify/static_verification.json').read_text())
+            dynamic = json.loads((output / 'verify/behavioral_verification.json').read_text())
+            findings = [{'category': 'audit_reject', 'message': 'Reproduce gate rejected',
+                         'evidence': [{'file': str(output), 'rubric_tree': static['rubric_tree'],
+                                       'trace_match': dynamic['trace_match'], 'decision': outcome}]}]
+            packet = pipeline.diagnostic_packet(task, findings)
+            self.memory_distill(job, task, 'audit_reject', findings, 'AUDIT', packet['error_fingerprint'])
+            self.change(job['id'], stage='DIAGNOSE', status='queued', authorized=True,
+                        diagnosticFindings=findings, diagnosticPacket=packet,
+                        evaluationFailed=True, repairTarget='IMPLEMENT', reason='Reproduce gate rejected')
+            task.set(phase=Phase.DIAGNOSE, status=Status.READY, evaluation_findings=findings,
+                     diagnostic_packet=packet)
+        return outcome
+
     async def start(self):
         await asyncio.to_thread(self.import_legacy)
         historical_processes = self.store.all("processes")
@@ -1669,6 +1689,11 @@ class Scheduler:
                     finally:
                         await self.release_if_idle(job_id)
                     passed = result['status'] == 'PASS'
+                    gate_options = job.get('dualGate')
+                    if passed and gate_options:
+                        outcome = await self.thread(self.run_reproduce_gate, job, task, **gate_options)
+                        if not outcome['passed']:
+                            continue
                     self.memory_feedback(job_id, 'integration', passed)
                     pending = (self.store.get('jobs', job_id) or {}).get('pendingMemoryRepair')
                     if pending and (not passed or pending.get('trigger') != 'audit_reject'):

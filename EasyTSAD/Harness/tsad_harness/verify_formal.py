@@ -203,6 +203,20 @@ def _formal_scores(evidence: RetainedEvidence, retained: dict) -> dict:
     for check in ("probe_config_validation", "probe_output_validation", "dynamic_input_binding"):
         if object_value(dynamic_report.get(check) or {}, check).get("status") == "failed":
             raise incomplete(f"dynamic evidence check failed: {check}")
+    # New paired reports carry execution provenance; legacy retained reports
+    # continue to use their existing task-binding verification above.
+    mode = dynamic_report.get("execution_mode")
+    if mode is not None:
+        if mode != "bound_subprocess":
+            raise incomplete("dynamic execution is not bound to source files")
+        binding = object_value(dynamic_report.get("dynamic_input_binding"), "dynamic input binding")
+        for role in ("official", "reproduced"):
+            path = binding.get(role + "_source_path")
+            if path not in evidence.files or evidence.files[path] != binding.get(role + "_source_sha256"):
+                raise AuditError(f"{role} dynamic source SHA-256 does not match manifest")
+        raw = json.dumps(binding.get("probe"), sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+        if hashlib.sha256(raw).hexdigest() != binding.get("probe_input_sha256"):
+            raise AuditError("dynamic probe input SHA-256 mismatch")
     scoring = object_value(dynamic_report.get("continuous_dynamic_score") or {}, "continuous dynamic score")
     coverage = dynamic_report.get("evidence_coverage", scoring.get("evidence_coverage"))
     basis = scoring.get("basis")
@@ -350,3 +364,82 @@ def audit_formal(path: Path) -> dict:
     if len(audited) == 1:
         batch_result.update({key: audited[0][key] for key in EMPTY_SCORE})
     return batch_result
+
+
+def audit_dual_gate(directory: Path, *, allow_injected_callbacks: bool = False) -> dict:
+    """Check the local dual-gate bundle and recompute its decision and trace score."""
+    from .verify_dynamic import trace_match
+    directory = Path(directory)
+    manifest = read_object(directory / 'dual_gate_manifest.json')
+    if manifest.get('schema_version') != 1:
+        raise incomplete('unsupported dual gate manifest')
+    files = object_value(manifest.get('files'), 'dual gate files')
+    required = {STATIC_REPORT, DYNAMIC_REPORT, 'dual_gate_result.json'}
+    if not required <= files.keys():
+        raise incomplete('dual gate evidence is missing')
+    for name, digest in files.items():
+        checked_digest(inside(directory, relative_path(name, 'dual gate evidence')), digest)
+    static_report = read_object(directory / STATIC_REPORT)
+    dynamic_report = read_object(directory / DYNAMIC_REPORT)
+    from .verify_static import verify_static
+    spec = object_value(manifest.get('static_inputs'), 'static inputs')
+    official = inside(directory, relative_path(spec.get('official'), 'official snapshot'))
+    reproduced = inside(directory, relative_path(spec.get('reproduced'), 'reproduced snapshot'))
+    config = inside(directory, relative_path(spec['config'], 'config snapshot')) if spec.get('config') else None
+    patches = inside(directory, relative_path(spec['infra_patches'], 'patch snapshot')) if spec.get('infra_patches') else None
+    for path in list(official.rglob('*.py')) + list(reproduced.rglob('*.py')):
+        if path.relative_to(directory).as_posix() not in files:
+            raise AuditError('unbound source in snapshot')
+    measured = verify_static(official, reproduced, config, patches)
+    for key in ('formal_static_score', 'score_valid', 'comparable_categories', 'rubric_tree'):
+        if measured[key] != static_report.get(key):
+            raise AuditError('static report differs from source snapshots')
+    result = read_object(directory / 'dual_gate_result.json')
+    static = _measured(static_report, 'static')
+    dynamic = _measured(dynamic_report, 'dynamic')
+    if set(static_report.get('comparable_categories', [])) != {'model_structure', 'training_flow_and_hyperparameters', 'loss'}:
+        raise incomplete('static rubric is incomplete')
+    for role in ('official', 'reproduced'):
+        if dynamic_report.get(role + '_run', {}).get('status') != 'passed':
+            raise incomplete(f'{role} did not complete')
+    for check in ('probe_config_validation', 'probe_output_validation', 'dynamic_input_binding'):
+        if dynamic_report.get(check, {}).get('status') != 'passed':
+            raise incomplete(f'{check} did not pass')
+    binding = dynamic_report['dynamic_input_binding']
+    raw = json.dumps(binding['probe'], sort_keys=True, separators=(',', ':'), allow_nan=False).encode()
+    digest = hashlib.sha256(raw).hexdigest()
+    if digest != binding.get('sha256') or digest != binding.get('probe_input_sha256'):
+        raise AuditError('probe input binding mismatch')
+    mode = dynamic_report.get('execution_mode')
+    if mode == 'injected_callback':
+        if not allow_injected_callbacks:
+            raise incomplete('injected callback execution is only allowed in explicit test mode')
+    elif mode == 'bound_subprocess':
+        entries = object_value(manifest.get('dynamic_sources'), 'dynamic sources')
+        for role in ('official', 'reproduced'):
+            entry = entries.get(role)
+            rel = relative_path(entry, f'{role} dynamic source')
+            if not rel.is_relative_to(relative_path(spec[role], f'{role} static source')):
+                raise AuditError(f'{role} dynamic source is outside its static source')
+            if binding.get(role + '_source_path') != entry or entry not in files or files[entry] != binding.get(role + '_source_sha256'):
+                raise AuditError(f'{role} dynamic source SHA-256 does not match manifest')
+    else:
+        raise incomplete('dynamic execution mode is not bound')
+    traces = dynamic_report['traces']
+    match = trace_match(traces['official'], traces['reproduced'], binding['probe']['anomaly_positions'])
+    if match != dynamic_report['trace_match'] or dynamic != match['score']:
+        raise AuditError('trace match does not match retained trajectories')
+    if len(traces['official']) != len(binding['probe']['values']):
+        raise AuditError('trace length does not match probe input')
+    thresholds = object_value(result.get('thresholds'), 'thresholds')
+    total_threshold = thresholds.get('total')
+    if not score_value(total_threshold) or any(v is not None and not score_value(v) for v in (thresholds.get('min_static'), thresholds.get('min_dynamic'))):
+        raise AuditError('invalid thresholds')
+    total = round(.4 * static + .6 * dynamic, 4)
+    passed = (total > total_threshold and (thresholds.get('min_static') is None or static >= thresholds['min_static'])
+              and (thresholds.get('min_dynamic') is None or dynamic >= thresholds['min_dynamic']))
+    if (result.get('static'), result.get('dynamic'), result.get('total'), result.get('passed')) != (static, dynamic, total, passed):
+        raise AuditError('dual gate decision disagrees with evidence')
+    return {'kind': 'dual_gate', 'score_valid': True, 'static': static, 'dynamic': dynamic, 'total': total,
+            'passed': passed, 'status': 'passed' if passed else 'failed', 'thresholds': thresholds,
+            'issues': [] if passed else ['dual gate thresholds not met']}

@@ -180,3 +180,23 @@ log. Repeated unchanged recovery failures are blocked for inspection.
 The four diagnostic skill categories are an integration seam for Milestone 1B's
 unified `DiagnosticPacket`, state machine (`domain.py`) and `fast_probe.py`; those
 components are not implemented in Milestone 1A.
+
+### Built-in paired audit
+
+`harness verify OUTPUT --official-source OFFICIAL.py --reproduced-source METHOD.py`
+retains a static rubric, paired trajectories, source snapshots and a hash manifest
+in `OUTPUT`. Both source entry files must expose `score(values)` and return one
+finite anomaly score for each input value. The harness loads each entry in a
+separate isolated Python subprocess and passes the same seeded probe to both.
+For a source directory, supply its entry using `--official-probe` or
+`--reproduced-probe` as a path relative to that directory. These entries must
+be part of the corresponding retained source tree. `--config` and
+`--infra-patches` include those inputs in the retained static comparison.
+
+The default decision requires `0.4 * static + 0.6 * dynamic > 80`. Optional
+`--min-static` and `--min-dynamic` add inclusive minimum scores. Run
+`harness verify OUTPUT` later to recheck the retained evidence. Callback probes
+are supported only through the Python API with `allow_injected_callbacks=True`
+for tests; a normal audit rejects that execution mode. Source hashing binds the
+entry files, while dependencies and model weights loaded by those files require
+separate provenance; a matching trace is not a proof of algorithmic equivalence.
