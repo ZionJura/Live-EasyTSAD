@@ -13,7 +13,7 @@ import shutil
 
 if __name__ != '__main__':
     from . import runner
-    from .config import ROOT, load, isolated_subprocess_env, runtime_scratch
+    from .config import ROOT, load, isolated_subprocess_env, runtime_scratch, runtime_cache_root
 
 PROBE_VER = '3'
 _MARKER = 'TSAD_FAST_PROBE_RESULT='
@@ -115,7 +115,7 @@ def run_fast_probe(task, *, timeout=60, cache_dir=None, probe_data=None, python_
                'interpreter_resolved': str(interpreter.resolve()),
                'python_version': _interpreter_version(interpreter)}
         identity = hashlib.sha256(json.dumps(key, sort_keys=True).encode()).hexdigest()
-        cache = Path(cache_dir) if cache_dir is not None else method_dir / 'reproduction/fast-probe-cache'
+        cache = Path(cache_dir) if cache_dir is not None else runtime_cache_root() / 'fast-probe' / task.method
         result_path = cache / (identity + '.json')
         try:
             saved = json.loads(result_path.read_text())

@@ -60,6 +60,26 @@ def test_fast_probe_failure_cleans_workdir(tmp_path, monkeypatch):
     assert not Path(calls[0]['cwd']).exists()
 
 
+def test_fast_probe_default_cache_is_project_local(tmp_path, monkeypatch):
+    task = SimpleNamespace(method='Example', method_dir=tmp_path / 'method')
+    task.method_dir.mkdir()
+    (task.method_dir / 'config.toml').write_text('[Model_Params.Default]\n')
+    cache_root = tmp_path / 'runtime/cache'
+    monkeypatch.setattr(fast_probe, 'runtime_cache_root', lambda: cache_root)
+    monkeypatch.setattr(fast_probe.runner, 'method_env', lambda _: 'example')
+    monkeypatch.setattr(fast_probe.runner, '_registry', lambda: {})
+    monkeypatch.setattr(fast_probe.runner, 'source_hash', lambda _: 'hash')
+    monkeypatch.setattr(fast_probe, '_interpreter_version', lambda _: 'test')
+    monkeypatch.setattr(fast_probe, 'load', lambda: SimpleNamespace(network_env=lambda: {}))
+    process = Mock(return_value=Mock(communicate=Mock(return_value=(fast_probe._MARKER + json.dumps({'status': 'PASS'}) + '\n', None))))
+    monkeypatch.setattr(fast_probe.subprocess, 'Popen', process)
+    assert not fast_probe.run_fast_probe(task)['cached']
+    assert fast_probe.run_fast_probe(task)['cached']
+    assert len(list((cache_root / 'fast-probe/Example').glob('*.json'))) == 1
+    assert not (task.method_dir / 'reproduction/fast-probe-cache').exists()
+    assert process.call_count == 1
+
+
 def test_dynamic_isolated_workdir_and_cleanup(tmp_path):
     source = tmp_path / 'source.py'
     source.write_text('import os\ndef score(values):\n assert os.getcwd().endswith("/work")\n assert os.environ["TMPDIR"].startswith(' + repr(str(config.runtime_tmp_root())) + ')\n open("relative-file", "w").write("isolated")\n return values\n')
@@ -92,12 +112,101 @@ def test_default_gate_requires_bridge_and_applies_thresholds(tmp_path, monkeypat
     monkeypatch.setattr(scheduler, 'load', lambda: SimpleNamespace(raw={'verify': {'min_static': 90., 'min_dynamic': 90.}}))
     monkeypatch.setattr(scheduler.runner, 'method_env', lambda _: None)
     controller = object.__new__(scheduler.Scheduler)
-    assert controller.default_gate_options(task) is None
+    missing = controller.default_gate_options(task)
+    assert missing['missing_official_probe'] is True
+    assert 'official_adapter_path' not in missing
     (method / 'reproduction/official_probe.py').write_text('def score(module, probe): return module.run(probe["values"])\n')
     opts = controller.default_gate_options(task)
     assert opts['official_probe'] == Path('Example.py')
     assert opts['min_static'] == opts['min_dynamic'] == 90
     assert opts['reproduced_params'] == {'epochs': 1}
+
+
+def test_missing_official_probe_runs_static_and_routes_audit_reject(monkeypatch):
+    from test_workflow import Fixture
+    from tsad_harness import scheduler
+    fixture = Fixture()
+    fixture.setup_fixture()
+    try:
+        task, controller = fixture.task, fixture.scheduler
+        method = task.method_dir
+        (method / 'upstream').mkdir()
+        source = 'class Model:\n def train(self): optimizer.step()\n def loss(self, x): return mse_loss(x)\n'
+        (method / 'upstream/Example.py').write_text(source)
+        (method / 'Example.py').write_text(source)
+        (method / 'upstream/model.py').write_text(source)
+        (method / 'model.py').write_text(source)
+        (method / 'config.toml').write_text('[Model_Params.Default]\n')
+        fixture.cfg.raw['verify'] = {'min_static': 90., 'min_dynamic': 90.}
+        monkeypatch.setattr(scheduler.runner, 'method_env', lambda _: None)
+        job = fixture.job(stage='REPORT')
+        options = controller.default_gate_options(task)
+        outcome = controller.run_reproduce_gate(job, task, **options)
+        assert outcome['reason'] == 'missing_official_probe'
+        assert outcome['dynamic'] == 0.0 and not outcome['passed']
+        assert json.loads((options['output_dir'] / 'verify/static_verification.json').read_text())['rubric_tree']
+        current = fixture.store.get('jobs', 'job')
+        assert current['stage'] == 'DIAGNOSE'
+        assert current['diagnosticPacket']['trigger'] == 'audit_reject'
+        assert 'official_probe.py' in workers.prompt(task, 'diagnoser', {'diagnostic_packet': current['diagnosticPacket']})
+    finally:
+        fixture.teardown_fixture()
+
+
+def test_missing_bridge_report_only_diagnosis_still_consumes_repair_budget():
+    import asyncio
+    from unittest.mock import AsyncMock, patch
+    from test_workflow import Fixture
+    fixture = Fixture()
+    fixture.setup_fixture()
+    try:
+        task, controller = fixture.task, fixture.scheduler
+        finding = {'category': 'audit_reject', 'evidence': [{'decision': {'reason': 'missing_official_probe'}}]}
+        fixture.job(stage='DIAGNOSE', evaluationFailed=True, repairTarget='IMPLEMENT', diagnosticFindings=[finding])
+        async def worker(*args, **kwargs):
+            return {'category': 'execution', 'action': 'report_only', 'evidence': []}
+        # Stop immediately after the transition so the test does not run another stage.
+        async def finish(*args, **kwargs):
+            controller.shutdown = True
+        controller.finish_implementation = finish
+        async def run_transition():
+            with patch.object(controller, 'run_worker', worker), \
+                 patch.object(controller, 'recovery_circuit_open', return_value=False), \
+                 patch.object(controller, 'install_environment', AsyncMock()):
+                await controller.work('job')
+        asyncio.run(run_transition())
+        job = fixture.store.get('jobs', 'job')
+        assert job['repairRounds'] == 1
+        assert job['pendingMemoryRepair']['trigger'] == 'audit_reject'
+    finally:
+        fixture.teardown_fixture()
+
+
+def test_missing_upstream_is_recorded_without_repair():
+    import asyncio
+    from unittest.mock import AsyncMock, patch
+    from test_workflow import Fixture
+    from tsad_harness import pipeline, report
+    fixture = Fixture()
+    fixture.setup_fixture()
+    try:
+        task, controller = fixture.task, fixture.scheduler
+        fixture.cfg.raw['verify'] = {'enabled': True, 'min_static': 90., 'min_dynamic': 90.}
+        fixture.job(stage='REPORT')
+        benchmark = task.dir / 'benchmark.json'
+        benchmark.write_text('{"revision":"1"}')
+        async def run():
+            with patch.object(pipeline, 'audit_evaluations', return_value=[]), \
+                 patch.object(report, 'finalize', return_value=benchmark), \
+                 patch.object(controller, 'cleanup_completed_runtime', AsyncMock()):
+                await controller.work('job')
+        asyncio.run(run())
+        job = fixture.store.get('jobs', 'job')
+        assert job['reproduceGate']['status'] == 'materials_missing'
+        assert job['repairRounds'] == 0
+        assert job['status'] == 'done'
+    finally:
+        fixture.teardown_fixture()
 
 
 def test_bundle_exception_cleans_project_local_scratch(monkeypatch):

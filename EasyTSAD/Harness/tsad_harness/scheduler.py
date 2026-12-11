@@ -167,27 +167,33 @@ class Scheduler:
             evidence_ref=workers.relative(task.dir), evidence=evidence, validation=validation)
 
     def default_gate_options(self, task):
-        """Build a bound audit only when both official code and its bridge exist."""
+        """Build an audit when retained official Python source is available."""
         verify = load().raw.get('verify', {})
         if verify.get('enabled', True) is False:
             return None
         upstream = task.method_dir / 'upstream'
         bridge = task.method_dir / 'reproduction/official_probe.py'
         reproduced = task.method_dir / (task.method + '.py')
-        if not upstream.is_dir() or not bridge.is_file() or not reproduced.is_file():
+        if not upstream.is_dir():
             return None
         sources = sorted(p for p in upstream.rglob('*.py') if p.name != '__init__.py' and not p.is_symlink())
         if not sources:
             return None
+        if not reproduced.is_file():
+            raise HarnessError('Reproduced method source is missing; cannot run the reproduction gate')
         preferred = next((p for p in sources if p.stem.lower() == task.method.lower()), sources[0])
         import tomllib
         with (task.method_dir / 'config.toml').open('rb') as stream:
             params = tomllib.load(stream).get('Model_Params', {}).get('Default', {})
         options = dict(official_source=upstream, official_probe=preferred.relative_to(upstream),
                        reproduced_source=task.method_dir, reproduced_probe=reproduced.name,
-                       official_adapter_path=bridge, reproduced_mode='base_method',
+                       reproduced_mode='base_method',
                        reproduced_method=task.method, reproduced_params=params,
                        config=task.method_dir / 'config.toml', output_dir=task.dir / 'reproduce-gate' / uuid.uuid4().hex)
+        if bridge.is_file():
+            options['official_adapter_path'] = bridge
+        else:
+            options['missing_official_probe'] = True
         for key in ('min_static', 'min_dynamic'):
             if key in verify:
                 options[key] = verify[key]
@@ -205,7 +211,25 @@ class Scheduler:
         from .verify import run_dual_gate_audit
         output = Path(audit_options['output_dir'])
         try:
-            outcome = run_dual_gate_audit(**audit_options)
+            if audit_options.pop('missing_official_probe', False):
+                from .verify_static import verify_static
+                try:
+                    static = verify_static(audit_options['official_source'], audit_options['reproduced_source'],
+                                           audit_options.get('config'))
+                except Exception as error:
+                    static = {'formal_static_score': None, 'score_valid': False, 'rubric_tree': {},
+                              'error': f'{type(error).__name__}: {error}'}
+                dynamic = {'formal_dynamic_score': 0.0, 'score_valid': False,
+                           'reason': 'missing_official_probe', 'trace_match': {'reason': 'missing_official_probe'}}
+                directory = output / 'verify'
+                directory.mkdir(parents=True, exist_ok=True)
+                (directory / 'static_verification.json').write_text(json.dumps(static, indent=2, allow_nan=False) + '\n')
+                (directory / 'behavioral_verification.json').write_text(json.dumps(dynamic, indent=2) + '\n')
+                outcome = {'passed': False, 'status': 'failed', 'reason': 'missing_official_probe',
+                           'static': static['formal_static_score'], 'dynamic': 0.0}
+                (output / 'dual_gate_result.json').write_text(json.dumps(outcome, indent=2) + '\n')
+            else:
+                outcome = run_dual_gate_audit(**audit_options)
         except Exception as error:
             detail = f'{type(error).__name__}: {error}'
             category = ('environment' if isinstance(error, (OSError, TimeoutError, subprocess.TimeoutExpired))
@@ -1778,10 +1802,15 @@ class Scheduler:
                     if self.route_runtime_failure(job_id, task, [diagnostic]):
                         return
                     budget = min(4, int(load()["budget"]["max_repair_rounds"]))
+                    missing_bridge = any(
+                        item.get('category') == 'audit_reject' and any(
+                            (evidence.get('decision') or {}).get('reason') == 'missing_official_probe'
+                            for evidence in item.get('evidence', []) if isinstance(evidence, dict))
+                        for item in findings if isinstance(item, dict))
                     action = advance(State("DIAGNOSE", job.get("repairRounds", 0), budget,
                                            bool(job.get("evaluationFailed")), job.get("repairTarget") or
                                            ("IMPLEMENT" if job.get("evaluationFailed") else "EVALUATE")),
-                                     "repair" if diagnostic["action"] == "repair" else "report_only")
+                                     "repair" if missing_bridge or diagnostic["action"] == "repair" else "report_only")
                     if action.consume_repair:
                         original_findings = job.get("diagnosticFindings") or [diagnostic]
                         if (not any(item.get("category") == "resource" for item in original_findings)
@@ -1835,6 +1864,9 @@ class Scheduler:
                         outcome = await self.thread(self.run_reproduce_gate, job, task, **gate_options)
                         if not outcome['passed']:
                             continue
+                    elif load().raw.get('verify', {}).get('enabled', True):
+                        self.change(job_id, reproduceGate={'status': 'materials_missing',
+                                    'reason': 'official_source_missing'})
                     audit_results = job.get('datasetResults') or {}
                     audit_verified = bool(audit_results) and all(
                         isinstance(result, dict) and result.get('status') == 'success' and result.get('manifest')
