@@ -1906,6 +1906,10 @@ class Scheduler:
         except asyncio.CancelledError:
             pass
         except Exception as error:
+            # A worker interrupted during shutdown may surface its cancellation
+            # as a normal exception. Recovery owns the persisted job on restart.
+            if self.shutdown:
+                return
             job = self.store.get("jobs", job_id)
             if not job or job["status"] not in QUEUED_STATES | {"running"}:
                 return

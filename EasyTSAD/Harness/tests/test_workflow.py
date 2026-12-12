@@ -1089,6 +1089,17 @@ class SchedulerTests(Fixture, unittest.IsolatedAsyncioTestCase):
         self.assertEqual(current["runtimeRetryKey"], "FETCH:source_download")
         self.assertGreater(current["nextRunAt"], scheduler.time.time())
         self.assertTrue(current["authorized"])
+    async def test_shutdown_during_model_cooldown_does_not_fail_job(self):
+        self.job(stage="DIAGNOSE")
+        async def cancelled(*args, **kwargs):
+            self.scheduler.shutdown = True
+            raise HarnessError("Worker cancelled while waiting for model cooldown")
+        with patch.object(self.scheduler, "run_worker", side_effect=cancelled):
+            await self.scheduler.work("job")
+        current = self.store.get("jobs", "job")
+        self.assertNotEqual(current["status"], "failed")
+        self.assertFalse(current.get("terminalFailure"))
+
     async def test_repeated_proxy_failure_does_not_exhaust_task_retries(self):
         self.job(stage="DIAGNOSE", runtimeRetries=5, runtimeRetryKey="DIAGNOSE:model_transport")
         with patch.object(self.scheduler, "run_worker", AsyncMock(side_effect=agent.WorkerTransportError("HTTP 502"))):
