@@ -9,6 +9,7 @@ budgets and owns the lifetimes of both CLI and MCP server processes.
 from __future__ import annotations
 
 import contextlib
+import fcntl
 import http.client
 import json
 import shutil
@@ -230,22 +231,61 @@ def _permit_lock(slot: Path):
             _discard_permit(lock)
 
 
+def _model_runtime():
+    interactive = load().raw.get("interactive", {})
+    runtime = Path(os.environ.get("TSAD_HARNESS_RUNTIME") or interactive.get("runtime_dir", "runtime/harness-workbench"))
+    return runtime if runtime.is_absolute() else ROOT / runtime
+
+
+def is_shared_transport_failure(error):
+    return bool(re.search(r"ECONNRESET|\bEPIPE\b|broken pipe|connection reset|upstream connection|\b502\b", str(error), re.I))
+
+
+def model_cooldown(failed=False):
+    """Coordinate transport backoff across processes sharing the runtime directory."""
+    directory = _model_runtime() / "model-permits"
+    directory.mkdir(parents=True, exist_ok=True)
+    with (directory / "cooldown.lock").open("a+") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        path = directory / "cooldown.json"
+        try:
+            state = json.loads(path.read_text())
+            until, level = float(state.get("until", 0)), int(state.get("level", 0))
+        except (OSError, ValueError, TypeError):
+            until, level = 0, 0
+        now = time.time()
+        if failed:
+            # Failures from requests already in flight share one window.
+            if now >= until:
+                level = min(level + 1, 4) if now - until < 300 else 1
+                until = now + min(120, 15 * 2 ** (level - 1))
+                _write_json(path, {"until": until, "level": level})
+        return max(0.0, until - now)
+
+
+def _wait_model_cooldown(cancel=None):
+    while (delay := model_cooldown()) > 0:
+        if cancel is not None:
+            if cancel.wait(min(delay, 1)):
+                raise HarnessError("Worker cancelled while waiting for model cooldown")
+        else:
+            time.sleep(min(delay, 1))
+
+
 @contextlib.contextmanager
 def model_gate(cancel=None):
     """Directory permits shared with the native host, including stale PID checks."""
     cfg = load()
     interactive = cfg.raw.get("interactive", {})
-    runtime = Path(os.environ.get("TSAD_HARNESS_RUNTIME") or interactive.get("runtime_dir", "runtime/harness-workbench"))
-    if not runtime.is_absolute():
-        runtime = ROOT / runtime
-    directory = runtime / "model-permits"
+    directory = _model_runtime() / "model-permits"
     directory.mkdir(parents=True, exist_ok=True)
     chosen = None
     lease_id = uuid.uuid4().hex
     while chosen is None:
+        _wait_model_cooldown(cancel)
         if cancel is not None and cancel.is_set():
             raise HarnessError("Worker cancelled while waiting for a model permit")
-        for number in range(int(interactive.get("max_model_requests", 4))):
+        for number in range(max(1, int(interactive.get("max_model_workers", interactive.get("max_model_requests", 2))))):
             slot = directory / str(number)
             with _permit_lock(slot) as locked:
                 if not locked:
@@ -265,6 +305,7 @@ def model_gate(cancel=None):
             else:
                 time.sleep(.1)
     try:
+        _wait_model_cooldown(cancel)
         yield chosen
     finally:
         while True:
@@ -285,10 +326,13 @@ def run_agent(task: Task, prompt: str, *, label: str, role: str = "implementer",
               on_event=None, stage_token: str | None = None, write_enabled: bool = True,
               max_output_tokens: int | None = None, fresh_session: bool = False) -> RunResult:
     with model_gate(cancel) as permit:
-        return _run_agent(task, prompt, label=label, role=role, session_id=session_id, cancel=cancel,
-                          on_process=on_process, on_event=on_event, stage_token=stage_token,
-                          write_enabled=write_enabled, permit=permit,
-                          max_output_tokens=max_output_tokens, fresh_session=fresh_session)
+        result = _run_agent(task, prompt, label=label, role=role, session_id=session_id, cancel=cancel,
+                            on_process=on_process, on_event=on_event, stage_token=stage_token,
+                            write_enabled=write_enabled, permit=permit,
+                            max_output_tokens=max_output_tokens, fresh_session=fresh_session)
+        if not result.ok and is_shared_transport_failure(result.error):
+            model_cooldown(failed=True)
+        return result
 
 
 def _run_agent(task: Task, prompt: str, *, label: str, role: str = "implementer",

@@ -38,7 +38,7 @@ class Fixture:
         self.root = Path(self.tmp.name)
         self.cfg = FakeConfig(self.root)
         self.patches = [patch.object(module, "load", return_value=self.cfg)
-                        for module in (pipeline, scheduler, task_module)]
+                        for module in (pipeline, scheduler, task_module, agent)]
         self.patches.extend(patch.object(module, "ROOT", self.root)
                             for module in (pipeline, scheduler, task_module, workers, worker_tools, agent))
         for item in self.patches:
@@ -332,6 +332,27 @@ class ArtifactTests(Fixture, unittest.TestCase):
                 self.assertEqual(owner["pid"], os.getpid())
                 self.assertNotEqual(owner["leaseId"], "stale")
             self.assertFalse(slot.exists())
+    def test_shared_model_cooldown_coalesces_failures_and_backoffs(self):
+        with patch.object(agent.time, "time", return_value=1000):
+            self.assertEqual(agent.model_cooldown(failed=True), 15)
+            self.assertEqual(agent.model_cooldown(failed=True), 15)
+        with patch.object(agent.time, "time", return_value=1016):
+            self.assertEqual(agent.model_cooldown(failed=True), 30)
+            self.assertEqual(agent.model_cooldown(), 30)
+        with patch.object(agent.time, "time", return_value=1400):
+            self.assertEqual(agent.model_cooldown(failed=True), 15)
+        for message in ("read ECONNRESET", "connection reset by peer", "HTTP 502", "Upstream connection failed", "write EPIPE"):
+            self.assertTrue(agent.is_shared_transport_failure(message))
+        self.assertFalse(agent.is_shared_transport_failure("HTTP 401"))
+
+    def test_model_gate_cooldown_is_cancellable(self):
+        cancel = threading.Event()
+        cancel.set()
+        with patch.object(agent, "model_cooldown", return_value=10):
+            with self.assertRaisesRegex(HarnessError, "cancelled"):
+                with agent.model_gate(cancel):
+                    pass
+
     def test_low_score_is_not_a_diagnosis_trigger(self):
         state = {"datasets": {"A": {"status": "success", "metrics": {"point_f1": {"f1": .01}},
                                      "diagnostics": {"constant": False, "core_f1_zero": False}}}}
@@ -1064,19 +1085,19 @@ class SchedulerTests(Fixture, unittest.IsolatedAsyncioTestCase):
         self.assertEqual(current["stage"], "DIAGNOSE")
         self.assertEqual(current["status"], "queued")
         self.assertEqual(current["repairRounds"], 0)
-        self.assertEqual(current["runtimeRetries"], 1)
-        self.assertEqual(current["runtimeRetryKey"], "DIAGNOSE:model_transport")
+        self.assertEqual(current["runtimeRetries"], 4)
+        self.assertEqual(current["runtimeRetryKey"], "FETCH:source_download")
         self.assertGreater(current["nextRunAt"], scheduler.time.time())
         self.assertTrue(current["authorized"])
-    async def test_repeated_proxy_failure_stops_with_runtime_reason(self):
+    async def test_repeated_proxy_failure_does_not_exhaust_task_retries(self):
         self.job(stage="DIAGNOSE", runtimeRetries=5, runtimeRetryKey="DIAGNOSE:model_transport")
         with patch.object(self.scheduler, "run_worker", AsyncMock(side_effect=agent.WorkerTransportError("HTTP 502"))):
             await self.scheduler.work("job")
         current = self.store.get("jobs", "job")
-        self.assertEqual(current["status"], "failed")
+        self.assertEqual(current["status"], "queued")
         self.assertEqual(current["repairRounds"], 0)
-        self.assertEqual(current["terminalFailure"]["category"], "model_transport")
-        self.assertEqual(current["terminalFailure"]["evidence"][0]["error"], "HTTP 502")
+        self.assertEqual(current["runtimeRetries"], 5)
+        self.assertGreater(current["nextRunAt"], scheduler.time.time())
 
     async def test_output_limit_retries_without_algorithm_repair(self):
         self.job(stage="DIAGNOSE")
@@ -1109,32 +1130,23 @@ class SchedulerTests(Fixture, unittest.IsolatedAsyncioTestCase):
         self.assertEqual(current["repairRounds"], 0)
         self.assertGreater(current["nextRunAt"], scheduler.time.time())
 
-    async def test_fetch_waits_for_the_model_and_resumes_the_same_job(self):
+    async def test_fetch_shared_outage_requeues_without_spending_retries(self):
         self.job(stage="FETCH", until="RESEARCH")
         run = AsyncMock(side_effect=[agent.WorkerTransportError("HTTP 502"), {}])
         with patch.object(pipeline, "fetch_paper", return_value={}), \
              patch.object(pipeline, "use_supplied_source", return_value=False), \
              patch.object(pipeline, "prepare_source") as prepare, \
-             patch.object(self.scheduler, "run_worker", run), \
-             patch.object(scheduler.model_transport, "probe", side_effect=[(False, "HTTP 502"), (True, "completed")]) as probe:
-            await self.scheduler.work("job")
+             patch.object(self.scheduler, "run_worker", run):
             await self.scheduler.work("job")
             waiting = self.store.get("jobs", "job")
             self.assertEqual(waiting["status"], "queued")
             self.assertTrue(waiting["authorized"])
-            self.assertIn("Waiting for the FETCH model", waiting["reason"])
-            self.assertEqual(waiting["runtimeRetryCounts"], {"FETCH:model_transport": 1})
-            self.assertEqual(self.store.all("leases"), [])
-            self.assertEqual(run.await_count, 1)
-            await self.scheduler.work("job")
-            self.assertEqual(probe.call_count, 1)
-            self.scheduler.fetch_model_probe = None
+            self.assertFalse(waiting.get("runtimeRetryCounts"))
+            self.assertGreater(waiting["nextRunAt"], scheduler.time.time())
             await self.scheduler.work("job")
         current = self.store.get("jobs", "job")
         self.assertEqual((current["stage"], current["status"]), ("RESEARCH", "paused"))
-        self.assertIsNone(current["fetchModelWaitStartedAt"])
         self.assertEqual(current["repairRounds"], 0)
-        self.assertEqual([c.args[0]["id"] for c in run.await_args_list], ["job", "job"])
         prepare.assert_called_once()
 
     async def test_fetch_model_outage_expires_without_launching_another_worker(self):

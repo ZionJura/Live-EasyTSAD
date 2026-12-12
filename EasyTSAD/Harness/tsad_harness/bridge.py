@@ -99,7 +99,7 @@ class Bridge:
                        TSAD_MODEL_API="openai-responses" if cfg["llm"].get("wire_api", "responses") == "responses" else "openai-completions",
                        DSH_HOME=str(self.runtime / "dsh"), TSAD_ROOT=str(ROOT),
                        TSAD_MODEL_PERMITS_DIR=str(self.runtime / "model-permits"),
-                       TSAD_MAX_MODEL_CONCURRENCY=str(cfg.raw.get("interactive", {}).get("max_model_requests", 4)),
+                       TSAD_MAX_MODEL_CONCURRENCY=str(cfg.raw.get("interactive", {}).get("max_model_workers", cfg.raw.get("interactive", {}).get("max_model_requests", 2))),
                        TSAD_MAX_STEPS=str(cfg["budget"]["max_steps_per_run"]),
                        TSAD_MAX_WALL_SECONDS=str(int(cfg["budget"]["max_wall_minutes_per_run"]) * 60))
         search = cfg.raw.get("search", {})

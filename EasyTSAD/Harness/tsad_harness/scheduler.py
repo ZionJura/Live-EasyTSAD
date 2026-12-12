@@ -107,7 +107,7 @@ class Scheduler:
         self.cli_cancels = {}
         self.chat_workers = set()
         self.session_locks = {}
-        self.model_slots = asyncio.Semaphore(int(load().raw.get("interactive", {}).get("max_model_requests", 4)))
+        self.model_slots = asyncio.Semaphore(max(1, int(load().raw.get("interactive", {}).get("max_model_workers", load().raw.get("interactive", {}).get("max_model_requests", 2)))))
         self.fetch_model_probe_lock = asyncio.Lock()
         self.fetch_model_probe = None
         self.environment_condition = asyncio.Condition()
@@ -1110,7 +1110,7 @@ class Scheduler:
                             recovered_handoff = delivered
                     if recovered_handoff is None:
                         raise agent.WorkerOutputLimitError(f"{role}: model output limit; adapt output budget/session from recorded file progress")
-                elif re.search(r"(?:API error|HTTP|status(?: code)?)[^\n]{0,30}\b(?:429|5\d\d)\b|Upstream connection failed|ECONNRESET|ETIMEDOUT", result.error, re.I):
+                elif re.search(r"(?:API error|HTTP|status(?: code)?)[^\n]{0,30}\b(?:429|5\d\d)\b|Upstream connection|connection reset|ECONNRESET|\bEPIPE\b|broken pipe|ETIMEDOUT|\b502\b", result.error, re.I):
                     raise agent.WorkerTransportError(f"{role}: model transport: {result.error[-2000:]}")
                 elif not result.reached_model and result.reason != "aborted":
                     raise agent.WorkerStartupError(f"{role}: runtime startup: {result.error[-2000:]}")
@@ -1939,6 +1939,13 @@ class Scheduler:
                         else "model_capacity" if capacity
                         else "worker_startup" if isinstance(error, agent.WorkerStartupError)
                         else "model_transport")
+                if kind == "model_transport" and agent.is_shared_transport_failure(error):
+                    delay = agent.model_cooldown(failed=True)
+                    finding = self.failure_record(job, kind, str(error))
+                    self.change(job_id, status="queued", nextRunAt=time.time() + delay,
+                                failure=finding, reason=str(error)[:2000])
+                    self.store.event("worker.model_cooldown", jobId=job_id, delay=delay, error=str(error))
+                    return
                 retry_key = f"{job['stage']}:{kind}"
                 retry_counts = dict(job.get("runtimeRetryCounts") or {})
                 previous = job.get("runtimeRetries", 0) if job.get("runtimeRetryKey") == retry_key else 0
