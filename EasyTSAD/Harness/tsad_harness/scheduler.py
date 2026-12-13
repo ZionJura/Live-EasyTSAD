@@ -2333,6 +2333,16 @@ class Scheduler:
                               pendingDataset=remaining[0], gpuWaitStartedAt=None, gpuWaitAttemptId=None)
             task.log("config/selection", setting="gpu", selected=gpus, datasets=datasets, resources=discovered, feedback=feedback)
             try:
+                snapshot_task = asyncio.create_task(asyncio.to_thread(
+                    runner.snapshot_results, task.method, launch_plan['schema'], datasets, attempt))
+                try:
+                    snapshot = await asyncio.shield(snapshot_task)
+                except asyncio.CancelledError:
+                    await snapshot_task
+                    raise
+                if snapshot:
+                    job = self.change(job_id, **snapshot)
+                    self.store.event('job.result_snapshot', jobId=job_id, **snapshot)
                 task.set(evaluation=selected_plan)
                 launch = asyncio.create_task(asyncio.to_thread(runner.launch_eval, task, gpus,
                     datasets=datasets, attempt_id=job.get("attemptId"), evaluation=launch_plan, **launch_options))
@@ -2345,6 +2355,7 @@ class Scheduler:
                     interrupted = True
                     info = await launch
                 info["processIdentity"] = info.get("processIdentity") or process_identity(info["pid"])
+                info.update(snapshot)
                 if gpu_lease:
                     info["gpuLease"] = gpu_lease
                 task.set(phase=Phase.EVALUATE, status=Status.RUNNING, eval=info)

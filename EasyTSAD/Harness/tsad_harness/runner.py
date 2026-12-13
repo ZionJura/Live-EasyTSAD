@@ -16,8 +16,10 @@ import json
 import os
 import re
 import signal
+import shutil
 import subprocess
 import tomllib
+import uuid
 from collections import Counter
 from copy import deepcopy
 from pathlib import Path
@@ -506,6 +508,55 @@ def source_hash(method_dir: Path) -> str:
     return h.hexdigest()
 
 
+def snapshot_results(method: str, schema: str, datasets: list[str], attempt: str | None) -> dict:
+    """Preserve only the datasets about to be written, while the method lease is held."""
+    for name in [method, schema, *datasets]:
+        if not name or name in ('.', '..') or '/' in name or '\\' in name:
+            raise HarnessError("Invalid result snapshot path component")
+    sources = [(kind, dataset, ROOT / 'Results' / kind / method / schema / dataset)
+               for kind in ('Scores', 'Evals') for dataset in datasets]
+    sources = [(kind, dataset, path) for kind, dataset, path in sources if path.is_dir()]
+    if not sources:
+        return {}
+    parent = ROOT / 'runtime' / 'snapshots' / method
+    parent.mkdir(parents=True, exist_ok=True)
+    stamp = dt.datetime.now(dt.timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')
+    dest = parent / (stamp + '-' + uuid.uuid4().hex[:8])
+    partial = parent / ('.partial-' + uuid.uuid4().hex)
+    try:
+        for kind, dataset, source in sources:
+            target = partial / kind / schema / dataset
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copytree(source, target, symlinks=True)
+        digest = hashlib.sha256()
+        for path in sorted(partial.rglob('*')):
+            if path.is_symlink():
+                raise HarnessError('Result snapshots cannot contain symlinks')
+            if path.is_file():
+                digest.update(path.relative_to(partial).as_posix().encode() + b'\0')
+                with path.open('rb') as stream:
+                    for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+                        digest.update(chunk)
+                digest.update(b'\0')
+        code = hashlib.sha256()
+        method_dir = ROOT / 'EasyTSAD' / 'Methods' / method
+        for directory, children, names in os.walk(method_dir):
+            children[:] = sorted(n for n in children if n not in
+                                 {'__pycache__', '.venv', 'venv', '.git', 'reproduction'})
+            for name in sorted(names):
+                if name.endswith('.py') or name == 'config.toml':
+                    path = Path(directory) / name
+                    code.update(path.relative_to(method_dir).as_posix().encode() + b'\0' + path.read_bytes() + b'\0')
+        partial.rename(dest)
+    except BaseException:
+        shutil.rmtree(partial, ignore_errors=True)
+        raise
+    for old in sorted(p for p in parent.iterdir() if p.is_dir() and not p.name.startswith('.'))[:-3]:
+        shutil.rmtree(old)
+    return {'previousResultSnapshot': dest.relative_to(ROOT).as_posix(),
+            'code_sha256': code.hexdigest(), 'artifact_sha256': digest.hexdigest()}
+
+
 def _gpu(section: str) -> str | None:
     cfg = load()
     g = str(cfg[section].get("gpus", cfg["eval"].get("gpus", "")) or "").strip()
@@ -613,17 +664,21 @@ def discover_resources(gpus: str | None = None, *, min_gpu_memory_mib: int | flo
         return resources
     try:
         processes = subprocess.run(
-            ["nvidia-smi", "--query-compute-apps=gpu_uuid", "--format=csv,noheader,nounits"],
+            ["nvidia-smi", "--query-compute-apps=gpu_uuid,pid,used_gpu_memory", "--format=csv,noheader,nounits"],
             capture_output=True, text=True, timeout=10, check=True, env=isolated_subprocess_env(),
         )
-        active = Counter(line.strip() for line in processes.stdout.splitlines() if line.strip())
+        active = Counter()
+        for line in processes.stdout.splitlines():
+            if line.strip():
+                active[line.split(",", 1)[0].strip()] += 1
         for device in devices:
             count = active[device["uuid"]]
             device["compute_active"] = bool(count)
             device["idle"] = device["idle"] and not device["compute_active"]
-            limit = (managed_gpu_processes or {}).get(device["uuid"] if allowlist else str(device["index"]), 0)
-            device["shareable"] = (0 < count <= limit and device["free_memory_mib"] is not None
-                                   and device["used_memory_mib"] is not None)
+            # A lease count is not process ownership: an external process may
+            # have replaced a managed one. Until identities are verified,
+            # never share a GPU on the strength of that count alone.
+            device["shareable"] = False
     except (OSError, subprocess.SubprocessError) as error:
         raise HarnessError("RESOURCE_EXECUTION (retryable): cannot verify GPU compute processes; "
                            f"retry discover_resources or launch_eval later: {error}") from error

@@ -66,10 +66,17 @@ class EvaluationResourceTests(unittest.TestCase):
     def test_sharing_prefers_idle_and_rejects_unaccounted_compute_processes(self):
         with self.gpu_snapshot():
             result = runner.discover_resources(managed_gpu_processes={'2': 1})
-        self.assertEqual(result['gpus'], '1,0,2')
+        self.assertEqual(result['gpus'], '1,0')
         with self.gpu_snapshot(compute_apps='GPU-busy\nGPU-busy\n'):
             result = runner.discover_resources(managed_gpu_processes={'2': 1})
         self.assertEqual(result['gpus'], '1,0')
+
+    def test_external_process_is_skipped_then_available_after_exit(self):
+        rows = '3, GPU-free, 24576, 2, 24574, 0\n4, GPU-external, 24576, 2, 24574, 0\n'
+        with self.gpu_snapshot(mask='3,4', rows=rows, compute_apps='GPU-external, 3885239, 12000\n'):
+            self.assertEqual(runner.discover_resources()['gpus'], '3')
+        with self.gpu_snapshot(mask='3,4', rows=rows, compute_apps=''):
+            self.assertEqual(runner.discover_resources()['gpus'], '3,4')
 
     def test_evaluation_minimum_filters_idle_gpus_and_accepts_exact_capacity(self):
         for minimum, expected in ((8064, '1,0'), (20000, '1')):

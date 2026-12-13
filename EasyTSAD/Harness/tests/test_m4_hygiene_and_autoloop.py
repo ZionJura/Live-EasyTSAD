@@ -100,6 +100,48 @@ def test_bridge_permissions(monkeypatch, tmp_path):
     assert not workers.is_write_allowed(task, 'diagnoser', bridge.with_name('other.py'))
 
 
+def test_shared_catalog_ignored_by_guard_but_denied_to_workers(tmp_path, monkeypatch):
+    from tsad_harness import guard
+    monkeypatch.setattr(guard, 'ROOT', tmp_path)
+    monkeypatch.setattr(workers, 'ROOT', tmp_path)
+    catalog = tmp_path / 'EasyTSAD/Methods/catalog.toml'
+    catalog.parent.mkdir(parents=True)
+    catalog.write_text('new contents')
+    task = SimpleNamespace(method='Example', method_dir=catalog.parent / 'Example', dir=tmp_path / 'task')
+    baseline = task.dir / 'guard/baseline.json'
+    baseline.parent.mkdir(parents=True)
+    baseline.write_text(json.dumps({'files': {'EasyTSAD/Methods/catalog.toml': {'size': 1, 'mtime_ns': 1}}}))
+    monkeypatch.setattr(guard, 'load_registry', lambda: ({}, None))
+    monkeypatch.setattr(guard, 'writable', lambda *args: [])
+    monkeypatch.setattr(guard, 'roots', lambda *args, **kwargs: [catalog])
+    assert guard.check(task) == []
+    assert all(not workers.is_write_allowed(task, role, catalog) for role in workers.ROLE_SKILLS)
+
+
+def test_snapshot_preserves_only_target_and_retains_three(tmp_path, monkeypatch):
+    from tsad_harness import runner
+    monkeypatch.setattr(runner, 'ROOT', tmp_path)
+    method = tmp_path / 'EasyTSAD/Methods/Example'
+    method.mkdir(parents=True)
+    (method / 'Example.py').write_text('pass')
+    for kind in ('Scores', 'Evals'):
+        for dataset in ('A', 'B'):
+            directory = tmp_path / 'Results' / kind / 'Example/naive' / dataset
+            directory.mkdir(parents=True)
+            (directory / 'data').write_text(kind + dataset)
+    for index in range(4):
+        info = runner.snapshot_results('Example', 'naive', ['A'], 'attempt')
+        snapshot = tmp_path / info['previousResultSnapshot']
+        assert (snapshot / 'Scores/naive/A/data').read_text() == 'ScoresA'
+        assert (snapshot / 'Evals/naive/A/data').read_text() == 'EvalsA'
+        assert not (snapshot / 'Scores/naive/B').exists()
+        assert len(info['code_sha256']) == len(info['artifact_sha256']) == 64
+    (tmp_path / 'Results/Scores/Example/naive/A/data').write_text('changed')
+    assert (snapshot / 'Scores/naive/A/data').read_text() == 'ScoresA'
+    assert (tmp_path / 'Results/Evals/Example/naive/B/data').read_text() == 'EvalsB'
+    assert len(list((tmp_path / 'runtime/snapshots/Example').iterdir())) == 3
+
+
 def test_default_gate_requires_bridge_and_applies_thresholds(tmp_path, monkeypatch):
     from tsad_harness import scheduler
     method = tmp_path / 'method'
