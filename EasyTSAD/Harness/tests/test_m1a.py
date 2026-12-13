@@ -1,4 +1,5 @@
 import json
+import pytest
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -99,6 +100,28 @@ def test_model_switch_compaction_retries_once_with_fresh_session(tmp_path, monke
     assert not session.exists()
     task.log.assert_called_once_with('worker/recovery', role='diagnoser',
                                      action='model_switch_compaction_failed', previous_session='old')
+
+
+@pytest.mark.parametrize('error', ['CONTEXT_WINDOW_EXCEEDED', 'context_length_exceeded',
+                                   'Maximum context length', 'context window exceeded'])
+def test_context_exceeded_resets_session_and_retries_only_once(tmp_path, monkeypatch, error):
+    import contextlib
+    from unittest.mock import Mock
+    task = SimpleNamespace(method_dir=tmp_path, log=Mock())
+    session = tmp_path / 'reproduction/agents/diagnoser/session.json'
+    session.parent.mkdir(parents=True)
+    session.write_text(json.dumps({'sessionId': 'old'}))
+    monkeypatch.setattr(agent, 'load', lambda: {'budget': {'max_wall_minutes_per_run': 1}})
+    monkeypatch.setattr(agent, '_worker_mcp', lambda *a, **kw: contextlib.nullcontext({'url': 'local'}))
+    run = Mock(side_effect=[agent.RunResult(session_id='old', reason='error', reached_model=True, error=error),
+                            agent.RunResult(session_id='new', reason='error', reached_model=True, error=error)])
+    monkeypatch.setattr(agent, '_run_agent_cli', run)
+    result = agent._run_agent(task, 'prompt', label='diagnoser', role='diagnoser', session_id='old')
+    assert result.session_id == 'new' and not result.ok
+    assert run.call_count == 2
+    assert run.call_args.kwargs['session_id'] is None and run.call_args.kwargs['fresh_session'] is True
+    assert not session.exists()
+    task.log.assert_called_once_with('worker/recovery', role='diagnoser', action='context_window_exceeded', previous_session='old')
 
 
 def test_model_switch_compaction_does_not_retry_without_session(tmp_path, monkeypatch):
