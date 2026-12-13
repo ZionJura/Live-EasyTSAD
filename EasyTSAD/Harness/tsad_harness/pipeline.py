@@ -398,6 +398,9 @@ def install_environment(task: Task, **kwargs) -> dict:
 def failure_category(error: str, method: str = "") -> str:
     if runner.publication_failure({"error": error}):
         return "publication"
+    from . import agent as _agent
+    if _agent.is_shared_transport_failure(error):
+        return "transport"
     kind = runner.classify_failure(error, method)
     return {"ENVIRONMENT": "environment", "RESOURCE_EXECUTION": "resource"}.get(kind, "execution")
 

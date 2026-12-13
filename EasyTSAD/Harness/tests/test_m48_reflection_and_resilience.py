@@ -120,5 +120,43 @@ class M48ReflectionAndResilienceTest(unittest.TestCase):
         asyncio.run(exercise())
 
 
+
+    def test_und_err_socket_is_transport_not_resource(self):
+        from tsad_harness import pipeline
+        err = 'environment: error: {"message": "terminated: other side closed (UND_ERR_SOCKET)"}'
+        self.assertTrue(agent.is_shared_transport_failure(err))
+        self.assertEqual(pipeline.failure_category(err, "KMeans"), "transport")
+        err2 = 'implementer: error: {"message": "Request timed out.: Connect Timeout Error (attempted address: yyt.s-flag.com:443)"}'
+        self.assertEqual(pipeline.failure_category(err2, "KNN"), "transport")
+
+    def test_stale_infra_recovery_unblocks_legacy_venv_and_caps_attempts(self):
+        tmp = self._tmp_dir("stale_infra")
+        store = Store(tmp / "state.sqlite3")
+        self.addCleanup(store.close)
+        sched = Scheduler(store, bridge=types.SimpleNamespace())
+        job_id = "job-venv-1"
+        findings = [{
+            "category": "execution",
+            "message": "Method .venv must not be a symlink outside its configured storage path",
+            "evidence": [{"error": "Method .venv must not be a symlink outside its configured storage path"}],
+        }]
+        store.put("jobs", {
+            "id": job_id, "method": "HBOS", "stage": "DIAGNOSE", "status": "queued",
+            "repairTarget": "RESEARCH", "diagnosticFindings": findings,
+            "recoveryCircuit": {"jobId": job_id, "errorFingerprint": "abc", "codeHash": "def"},
+        })
+        task = mock.MagicMock()
+        task.method_dir = tmp
+        self.assertTrue(sched.stale_infra_recovery(store.get("jobs", job_id), task, findings))
+        updated = store.get("jobs", job_id)
+        self.assertEqual(updated["stage"], "RESEARCH")
+        self.assertEqual(updated["status"], "queued")
+        self.assertIsNone(updated["recoveryCircuit"])
+        self.assertEqual(updated["infraRecoveryAttempts"], 1)
+        # Cap at 3 attempts
+        store.update("jobs", job_id, infraRecoveryAttempts=3)
+        self.assertFalse(sched.stale_infra_recovery(store.get("jobs", job_id), task, findings))
+
+
 if __name__ == "__main__":
     unittest.main()

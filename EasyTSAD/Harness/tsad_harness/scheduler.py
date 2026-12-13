@@ -1140,7 +1140,7 @@ class Scheduler:
                             recovered_handoff = delivered
                     if recovered_handoff is None:
                         raise agent.WorkerOutputLimitError(f"{role}: model output limit; adapt output budget/session from recorded file progress")
-                elif re.search(r"(?:API error|HTTP|status(?: code)?)[^\n]{0,30}\b(?:429|5\d\d)\b|Upstream connection|connection reset|ECONNRESET|\bEPIPE\b|broken pipe|ETIMEDOUT|\b502\b|Request timed out|Connect Timeout|ReadTimeout|ConnectError|socket hang up|TLS handshake", result.error, re.I):
+                elif re.search(r"(?:API error|HTTP|status(?: code)?)[^\n]{0,30}\b(?:429|5\d\d)\b|Upstream connection|connection reset|ECONNRESET|\bEPIPE\b|broken pipe|ETIMEDOUT|\b502\b|Request timed out|Connect Timeout|ReadTimeout|ConnectError|socket hang up|TLS handshake|UND_ERR_SOCKET|other side closed", result.error, re.I):
                     raise agent.WorkerTransportError(f"{role}: model transport: {result.error[-2000:]}")
                 elif not result.reached_model and result.reason != "aborted":
                     raise agent.WorkerStartupError(f"{role}: runtime startup: {result.error[-2000:]}")
@@ -1334,6 +1334,47 @@ class Scheduler:
                 task.log("config/feedback", setting="environment_install_concurrency", previous=previous_limit,
                          selected=policy["limit"], effective=self.environment_capacity(), success=succeeded)
                 self.environment_condition.notify_all()
+
+    def stale_infra_recovery(self, job, task, findings):
+        """Self-heal jobs trapped in DIAGNOSE by control-plane infra errors already fixed in Harness."""
+        if not findings:
+            return False
+        attempts = int(job.get("infraRecoveryAttempts") or 0)
+        if attempts >= 3:
+            return False
+        chunks = []
+        for item in findings:
+            if not isinstance(item, dict):
+                continue
+            chunks.append(str(item.get("message") or ""))
+            for ev in item.get("evidence") or []:
+                if isinstance(ev, dict):
+                    chunks.append(str(ev.get("error") or ev.get("message") or ""))
+        blob = "\n".join(chunks)
+        if not blob.strip():
+            return False
+        is_legacy_venv = bool(re.search(r"Method \.venv must not be a symlink outside its configured storage path", blob, re.I))
+        is_compaction = bool(re.search(r"MODEL_SWITCH_COMPACTION_FAILED|context compaction failed|cannot switch to [^\n]{0,100}compaction|context[_ -]window[_ -]exceeded", blob, re.I))
+        is_transport = agent.is_shared_transport_failure(blob) or bool(re.search(r"Environment installation cancelled", blob, re.I))
+        if not (is_legacy_venv or is_compaction or is_transport):
+            return False
+        target = "RESEARCH" if is_legacy_venv else (job.get("repairTarget") or "RESEARCH")
+        if target not in ("FETCH", "RESEARCH", "IMPLEMENT", "EVALUATE"):
+            target = "RESEARCH"
+        if is_compaction:
+            for role_dir in (task.method_dir / "reproduction" / "agents").glob("*/session.json"):
+                with contextlib.suppress(OSError):
+                    role_dir.unlink()
+        reason = ("Re-running RESEARCH with automatic legacy .venv migration" if is_legacy_venv
+                  else "Re-running stage with cleared stale worker session" if is_compaction
+                  else "Re-running stage after transient transport/installation interruption")
+        self.change(job["id"], stage=target, status="queued", authorized=True,
+                    diagnosticFindings=[], diagnosticPacket=None, evaluationFailed=False,
+                    repairTarget=None, recoveryCircuit=None,
+                    infraRecoveryAttempts=attempts + 1, reason=reason)
+        task.set(phase=Phase(target), status=Status.READY, evaluation_findings=[], diagnostic_packet=None)
+        self.store.event("job.stale_infra_recovery", jobId=job["id"], target=target, attempt=attempts + 1, reason=reason)
+        return True
 
     def missing_artifact_recovery(self, job, task, findings):
         """Route missing or stale native metric artifacts to a fresh evaluation."""
@@ -1855,6 +1896,8 @@ class Scheduler:
                     await self.evaluate(job, task)
                     return
                 elif stage == "DIAGNOSE":
+                    if self.stale_infra_recovery(job, task, job.get("diagnosticFindings", [])):
+                        return
                     if any(item.get("category") == "audit" for item in job.get("diagnosticFindings", [])):
                         audit_findings = await self.thread(pipeline.audit_evaluations, job.get("datasetResults", {}))
                         if self.missing_artifact_recovery(job, task, audit_findings):

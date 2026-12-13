@@ -238,7 +238,7 @@ def _model_runtime():
 
 
 def is_shared_transport_failure(error):
-    return bool(re.search(r"ECONNRESET|\bEPIPE\b|broken pipe|connection reset|upstream connection|\b502\b|request timed out|connect timeout|readtimeout|connecterror|socket hang up|tls handshake|ETIMEDOUT", str(error), re.I))
+    return bool(re.search(r"ECONNRESET|\bEPIPE\b|broken pipe|connection reset|upstream connection|\b502\b|request timed out|connect timeout|readtimeout|connecterror|socket hang up|tls handshake|ETIMEDOUT|UND_ERR_SOCKET|other side closed", str(error), re.I))
 
 
 def model_cooldown(failed=False):
