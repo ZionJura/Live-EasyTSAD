@@ -357,15 +357,18 @@ def _run_agent(task: Task, prompt: str, *, label: str, role: str = "implementer"
                            permit=permit, deadline=deadline, mcp_process=owned,
                            max_output_tokens=max_output_tokens)
             result = _run_agent_cli(task, prompt, session_id=session_id, fresh_session=fresh_session, **options)
-            if (result.session_id and not result.reached_model and not result.ok
-                    and re.search(r"(?:session(?:[-_ ]id)?[^\n]{0,100}(?:not found|does not exist|unknown|invalid)|(?:not found|unknown|invalid)[^\n]{0,100}session)", result.error, re.I)):
+            missing_session = (not result.reached_model and re.search(
+                r"(?:session(?:[-_ ]id)?[^\n]{0,100}(?:not found|does not exist|unknown|invalid)|(?:not found|unknown|invalid)[^\n]{0,100}session)", result.error, re.I))
+            compaction_failed = "MODEL_SWITCH_COMPACTION_FAILED" in result.error
+            if result.session_id and not result.ok and (missing_session or compaction_failed):
                 session_path = task.method_dir / "reproduction/agents" / role / "session.json"
                 try:
                     if json.loads(session_path.read_text()).get("sessionId") == result.session_id:
                         session_path.unlink()
                 except (OSError, ValueError):
                     pass
-                task.log("worker/recovery", role=role, action="invalid_session", previous_session=result.session_id)
+                action = "model_switch_compaction_failed" if compaction_failed else "invalid_session"
+                task.log("worker/recovery", role=role, action=action, previous_session=result.session_id)
                 return _run_agent_cli(task, prompt, session_id=None, fresh_session=True, **options)
             return result
     except HarnessError as error:

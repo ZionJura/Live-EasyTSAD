@@ -77,6 +77,44 @@ def test_missing_session_retries_with_fresh_session(tmp_path, monkeypatch):
     assert not session.exists()
 
 
+def test_model_switch_compaction_retries_once_with_fresh_session(tmp_path, monkeypatch):
+    import contextlib
+    from unittest.mock import Mock
+    task = SimpleNamespace(method_dir=tmp_path, log=Mock())
+    session = tmp_path / 'reproduction/agents/diagnoser/session.json'
+    session.parent.mkdir(parents=True)
+    session.write_text(json.dumps({'sessionId': 'old'}))
+    monkeypatch.setattr(agent, 'load', lambda: {'budget': {'max_wall_minutes_per_run': 1}})
+    monkeypatch.setattr(agent, '_worker_mcp', lambda *a, **kw: contextlib.nullcontext({'url': 'local'}))
+    calls = []
+    def run(*args, **kwargs):
+        calls.append(kwargs)
+        return agent.RunResult(session_id='old' if len(calls) == 1 else 'new', reason='error',
+                               reached_model=True, error='{"code":"MODEL_SWITCH_COMPACTION_FAILED"}')
+    monkeypatch.setattr(agent, '_run_agent_cli', run)
+    result = agent._run_agent(task, 'prompt', label='diagnoser', role='diagnoser', session_id='old')
+    assert result.session_id == 'new' and not result.ok
+    assert len(calls) == 2
+    assert calls[1]['session_id'] is None and calls[1]['fresh_session'] is True
+    assert not session.exists()
+    task.log.assert_called_once_with('worker/recovery', role='diagnoser',
+                                     action='model_switch_compaction_failed', previous_session='old')
+
+
+def test_model_switch_compaction_does_not_retry_without_session(tmp_path, monkeypatch):
+    import contextlib
+    from unittest.mock import Mock
+    task = SimpleNamespace(method_dir=tmp_path, log=Mock())
+    monkeypatch.setattr(agent, 'load', lambda: {'budget': {'max_wall_minutes_per_run': 1}})
+    monkeypatch.setattr(agent, '_worker_mcp', lambda *a, **kw: contextlib.nullcontext({'url': 'local'}))
+    run = Mock(return_value=agent.RunResult(session_id=None, reason='error',
+                                            error='MODEL_SWITCH_COMPACTION_FAILED'))
+    monkeypatch.setattr(agent, '_run_agent_cli', run)
+    agent._run_agent(task, 'prompt', label='diagnoser', role='diagnoser')
+    assert run.call_count == 1
+    task.log.assert_not_called()
+
+
 def test_worker_guard_blocks_after_unsafe_change(monkeypatch):
     import asyncio
     from unittest.mock import AsyncMock, Mock
