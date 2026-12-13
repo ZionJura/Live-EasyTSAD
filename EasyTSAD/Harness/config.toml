@@ -41,6 +41,15 @@ direct_hosts = ["arxiv.org", "export.arxiv.org", "dl.fbaipublicfiles.com",
                 "api.github.com", "codeload.github.com", "proceedings.iclr.cc"]
 drop_socks_proxy = true               # DSH cannot use all_proxy=socks5://...
 
+# Optional uv-only download settings belong in config.local.toml, for example:
+# [uv]
+# default_index = "https://mirrors.aliyun.com/pypi/simple"
+# extra_index_url = "https://download.pytorch.org/whl/cu124"
+# http_timeout = 180
+# concurrent_downloads = 2
+# native_tls = true
+# bypass_proxy = true
+
 [paths]
 tasks_dir = "EasyTSAD/Harness/tasks"
 dsh_home = "runtime/harness-workbench/dsh" # isolated published runtime; legacy home is preserved

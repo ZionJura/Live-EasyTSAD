@@ -29,6 +29,10 @@ class EnvironmentInstallError(HarnessError):
     pass
 
 
+class EnvironmentNetworkError(HarnessError):
+    """Transient uv network failure after local retries."""
+
+
 class CudaWheelRepairError(HarnessError):
     pass
 
@@ -557,8 +561,8 @@ def install(task, *, on_process=None, cancel=None, recovery=None) -> dict:
     logs = task.method_dir / "reproduction"
     logs.mkdir(parents=True, exist_ok=True)
     log_path = logs / "environment-install.log"
-    from .config import isolated_subprocess_env
-    env = isolated_subprocess_env(cfg.network_env())
+    from .config import isolated_subprocess_env, uv_subprocess_env
+    env = uv_subprocess_env(isolated_subprocess_env(cfg.network_env()), cfg.raw.get("uv", {}))
     cache = Path(env.get("UV_CACHE_DIR") or cfg.raw.get("paths", {}).get("uv_cache_dir", "runtime/uv-cache")).expanduser()
     if not cache.is_absolute():
         cache = ROOT / cache
@@ -588,19 +592,48 @@ def install(task, *, on_process=None, cancel=None, recovery=None) -> dict:
     with open(log_path, "a+", errors="replace") as output:
         output.write("Environment install action: " + json.dumps(action, ensure_ascii=False) + "\n")
         output.flush()
-        log_offset = output.tell()
-        process = subprocess.Popen(argv, cwd=ROOT, env=env, stdout=output, stderr=subprocess.STDOUT,
-                                   stdin=subprocess.DEVNULL, start_new_session=True)
-        from .scheduler import process_identity
-        record = {"id": "environment:" + str(process.pid), "kind": "environment", "pid": process.pid,
-                  "processIdentity": process_identity(process.pid), "argv": argv, "cwd": ".",
-                  "log": relative(log_path), "startedAt": now(), "status": "running", "action": action}
-        try:
-            if on_process:
-                on_process(record)
-            while process.poll() is None:
-                cancelled = cancel.is_set() if hasattr(cancel, "is_set") else cancel() if callable(cancel) else False
-                if cancelled:
+        delays = (2, 5, 10)
+        for attempt in range(len(delays) + 1):
+            log_offset = output.tell()
+            process = subprocess.Popen(argv, cwd=ROOT, env=env, stdout=output, stderr=subprocess.STDOUT,
+                                       stdin=subprocess.DEVNULL, start_new_session=True)
+            from .scheduler import process_identity
+            record = {"id": "environment:" + str(process.pid), "kind": "environment", "pid": process.pid,
+                      "processIdentity": process_identity(process.pid), "argv": argv, "cwd": ".",
+                      "log": relative(log_path), "startedAt": now(), "status": "running", "action": action}
+            try:
+                if on_process:
+                    on_process(record)
+                while process.poll() is None:
+                    cancelled = cancel.is_set() if hasattr(cancel, "is_set") else cancel() if callable(cancel) else False
+                    if cancelled:
+                        with contextlib.suppress(ProcessLookupError):
+                            os.killpg(process.pid, signal.SIGTERM)
+                        try:
+                            process.wait(timeout=15)
+                        except subprocess.TimeoutExpired:
+                            with contextlib.suppress(ProcessLookupError):
+                                os.killpg(process.pid, signal.SIGKILL)
+                            process.wait()
+                        raise HarnessError("Environment installation cancelled")
+                    time.sleep(.25)
+                if process.returncode:
+                    output.seek(log_offset)
+                    failure = f"UV installation failed ({process.returncode}): {output.read()[-4000:]}"
+                    if "disk quota exceeded" in failure.lower() or "no space left on device" in failure.lower():
+                        raise EnvironmentStorageError(failure)
+                    transient = any(term in failure.lower() for term in (
+                        "tls", "handshake", "eof", "connection reset", "timed out", "timeout",
+                        "reqwest", "stream error"))
+                    if not transient:
+                        raise EnvironmentInstallError(failure)
+                    if attempt == len(delays):
+                        raise EnvironmentNetworkError(failure)
+                    retry_delay = delays[attempt]
+                    output.write(f"\nTransient uv network failure; retrying in {retry_delay}s\n")
+                    output.flush()
+            finally:
+                if process.poll() is None:
                     with contextlib.suppress(ProcessLookupError):
                         os.killpg(process.pid, signal.SIGTERM)
                     try:
@@ -609,26 +642,16 @@ def install(task, *, on_process=None, cancel=None, recovery=None) -> dict:
                         with contextlib.suppress(ProcessLookupError):
                             os.killpg(process.pid, signal.SIGKILL)
                         process.wait()
+                if on_process:
+                    on_process({**record, "status": "finished", "returncode": process.returncode, "finishedAt": now()})
+            if process.returncode == 0:
+                break
+            deadline = time.monotonic() + retry_delay
+            while time.monotonic() < deadline:
+                cancelled = cancel.is_set() if hasattr(cancel, "is_set") else cancel() if callable(cancel) else False
+                if cancelled:
                     raise HarnessError("Environment installation cancelled")
-                time.sleep(.25)
-            if process.returncode:
-                output.seek(log_offset)
-                failure = f"UV installation failed ({process.returncode}): {output.read()[-4000:]}"
-                if "disk quota exceeded" in failure.lower() or "no space left on device" in failure.lower():
-                    raise EnvironmentStorageError(failure)
-                raise EnvironmentInstallError(failure)
-        finally:
-            if process.poll() is None:
-                with contextlib.suppress(ProcessLookupError):
-                    os.killpg(process.pid, signal.SIGTERM)
-                try:
-                    process.wait(timeout=15)
-                except subprocess.TimeoutExpired:
-                    with contextlib.suppress(ProcessLookupError):
-                        os.killpg(process.pid, signal.SIGKILL)
-                    process.wait()
-            if on_process:
-                on_process({**record, "status": "finished", "returncode": process.returncode, "finishedAt": now()})
+                time.sleep(min(.25, max(0, deadline - time.monotonic())))
     if not (project / "uv.lock").is_file():
         raise HarnessError("UV succeeded without producing the method uv.lock")
     # Make vendored upstream modules importable from every normal entry point.

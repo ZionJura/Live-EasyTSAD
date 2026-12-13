@@ -289,3 +289,37 @@ def test_autonomous_loop_rejects_repairs_and_distills(monkeypatch):
         assert {'audit_pitfall', 'adapter_prototype', 'error_patch'} <= kinds
     finally:
         fixture.teardown_fixture()
+
+
+def test_uv_proxy_bypass_is_scoped():
+    original = {'HTTPS_PROXY': 'http://proxy.example', 'https_proxy': 'http://proxy.example', 'NO_PROXY': 'example.org'}
+    actual = config.uv_subprocess_env(original, {'bypass_proxy': True, 'extra_index_url': 'https://download.pytorch.org/whl/cu124'})
+    assert 'HTTPS_PROXY' not in actual and 'https_proxy' not in actual
+    assert actual['NO_PROXY'] == '*' and actual['UV_EXTRA_INDEX_URL'].endswith('/cu124')
+    assert original['HTTPS_PROXY'] == 'http://proxy.example' and original['NO_PROXY'] == 'example.org'
+
+
+def test_network_failure_cools_without_environment_repair():
+    import asyncio
+    from unittest.mock import AsyncMock, patch
+    from test_workflow import Fixture
+    from tsad_harness import environments
+    fixture = Fixture()
+    fixture.setup_fixture()
+    try:
+        controller = fixture.scheduler
+        fixture.job(stage='IMPLEMENT', environmentRepairs=1, repairRounds=1)
+        async def worker(*args, **kwargs):
+            return None
+        async def failed(*args, **kwargs):
+            raise environments.EnvironmentNetworkError('tls handshake eof')
+        async def run():
+            with patch.object(controller, 'run_worker', worker), patch.object(controller, 'install_environment', failed):
+                await controller.work('job')
+        asyncio.run(run())
+        job = fixture.store.get('jobs', 'job')
+        assert job['status'] == 'queued' and job['runtimeRetryKey'] == 'IMPLEMENT:environment_network'
+        assert job['nextRunAt'] > time.time() and job['environmentRepairs'] == 1 and job['repairRounds'] == 1
+        assert not job.get('recoveryCircuit')
+    finally:
+        fixture.teardown_fixture()

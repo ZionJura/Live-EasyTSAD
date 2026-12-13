@@ -1923,6 +1923,23 @@ class Scheduler:
                 self.change(job_id, status="blocked", authorized=False, reason=str(error)[:2000])
                 self.store.event("job.guard_blocked", jobId=job_id, error=str(error))
                 return
+            if isinstance(error, environments.EnvironmentNetworkError):
+                retry_key = f"{job['stage']}:environment_network"
+                counts = dict(job.get("runtimeRetryCounts") or {})
+                retries = counts.get(retry_key, 0) + 1
+                finding = self.failure_record(job, "environment_network", str(error))
+                if retries <= 3:
+                    counts[retry_key] = retries
+                    retry_at = time.time() + (60, 120, 240)[retries - 1]
+                    self.change(job_id, status="queued", nextRunAt=retry_at,
+                                runtimeRetryCounts=counts, runtimeRetryKey=retry_key,
+                                runtimeRetries=retries, failure=finding, reason=str(error)[:2000])
+                    self.store.event("worker.runtime_retry", jobId=job_id, retry=retries,
+                                     nextRunAt=retry_at, retryKey=retry_key, error=str(error))
+                else:
+                    self.fail_job(job_id, "Environment network retries exhausted", "environment_network",
+                                  finding["evidence"], retries=retries - 1)
+                return
             if isinstance(error, environments.EnvironmentInstallError):
                 finding = self.failure_record(job, "environment", str(error))
                 self.change(job_id, failure=finding)

@@ -724,8 +724,14 @@ class EnvironmentTests(unittest.TestCase):
 import json,os,sys,time
 from pathlib import Path
 project=Path(sys.argv[sys.argv.index('--project')+1])
-Path(os.environ['FAKE_UV_RECORD']).write_text(json.dumps({'argv':sys.argv[1:],'venv':os.environ.get('UV_PROJECT_ENVIRONMENT'),'python':os.environ.get('UV_PYTHON_INSTALL_DIR'),'cache':os.environ.get('UV_CACHE_DIR'),'cwd':os.getcwd()}))
+Path(os.environ['FAKE_UV_RECORD']).write_text(json.dumps({'argv':sys.argv[1:],'venv':os.environ.get('UV_PROJECT_ENVIRONMENT'),'python':os.environ.get('UV_PYTHON_INSTALL_DIR'),'cache':os.environ.get('UV_CACHE_DIR'),'cwd':os.getcwd(),'uv_settings':{k:os.environ.get(k) for k in ('UV_DEFAULT_INDEX','UV_EXTRA_INDEX_URL','UV_HTTP_TIMEOUT','UV_CONCURRENT_DOWNLOADS','UV_NATIVE_TLS')}}))
 mode=os.environ.get('FAKE_UV_MODE','ok')
+if mode=='transient':
+    marker=Path(os.environ['FAKE_UV_RECORD']+'.retry')
+    if not marker.exists():
+        marker.write_text('failed')
+        print('tls handshake eof',flush=True);sys.exit(1)
+if mode=='network': print('tls handshake eof',flush=True);sys.exit(1)
 if mode=='sleep': time.sleep(120)
 if mode=='fail': print('fixture dependency resolution failed',flush=True);sys.exit(7)
 if mode=='quota': print('Disk quota exceeded (os error 122)',flush=True);sys.exit(2)
@@ -1021,6 +1027,29 @@ for distribution,module in json.loads(os.environ.get('FAKE_UV_PACKAGES','{}')).i
         plan = environments.plan_recovery(self.task,error)
         self.assertEqual(plan['mode'],'reinstall_all')
         self.assertIn('declarations',plan['reason'])
+    def test_transient_tls_retries_and_passes_uv_settings(self):
+        self.env['FAKE_UV_MODE'] = 'transient'
+        self.config['uv'] = {'default_index': 'https://mirror.example/simple',
+                             'extra_index_url': 'https://download.pytorch.org/whl/cu124',
+                             'http_timeout': 180, 'concurrent_downloads': 2, 'native_tls': True}
+        with mock.patch.object(environments.time, 'sleep', return_value=None):
+            environments.install(self.task, on_process=self.processes.append)
+        actual = json.loads((self.root/'uv-record.json').read_text())['uv_settings']
+        self.assertEqual(actual, {'UV_DEFAULT_INDEX': 'https://mirror.example/simple',
+                                  'UV_EXTRA_INDEX_URL': 'https://download.pytorch.org/whl/cu124',
+                                  'UV_HTTP_TIMEOUT': '180', 'UV_CONCURRENT_DOWNLOADS': '2',
+                                  'UV_NATIVE_TLS': 'true'})
+        self.assertEqual([p['returncode'] for p in self.processes if p['status'] == 'finished'], [1, 0])
+        self.assertIn('retrying in 2s', (self.method/'reproduction/environment-install.log').read_text())
+
+    def test_network_retry_exhaustion_is_distinct(self):
+        self.env['FAKE_UV_MODE'] = 'network'
+        with mock.patch.object(environments.time, 'sleep', return_value=None), \
+             mock.patch.object(environments.time, 'monotonic', side_effect=range(1000000)):
+            with self.assertRaises(environments.EnvironmentNetworkError):
+                environments.install(self.task, on_process=self.processes.append)
+        self.assertEqual(len([p for p in self.processes if p['status'] == 'finished']), 4)
+
     def test_install_failure_reports_uv_output_and_no_success_metadata(self):
         log = self.method/'reproduction/environment-install.log'
         log.parent.mkdir()

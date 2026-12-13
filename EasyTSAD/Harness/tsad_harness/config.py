@@ -102,6 +102,37 @@ def reclaim_runtime_scratch(ttl_seconds=86400):
                     continue
 
 
+def uv_subprocess_env(env: dict, settings: dict) -> dict:
+    """Apply explicitly configured uv network settings without changing other subprocesses."""
+    result = dict(env)
+    fields = {"default_index": "UV_DEFAULT_INDEX", "extra_index_url": "UV_EXTRA_INDEX_URL",
+              "http_timeout": "UV_HTTP_TIMEOUT", "concurrent_downloads": "UV_CONCURRENT_DOWNLOADS",
+              "native_tls": "UV_NATIVE_TLS"}
+    for key, variable in fields.items():
+        if key not in settings:
+            continue
+        value = settings[key]
+        if key == "native_tls":
+            if type(value) is not bool:
+                raise HarnessError("uv.native_tls must be a boolean")
+            value = str(value).lower()
+        elif key in ("http_timeout", "concurrent_downloads"):
+            if type(value) is not int or value < 1:
+                raise HarnessError(f"uv.{key} must be a positive integer")
+            value = str(value)
+        elif not isinstance(value, str) or not value.strip():
+            raise HarnessError(f"uv.{key} must be a nonempty string")
+        result[variable] = value
+    if "bypass_proxy" in settings:
+        if type(settings["bypass_proxy"]) is not bool:
+            raise HarnessError("uv.bypass_proxy must be a boolean")
+        if settings["bypass_proxy"]:
+            for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"):
+                result.pop(name, None)
+            result.update(NO_PROXY="*", no_proxy="*")
+    return result
+
+
 class HarnessError(RuntimeError):
     pass
 
