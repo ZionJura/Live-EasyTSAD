@@ -323,3 +323,72 @@ def test_network_failure_cools_without_environment_repair():
         assert not job.get('recoveryCircuit')
     finally:
         fixture.teardown_fixture()
+
+
+@pytest.mark.parametrize(('action', 'rounds', 'expected'), [
+    ('report_only', 0, 'No evidenced repair (report_only)'),
+    ('repair', 4, 'Repair budget exhausted'),
+])
+def test_diagnosis_terminal_reason(action, rounds, expected):
+    import asyncio
+    from unittest.mock import patch
+    from test_workflow import Fixture
+    fixture = Fixture()
+    fixture.setup_fixture()
+    try:
+        controller = fixture.scheduler
+        finding = {'category': 'execution', 'message': 'failure', 'evidence': [{'error': 'bad'}]}
+        fixture.job(stage='DIAGNOSE', evaluationFailed=True, repairRounds=rounds, diagnosticFindings=[finding])
+        (fixture.root / 'failure.log').write_text('bad')
+        async def worker(*args, **kwargs):
+            return {'category': 'execution', 'action': action, 'evidence': [{'file': 'failure.log', 'error': 'bad'}]}
+        async def run():
+            with patch.object(controller, 'run_worker', worker), patch.object(controller, 'route_runtime_failure', return_value=False):
+                await controller.work('job')
+        asyncio.run(run())
+        job = fixture.store.get('jobs', 'job')
+        assert job['status'] == 'failed' and job['reason'] == expected
+    finally:
+        fixture.teardown_fixture()
+
+
+def test_missing_native_artifact_routes_to_evaluate_once():
+    from test_workflow import Fixture
+    fixture = Fixture(); fixture.setup_fixture()
+    try:
+        task, controller = fixture.task, fixture.scheduler
+        (task.method_dir / 'Example.py').write_text('class Example: pass')
+        job = fixture.job(stage='REPORT', datasetResults={'naive:A': {'status':'success','manifest':'old.json'}})
+        finding = {'category':'audit','result_key':'naive:A','message':'naive:A: audit incomplete',
+                   'evidence':[{'error':'missing file: Results/Evals/Example/naive/A/all.json'}]}
+        assert controller.missing_artifact_recovery(job, task, [finding])
+        current = fixture.store.get('jobs','job')
+        assert current['stage']=='EVALUATE' and current['status']=='queued'
+        assert current['evaluationRecoveryAttempts']==1 and current['datasetResults']=={}
+        assert not controller.missing_artifact_recovery(current, task, [finding])
+        current['evaluationRecoveryAttempts']=2
+        assert not controller.missing_artifact_recovery(current, task, [finding])
+    finally:
+        fixture.teardown_fixture()
+
+
+def test_stale_hash_routes_to_evaluate_and_stops_at_limit():
+    from test_workflow import Fixture
+    fixture = Fixture(); fixture.setup_fixture()
+    try:
+        task, controller = fixture.task, fixture.scheduler
+        (task.method_dir / 'Example.py').write_text('class Example: pass')
+        finding = {'category':'audit','result_key':'A','evidence':[{'error':'SHA-256 mismatch: Results/Evals/Example/naive/A/all.json'}]}
+        original = {'A': {'status':'success','manifest':'old.json'}, 'B': {'status':'success','manifest':'ok.json'}}
+        job = fixture.job(stage='REPORT', datasetResults=original)
+        assert controller.missing_artifact_recovery(job, task, [finding])
+        current = fixture.store.get('jobs','job')
+        assert current['datasetResults'] == {'B': original['B']}
+        current['datasetResults'] = original
+        current['evaluationRecoveryAttempts'] = 2
+        assert not controller.missing_artifact_recovery(current, task, [finding])
+        bad = {'category':'audit','result_key':'A','evidence':[{'error':'invalid JSON in all.json'}]}
+        current['evaluationRecoveryAttempts'] = 0
+        assert not controller.missing_artifact_recovery(current, task, [bad])
+    finally:
+        fixture.teardown_fixture()

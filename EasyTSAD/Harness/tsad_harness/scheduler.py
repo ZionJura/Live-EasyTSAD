@@ -1305,6 +1305,39 @@ class Scheduler:
                          selected=policy["limit"], effective=self.environment_capacity(), success=succeeded)
                 self.environment_condition.notify_all()
 
+    def missing_artifact_recovery(self, job, task, findings):
+        """Route missing or stale native metric artifacts to a fresh evaluation."""
+        results = job.get("datasetResults") or {}
+        candidates = []
+        for item in findings:
+            key = item.get("result_key")
+            if item.get("category") != "audit" or key not in results:
+                continue
+            for evidence in item.get("evidence") or []:
+                error = evidence.get("error", "") if isinstance(evidence, dict) else ""
+                if re.search(r"(?:missing file|SHA-256 mismatch): .*Results/Evals/[^;]+/(?:all|avg)\.json(?:;|$)", error, re.I):
+                    candidates.append(item)
+                    break
+        if not candidates or not (task.method_dir / (task.method + ".py")).is_file():
+            return False
+        attempts = int(job.get("evaluationRecoveryAttempts", 0))
+        if attempts >= 2:
+            return False
+        rejected = {item.get("result_key") for item in candidates if item.get("result_key")}
+        retained = {key: value for key, value in (job.get("datasetResults") or {}).items()
+                    if key not in rejected}
+        self.change(job["id"], stage="EVALUATE", status="queued", authorized=True,
+                    evaluation=None, attemptId=None, publicationRecovery=None,
+                    diagnosticFindings=[], diagnosticPacket=None, evaluationFailed=False,
+                    repairTarget=None, datasetResults=retained,
+                    evaluationRecoveryAttempts=attempts + 1, resultsRecovered=True,
+                    reason="Recomputing missing or stale native evaluation artifacts")
+        task.set(phase=Phase.EVALUATE, status=Status.READY, eval=None,
+                 evaluation_findings=[], diagnostic_packet=None)
+        self.store.event("job.evaluation_artifact_recovery", jobId=job["id"],
+                         attempt=attempts + 1, findings=candidates)
+        return True
+
     def recovery_circuit_open(self, job, task, findings):
         """Persist a recovery key; a repeated unchanged failure cannot spin forever."""
         stable = [{"category": item.get("category"), "message": item.get("message"),
@@ -1792,6 +1825,10 @@ class Scheduler:
                     await self.evaluate(job, task)
                     return
                 elif stage == "DIAGNOSE":
+                    if any(item.get("category") == "audit" for item in job.get("diagnosticFindings", [])):
+                        audit_findings = await self.thread(pipeline.audit_evaluations, job.get("datasetResults", {}))
+                        if self.missing_artifact_recovery(job, task, audit_findings):
+                            return
                     if self.route_runtime_failure(job_id, task, job.get("diagnosticFindings", [])):
                         return
                     task.set(phase=Phase.DIAGNOSE, status=Status.RUNNING)
@@ -1834,8 +1871,9 @@ class Scheduler:
                                     datasetResults=retained)
                     elif action.status == "failed":
                         self.memory_feedback(job_id, 'diagnose', False)
-                        self.fail_job(job_id, "No evidenced repair or repair budget exhausted",
-                                      diagnostic["category"], diagnostic.get("evidence"))
+                        reason = ("Repair budget exhausted" if missing_bridge or diagnostic["action"] == "repair"
+                                  else "No evidenced repair (report_only)")
+                        self.fail_job(job_id, reason, diagnostic["category"], diagnostic.get("evidence"))
                         return
                     else:
                         # Diagnosis concerns the completed dataset. Continue the
@@ -1846,6 +1884,8 @@ class Scheduler:
                 elif stage == "REPORT":
                     findings = await self.thread(pipeline.audit_evaluations, job.get("datasetResults", {}))
                     if findings:
+                        if self.missing_artifact_recovery(job, task, findings):
+                            return
                         action = advance(State("REPORT"), "audit_reject")
                         packet = pipeline.diagnostic_packet(task, findings)
                         self.memory_feedback(job_id, 'integration', False)
