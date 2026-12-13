@@ -158,5 +158,25 @@ class M48ReflectionAndResilienceTest(unittest.TestCase):
         self.assertFalse(sched.stale_infra_recovery(store.get("jobs", job_id), task, findings))
 
 
+
+    def test_evaluation_identity_ignores_infra_execution_flags(self):
+        from tsad_harness import runner
+        tmp = self._tmp_dir("eval_id")
+        task = mock.MagicMock()
+        task.method = "Donut"
+        task.method_dir = tmp
+        base_plan = {"schema": "all_in_one", "dataset_type": "UTS", "datasets": ["NAB"], "seed": 2026}
+        launch_plan = {**base_plan, "async_score_io": True, "monitor_gpu": True, "curve_workers": 2, "require_cuda_execution": False}
+        self.assertEqual(
+            runner.evaluation_identity(task, base_plan, "NAB"),
+            runner.evaluation_identity(task, launch_plan, "NAB"),
+        )
+
+    def test_alive_handles_vanished_proc_stat_without_crashing(self):
+        from tsad_harness import runner
+        with mock.patch.object(runner.os, "kill", return_value=None),              mock.patch.object(runner.os, "waitpid", side_effect=ChildProcessError),              mock.patch.object(Path, "read_text", side_effect=FileNotFoundError(2, "No such file")):
+            self.assertFalse(runner._alive(999999))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -121,7 +121,8 @@ def evaluation_identity(task: Task, plan: dict, dataset: str) -> str:
                        **parameters.get(dataset, {})},
         "evaluation": {key: value for key, value in plan.items()
             if key not in ("name", "methods", "datasets", "gpus", "compute_device", "recover_publication",
-                           "min_gpu_memory_mib", "preferred_gpus")}}
+                           "min_gpu_memory_mib", "preferred_gpus",
+                           "async_score_io", "monitor_gpu", "curve_workers", "require_cuda_execution")}}
     if variant:
         identity["dataset_variant"] = variant
     return hashlib.sha256(json.dumps(identity, sort_keys=True, default=str).encode()).hexdigest()[:16]
@@ -895,7 +896,10 @@ def _alive(pid: int | None) -> bool:
         return os.waitpid(pid, os.WNOHANG) == (0, 0)
     except ChildProcessError:
         stat = Path(f"/proc/{pid}/stat")
-        return not (stat.exists() and stat.read_text().split(") ")[-1].startswith("Z"))
+        try:
+            return not stat.read_text().split(") ")[-1].startswith("Z")
+        except OSError:
+            return False
 
 
 def eval_alive(task: Task) -> bool:
