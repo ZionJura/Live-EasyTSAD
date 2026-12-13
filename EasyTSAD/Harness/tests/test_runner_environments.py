@@ -985,6 +985,22 @@ for distribution,module in json.loads(os.environ.get('FAKE_UV_PACKAGES','{}')).i
             spawn.assert_not_called()
         self.assertEqual(self.registry.read_bytes(),before)
         self.assertEqual(sentinel.read_text(),'untouched')
+    def test_legacy_external_and_broken_links_are_migrated_without_deleting_target(self):
+        with tempfile.TemporaryDirectory() as outside:
+            external = Path(outside)/'old-env'
+            external.mkdir()
+            sentinel = external/'keep'
+            sentinel.write_text('untouched')
+            link = self.method/'environment/.venv'
+            self.config['paths']['method_env_root'] = 'runtime/method-envs'
+            for old in (external, Path(outside)/'missing'):
+                with self.subTest(old=old):
+                    link.symlink_to(old, target_is_directory=True)
+                    environments.install(self.task)
+                    target = self.root/'runtime/method-envs/method_Example'
+                    self.assertEqual(link.resolve(), target)
+                    self.assertEqual(sentinel.read_text(), 'untouched')
+                    link.unlink()
     def test_repair_failure_ignores_old_quota_and_action_rationale_and_clears_stale_success(self):
         environments.install(self.task)
         log = self.method/'reproduction/environment-install.log'

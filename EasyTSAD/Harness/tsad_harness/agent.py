@@ -238,7 +238,7 @@ def _model_runtime():
 
 
 def is_shared_transport_failure(error):
-    return bool(re.search(r"ECONNRESET|\bEPIPE\b|broken pipe|connection reset|upstream connection|\b502\b", str(error), re.I))
+    return bool(re.search(r"ECONNRESET|\bEPIPE\b|broken pipe|connection reset|upstream connection|\b502\b|request timed out|connect timeout|readtimeout|connecterror|socket hang up|tls handshake|ETIMEDOUT", str(error), re.I))
 
 
 def model_cooldown(failed=False):
@@ -359,7 +359,7 @@ def _run_agent(task: Task, prompt: str, *, label: str, role: str = "implementer"
             result = _run_agent_cli(task, prompt, session_id=session_id, fresh_session=fresh_session, **options)
             missing_session = (not result.reached_model and re.search(
                 r"(?:session(?:[-_ ]id)?[^\n]{0,100}(?:not found|does not exist|unknown|invalid)|(?:not found|unknown|invalid)[^\n]{0,100}session)", result.error, re.I))
-            compaction_failed = "MODEL_SWITCH_COMPACTION_FAILED" in result.error
+            compaction_failed = bool(re.search(r"(?:MODEL_SWITCH_COMPACTION_FAILED|context compaction failed|cannot switch to [^\n]{0,100}compaction)", result.error, re.I))
             context_exceeded = re.search(r"(?:context[_ -]window[_ -]exceeded|context[_ -]length[_ -]exceeded|maximum context length)", result.error, re.I)
             if result.session_id and not result.ok and (missing_session or compaction_failed or context_exceeded):
                 session_path = task.method_dir / "reproduction/agents" / role / "session.json"

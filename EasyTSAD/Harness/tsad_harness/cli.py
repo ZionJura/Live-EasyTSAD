@@ -297,6 +297,18 @@ def cmd_coverage(a) -> None:
     print(json.dumps(Scheduler.coverage(Task.open(a.task))[2], ensure_ascii=False, indent=2))
 
 
+def cmd_reflect(a):
+    from . import reflector, service
+    from .store import Store
+    store = Store(service.runtime_dir() / "state.sqlite3")
+    try:
+        result = reflector.run_reflection(store, min_cluster=max(1, int(a.min_cluster)))
+    finally:
+        store.close()
+    print(json.dumps(result, indent=2, ensure_ascii=False))
+    return 0
+
+
 def cmd_doctor(a) -> None:
     """Check binary, key, endpoint and that the composed DSH profile boots."""
     import httpx
@@ -479,6 +491,10 @@ def main(argv: list[str] | None = None) -> int:
 
     p = sub.add_parser("doctor", help="check installation, API key, endpoint and profile")
     p.set_defaults(fn=cmd_doctor)
+
+    p = sub.add_parser("reflect", help="distill recurring failures and memories into learned skills")
+    p.add_argument("--min-cluster", type=int, default=2)
+    p.set_defaults(fn=cmd_reflect)
 
     bundle = sub.add_parser("bundle", help="export or import a portable method bundle")
     bundle_sub = bundle.add_subparsers(dest="bundle_cmd", required=True)

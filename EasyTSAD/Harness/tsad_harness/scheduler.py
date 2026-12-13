@@ -20,7 +20,7 @@ import threading
 import uuid
 from pathlib import Path
 
-from . import agent, environments, guard, model_transport, papers, pipeline, report, runner, telemetry, workers, fast_probe, memory
+from . import agent, environments, guard, model_transport, papers, pipeline, reflector, report, runner, telemetry, workers, fast_probe, memory
 from .domain import State, advance, normalize_phase
 from .config import ROOT, GPUSelectionError, HarnessError, load, reclaim_runtime_scratch
 from .store import Store, identity
@@ -117,6 +117,31 @@ class Scheduler:
         self.environment_policy = store.get("cursors", "environment-policy") or {
             "id": "environment-policy", "limit": 1, "successes": 0}
         self.environment_policy["limit"] = min(self.environment_ceiling, self.environment_policy["limit"])
+        self.reflection_pending = 0
+        self.reflection_last = 0.0
+        self.reflection_task = None
+
+    def note_reflection_event(self):
+        self.reflection_pending = getattr(self, 'reflection_pending', 0) + 1
+
+    async def maybe_reflect(self):
+        if (getattr(self, 'reflection_pending', 0) < 5 or
+                (getattr(self, 'reflection_last', 0) > 0 and time.monotonic() - getattr(self, 'reflection_last', 0) < 600) or
+                getattr(self, 'reflection_task', None) is not None):
+            return
+        count = self.reflection_pending
+        self.reflection_pending -= count
+        self.reflection_last = time.monotonic()
+        async def run():
+            try:
+                from .reflector import run_reflection
+                await asyncio.to_thread(run_reflection, self.store)
+            except Exception:
+                self.reflection_pending += count
+                log.exception('Automatic reflection failed')
+            finally:
+                self.reflection_task = None
+        self.reflection_task = asyncio.create_task(run())
 
     def memory_context(self, task):
         """Read optional research metadata without inventing missing classifications."""
@@ -252,6 +277,7 @@ class Scheduler:
                                        'trace_match': dynamic['trace_match'], 'decision': outcome}]}]
             packet = pipeline.diagnostic_packet(task, findings)
             self.memory_distill(job, task, 'audit_reject', findings, 'AUDIT', packet['error_fingerprint'])
+            self.note_reflection_event()
             self.change(job['id'], stage='DIAGNOSE', status='queued', authorized=True,
                         diagnosticFindings=findings, diagnosticPacket=packet,
                         evaluationFailed=True, repairTarget='IMPLEMENT', reason='Reproduce gate rejected')
@@ -765,6 +791,7 @@ class Scheduler:
     async def loop(self):
         while not self.shutdown:
             try:
+                await self.maybe_reflect()
                 await self.poll_chats()
                 for job_id, task in list(self.workers.items()):
                     if task.done():
@@ -899,6 +926,8 @@ class Scheduler:
         if job is None:
             raise asyncio.CancelledError()
         self.store.event("job.updated", jobId=job_id, job=job)
+        if fields.get('status') in ('failed', 'blocked') and fields['status'] != current.get('status'):
+            self.note_reflection_event()
         return job
 
     def record_evaluation_status(self, job_id, state, *, changed):
@@ -934,6 +963,7 @@ class Scheduler:
                 task = Task.open(current["taskId"])
                 task.set(status=Status.FAILED, reason=finding["message"])
                 task.log("scheduler/terminal_failure", **{k: v for k, v in failure.items() if k != "at"})
+        self.note_reflection_event()
 
     def wait_for_gpu(self, job_id, reason):
         job = self.store.get("jobs", job_id)
@@ -1110,7 +1140,7 @@ class Scheduler:
                             recovered_handoff = delivered
                     if recovered_handoff is None:
                         raise agent.WorkerOutputLimitError(f"{role}: model output limit; adapt output budget/session from recorded file progress")
-                elif re.search(r"(?:API error|HTTP|status(?: code)?)[^\n]{0,30}\b(?:429|5\d\d)\b|Upstream connection|connection reset|ECONNRESET|\bEPIPE\b|broken pipe|ETIMEDOUT|\b502\b", result.error, re.I):
+                elif re.search(r"(?:API error|HTTP|status(?: code)?)[^\n]{0,30}\b(?:429|5\d\d)\b|Upstream connection|connection reset|ECONNRESET|\bEPIPE\b|broken pipe|ETIMEDOUT|\b502\b|Request timed out|Connect Timeout|ReadTimeout|ConnectError|socket hang up|TLS handshake", result.error, re.I):
                     raise agent.WorkerTransportError(f"{role}: model transport: {result.error[-2000:]}")
                 elif not result.reached_model and result.reason != "aborted":
                     raise agent.WorkerStartupError(f"{role}: runtime startup: {result.error[-2000:]}")

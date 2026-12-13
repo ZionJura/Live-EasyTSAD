@@ -4,6 +4,20 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from tsad_harness import agent, skill_loader, scheduler
+
+
+def test_learned_skill_hot_reload_and_bound(monkeypatch, tmp_path):
+    monkeypatch.setattr(skill_loader, 'SKILLS_DIR', tmp_path)
+    base = tmp_path / 'implement' / 'SKILL.md'
+    base.parent.mkdir()
+    base.write_text('Base $name')
+    learned = tmp_path / 'learned' / 'implementer.md'
+    learned.parent.mkdir()
+    learned.write_text('x' * 2500)
+    result = skill_loader.load_skill('implement/SKILL.md', {'name': 'Ada'})
+    assert result.endswith('x' * 2000)
+    learned.write_text('New $literal')
+    assert skill_loader.load_skill('implement/SKILL.md', {'name': 'Ada'}).endswith('New $literal')
 from tsad_harness.store import Store
 
 

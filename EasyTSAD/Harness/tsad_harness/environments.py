@@ -547,13 +547,24 @@ def install(task, *, on_process=None, cancel=None, recovery=None) -> dict:
     cfg = load()
     venv = project / ".venv"
     external_root = cfg.raw.get("paths", {}).get("method_env_root")
+    legacy_venv = venv.is_symlink() and (
+        not venv.exists() or not venv.resolve().is_relative_to(ROOT.resolve()))
+    if legacy_venv and not external_root:
+        external_root = "runtime/method-envs"
     target = None
     if external_root:
         external_root = (ROOT / Path(external_root).expanduser()).resolve()
         target = external_root / ("method_" + task.method)
         if target.is_symlink():
             raise HarnessError("Configured method environment must not be a symlink")
-    if venv.is_symlink() and (target is None or venv.resolve() != target):
+    if legacy_venv:
+        if target is None or not target.is_relative_to(ROOT.resolve()):
+            raise HarnessError("Legacy method environment migration requires repository-local storage")
+        try:
+            venv.unlink()
+        except OSError as error:
+            raise EnvironmentStorageError(f"Cannot unlink legacy method environment: {error}") from error
+    elif venv.is_symlink() and (target is None or venv.resolve() != target):
         raise HarnessError("Method .venv must not be a symlink outside its configured storage path")
     result = register(task)
     result["action"] = action
