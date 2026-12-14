@@ -721,7 +721,20 @@ def discover_resources(gpus: str | None = None, *, min_gpu_memory_mib: int | flo
         raise HarnessError("RESOURCE_EXECUTION (retryable): requested/visible GPUs are busy or their "
                            "idle state cannot be verified; retry discover_resources or launch_eval later")
     required_memory = min_gpu_memory_mib + reserve_mib
-    eligible = [device for device in selected if device["free_memory_mib"] >= required_memory]
+    def _fits_memory(device: dict) -> bool:
+        free = device["free_memory_mib"]
+        if free >= required_memory:
+            return True
+        total = device["total_memory_mib"]
+        # When an exclusive idle GPU can hold the method's peak memory itself,
+        # do not permanently exclude it solely because peak + reserve_mib exceeds total VRAM.
+        if (reserve_mib > 0 and device["idle"] and not device["compute_active"]
+                and total is not None and min_gpu_memory_mib <= free
+                and required_memory > total):
+            capped = max(min_gpu_memory_mib, int(total) - 1024)
+            return free >= min(required_memory, capped)
+        return False
+    eligible = [device for device in selected if _fits_memory(device)]
     if not eligible or (not automatic and len(eligible) != len(selected)):
         raise HarnessError(f"RESOURCE_EXECUTION (retryable): requested/visible idle GPUs do not meet "
                            f"min_gpu_memory_mib={required_memory}; retry on a GPU with more free memory")

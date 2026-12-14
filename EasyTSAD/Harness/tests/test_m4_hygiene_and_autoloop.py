@@ -434,3 +434,52 @@ def test_stale_hash_routes_to_evaluate_and_stops_at_limit():
         assert not controller.missing_artifact_recovery(current, task, [bad])
     finally:
         fixture.teardown_fixture()
+
+
+def test_leaderboard_catalog_ignored_by_guard_even_in_legacy_baseline_but_denied_to_workers(tmp_path, monkeypatch):
+    from tsad_harness import guard
+    monkeypatch.setattr(guard, 'ROOT', tmp_path)
+    monkeypatch.setattr(workers, 'ROOT', tmp_path)
+    catalog = tmp_path / 'LiveLeaderBoard/catalog.toml'
+    catalog.parent.mkdir(parents=True)
+    catalog.write_text('[methods.FITS]\nname = "FITS"\n')
+    task = SimpleNamespace(method='GTA', method_dir=tmp_path / 'EasyTSAD/Methods/GTA', dir=tmp_path / 'task')
+    baseline = task.dir / 'guard/baseline.json'
+    baseline.parent.mkdir(parents=True)
+    baseline.write_text(json.dumps({'files': {'LiveLeaderBoard/catalog.toml': {'size': 1, 'mtime_ns': 1}}}))
+    monkeypatch.setattr(guard, 'load_registry', lambda: ({}, None))
+    monkeypatch.setattr(guard, 'writable', lambda *args: [])
+    monkeypatch.setattr(guard, 'roots', lambda *args, **kwargs: [catalog])
+    assert guard.check(task) == []
+    assert all(not workers.is_write_allowed(task, role, catalog) for role in workers.ROLE_SKILLS)
+
+
+def test_discover_resources_caps_reserve_on_idle_exclusive_gpu(monkeypatch):
+    from types import SimpleNamespace
+    from tsad_harness import phase3, runner
+    import pytest
+
+    def fake_run(cmd, **_kwargs):
+        if any('--query-compute-apps' in part for part in cmd):
+            return SimpleNamespace(stdout='')
+        return SimpleNamespace(
+            stdout=(
+                '0, GPU-small, 12288, 2, 12000, 0\n'
+                '1, GPU-busy, 81920, 31920, 50000, 10\n'
+                '2, GPU-a800, 81920, 2, 81226, 0\n'
+            )
+        )
+
+    fake_cfg = SimpleNamespace(gpu_uuids=(), raw={'scheduler': {'gpu_reserve_gb': 8}})
+    monkeypatch.delenv('CUDA_VISIBLE_DEVICES', raising=False)
+    monkeypatch.setattr(runner.subprocess, 'run', fake_run)
+    monkeypatch.setattr(phase3, 'nvml_memory', lambda: {})
+    monkeypatch.setattr(runner, 'load', lambda: fake_cfg)
+
+    # Peak 77456 + reserve 8192 = 85648 > 81920 total, yet idle A800 (free 81226) can run it.
+    res = runner.discover_resources(min_gpu_memory_mib=77456)
+    assert res['gpus'] == '2'
+
+    # Genuine OOM feedback above free/total VRAM must still be rejected.
+    with pytest.raises(runner.HarnessError, match='min_gpu_memory_mib=110593'):
+        runner.discover_resources(min_gpu_memory_mib=102401)

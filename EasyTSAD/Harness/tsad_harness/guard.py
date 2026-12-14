@@ -37,6 +37,10 @@ SKIP_DIRS = {"__pycache__", ".git", "venv", ".venv", ".pytest_cache", ".mypy_cac
 SKIP_SUFFIXES = (".pyc", ".pyo")
 REGISTRY = ROOT / "envs" / "registry.toml"
 SHARED_METHOD_CATALOG = "EasyTSAD/Methods/catalog.toml"
+SHARED_CATALOG_PATHS = {
+    SHARED_METHOD_CATALOG,
+    "LiveLeaderBoard/catalog.toml",
+}
 
 
 def _rel(p: Path) -> str:
@@ -127,7 +131,7 @@ def snapshot(task: Task, rts: list[Path] | None = None) -> dict[str, dict]:
     for r in rts if rts is not None else roots(task):
         for f in _files(r):
             try:
-                if _rel(f) != SHARED_METHOD_CATALOG:
+                if _rel(f) not in SHARED_CATALOG_PATHS:
                     snap[_rel(f)] = _entry(f)
             except OSError:
                 pass
@@ -193,7 +197,7 @@ def check(task: Task) -> list[str]:
         rts = roots(task, skip=list(skip))
         cur_roots = [_rel(r) for r in rts]
         base = {k: v for k, v in data["files"].items()
-                if k != SHARED_METHOD_CATALOG and _under(k, cur_roots)}
+                if k not in SHARED_CATALOG_PATHS and _under(k, cur_roots)}
         cur = snapshot(task, rts)
         out = [f"added {k}" for k in sorted(cur.keys() - base.keys())]
         out += [f"deleted {k}" for k in sorted(base.keys() - cur.keys())]

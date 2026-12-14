@@ -116,7 +116,7 @@ paths = [
     "EasyTSAD/Controller", "EasyTSAD/DataFactory", "EasyTSAD/Evaluations",
     "EasyTSAD/TrainingSchema", "EasyTSAD/Exptools", "EasyTSAD/Methods/__init__.py",
     "EasyTSAD/Summary.py", "EasyTSAD/utils.py",
-    "LiveLeaderBoard/pipeline", "LiveLeaderBoard/catalog.toml", "LiveLeaderBoard/experiments",
+    "LiveLeaderBoard/pipeline", "LiveLeaderBoard/experiments",
     "scripts", "leaderboard/src", "pyproject.toml",
 ]
 
