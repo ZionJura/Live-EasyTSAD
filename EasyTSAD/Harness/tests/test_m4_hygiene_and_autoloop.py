@@ -325,8 +325,8 @@ def test_autonomous_loop_rejects_repairs_and_distills(monkeypatch):
         asyncio.run(run())
         job = fixture.store.get('jobs', 'job')
         assert (job['stage'], job['status'], job['repairRounds']) == ('DONE', 'done', 1)
-        assert events == ['ADAPT', 'FAST_PROBE', 'FULL_EVAL', 'REPRODUCE_GATE', 'audit_reject',
-                          'ADAPT', 'FAST_PROBE', 'FULL_EVAL', 'REPRODUCE_GATE']
+        assert events == ['ADAPT', 'FAST_PROBE', 'REPRODUCE_GATE', 'audit_reject',
+                          'ADAPT', 'FAST_PROBE', 'REPRODUCE_GATE', 'FULL_EVAL']
         kinds = {row[0] for row in fixture.store.db.execute('SELECT kind FROM memories')}
         assert {'audit_pitfall', 'adapter_prototype', 'error_patch'} <= kinds
     finally:
@@ -483,3 +483,67 @@ def test_discover_resources_caps_reserve_on_idle_exclusive_gpu(monkeypatch):
     # Genuine OOM feedback above free/total VRAM must still be rejected.
     with pytest.raises(runner.HarnessError, match='min_gpu_memory_mib=110593'):
         runner.discover_resources(min_gpu_memory_mib=102401)
+
+
+def test_cap_probe_params_and_parallel_verify_dynamic(tmp_path):
+    from tsad_harness import verify_dynamic as vd
+
+    orig = {'epochs': 100, 'train_epochs': 50, 'num_epochs': 10, 'lr': 1e-3, 'max_iter': 200, 'flag': True}
+    capped = vd.cap_probe_params(orig)
+    assert orig['epochs'] == 100  # non-mutating
+    assert capped['epochs'] == 2 and capped['train_epochs'] == 2 and capped['num_epochs'] == 2
+    assert capped['lr'] == 1e-3 and capped['max_iter'] == 200 and capped['flag'] is True
+
+    off_src = tmp_path / 'official.py'
+    rep_src = tmp_path / 'reproduced.py'
+    off_bridge = tmp_path / 'official_probe.py'
+    rep_bridge = tmp_path / 'reproduced_probe.py'
+    stamp_off = tmp_path / 'stamp_off.json'
+    stamp_rep = tmp_path / 'stamp_rep.json'
+    tmpl = (
+        'import json, time\n'
+        'def run(vals, epochs):\n'
+        '    t0 = time.time()\n'
+        '    time.sleep(0.5)\n'
+        '    t1 = time.time()\n'
+        '    open({stamp!r}, "w").write(json.dumps([t0, t1]))\n'
+        '    return [float(x) * epochs for x in vals]\n'
+    )
+    off_src.write_text(tmpl.format(stamp=str(stamp_off)))
+    rep_src.write_text(tmpl.format(stamp=str(stamp_rep)))
+    off_bridge.write_text('def score(module, probe):\n    return module.run(probe["values"], probe["params"]["epochs"])\n')
+    rep_bridge.write_text('def score(module, probe):\n    return module.run(probe["values"], probe["params"]["epochs"])\n')
+    res = vd.verify_dynamic(
+        off_src, rep_src,
+        official_adapter_path=off_bridge,
+        reproduced_adapter_path=rep_bridge,
+        reproduced_params={'epochs': 100},
+    )
+    assert res['formal_dynamic_score'] == 100.0
+    assert res['dynamic_input_binding']['probe']['params']['epochs'] == 2
+    s0, e0 = json.loads(stamp_off.read_text())
+    s1, e1 = json.loads(stamp_rep.read_text())
+    assert max(s0, s1) < min(e0, e1), f"branches did not overlap: {(s0, e0)} vs {(s1, e1)}"
+
+def test_gate_source_fingerprint_invalidates_on_change(tmp_path):
+    from tsad_harness import scheduler
+
+    off = tmp_path / 'upstream/Demo.py'
+    rep = tmp_path / 'Demo.py'
+    bridge = tmp_path / 'reproduction/official_probe.py'
+    cfg = tmp_path / 'config.toml'
+    for path, content in ((off, 'x=1'), (rep, 'y=1'), (bridge, 'def score(m,p): return p["values"]'), (cfg, '[Model_Params.Default]\n')):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content)
+    opts = {
+        'official_source': tmp_path / 'upstream', 'official_probe': 'Demo.py',
+        'reproduced_source': tmp_path, 'reproduced_probe': 'Demo.py',
+        'official_adapter_path': bridge, 'config': cfg,
+        'min_static': 90.0, 'min_dynamic': 90.0,
+    }
+    ctrl = scheduler.Scheduler.__new__(scheduler.Scheduler)
+    fp1 = ctrl.gate_source_fingerprint(None, opts)
+    fp2 = ctrl.gate_source_fingerprint(None, opts)
+    assert fp1 == fp2
+    rep.write_text('y=2')
+    assert ctrl.gate_source_fingerprint(None, opts) != fp1

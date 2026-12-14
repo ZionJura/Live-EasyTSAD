@@ -1,6 +1,7 @@
 """Execute paired probes and compare their anomaly score trajectories."""
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import subprocess
@@ -10,6 +11,29 @@ import sys
 import os
 from pathlib import Path
 import numpy as np
+
+
+EPOCH_PARAM_KEYS = {
+    'epochs', 'num_epochs', 'n_epochs', 'train_epochs', 'max_epochs',
+    'epoch', 'num_epoch', 'n_epoch',
+}
+DEFAULT_MAX_PROBE_EPOCHS = 2
+DEFAULT_PROBE_THREADS = 4
+
+
+def cap_probe_params(params, *, max_epochs=DEFAULT_MAX_PROBE_EPOCHS):
+    """Return a copy of method params with training epochs capped for fast dynamic probing."""
+    if not isinstance(params, dict):
+        return {}
+    capped = dict(params)
+    if max_epochs is None or max_epochs < 1:
+        return capped
+    for key, value in list(capped.items()):
+        if (isinstance(key, str) and key.lower() in EPOCH_PARAM_KEYS
+                and isinstance(value, int) and not isinstance(value, bool)
+                and value > max_epochs):
+            capped[key] = max_epochs
+    return capped
 
 
 def probe_input(seed=42, length=256):
@@ -91,7 +115,7 @@ with contextlib.redirect_stdout(sys.stderr):
         np.random.seed(probe['seed'])
         import torch
         torch.manual_seed(probe['seed'])
-        torch.set_num_threads(1)
+        torch.set_num_threads(max(1, int(os.environ.get('TSAD_PROBE_THREADS', '4'))))
     except ImportError:
         pass
     if bridge:
@@ -123,7 +147,8 @@ print(json.dumps({"scores": result}, allow_nan=False))
 def verify_dynamic(official, reproduced, seed=42, length=256, *, official_python=None, reproduced_python=None,
                    official_adapter_path=None, reproduced_adapter_path=None, probe_data=None,
                    official_mode='score', reproduced_mode='score', official_method=None, reproduced_method=None,
-                   official_params=None, reproduced_params=None):
+                   official_params=None, reproduced_params=None,
+                   max_probe_epochs=DEFAULT_MAX_PROBE_EPOCHS, probe_threads=DEFAULT_PROBE_THREADS):
     """Execute source files exposing score(values); callables are test-only evidence."""
     probe = probe_input(seed, length)
     if probe_data is not None:
@@ -132,44 +157,66 @@ def verify_dynamic(official, reproduced, seed=42, length=256, *, official_python
         probe['values'] = np.asarray(test).tolist()
         length = len(probe['values'])
         probe['anomaly_positions'] = []
+    eff_reproduced_params = cap_probe_params(reproduced_params, max_epochs=max_probe_epochs)
+    base_official_params = official_params if official_params is not None else reproduced_params
+    eff_official_params = cap_probe_params(base_official_params, max_epochs=max_probe_epochs)
+    if eff_official_params:
+        probe['params'] = eff_official_params
     raw = json.dumps(probe, sort_keys=True, separators=(',', ':'), allow_nan=False).encode()
     modes = ['injected_callback' if callable(item) else 'bound_subprocess' for item in (official, reproduced)]
     if modes[0] != modes[1]:
         raise ValueError('both probe branches must use the same execution mode')
     mode = modes[0]
     runs, traces, hashes = {}, {}, {}
-    for role, adapter in [('official', official), ('reproduced', reproduced)]:
+    threads_str = str(max(1, int(probe_threads)))
+
+    def _run_branch(role, adapter):
         if mode == 'injected_callback':
-            value = adapter(json.loads(raw))
-            hashes[role] = None
-        else:
-            path = Path(adapter).resolve(strict=True)
-            if not path.is_file():
-                raise ValueError(f'{role} source must be a file')
-            hashes[role] = hashlib.sha256(path.read_bytes()).hexdigest()
-            bridge = official_adapter_path if role == 'official' else reproduced_adapter_path
-            bridge_path = Path(bridge).resolve(strict=True) if bridge else None
-            bridge_hash = hashlib.sha256(bridge_path.read_bytes()).hexdigest() if bridge_path else ''
-            interpreter = (official_python if role == 'official' else reproduced_python) or sys.executable
-            mode_name = official_mode if role == 'official' else reproduced_mode
-            method = (official_method if role == 'official' else reproduced_method) or path.stem
-            params = (official_params if role == 'official' else reproduced_params) or {}
-            with runtime_scratch('verify-dynamic') as scratch:
-                work = scratch / 'work'
-                work.mkdir()
-                env = {**isolated_subprocess_env(os.environ, tmp_dir=scratch / 'tmp'), 'CUDA_VISIBLE_DEVICES': '', 'OMP_NUM_THREADS': '1', 'MKL_NUM_THREADS': '1'}
-                env['PYTHONPATH'] = str(Path(__file__).resolve().parents[3])
-                result = subprocess.run([str(interpreter), '-B', '-c', _CHILD, str(path), hashes[role],
-                                     str(bridge_path or ''), bridge_hash, mode_name, method, json.dumps(params)],
-                                    input=raw, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120, check=False, env=env, cwd=work)
-            if result.returncode:
-                raise ValueError(f'{role} probe failed: {result.stderr.decode(errors="replace")[-1000:]}')
-            if hashlib.sha256(path.read_bytes()).hexdigest() != hashes[role]:
-                raise ValueError(f'{role} source changed during execution')
-            if bridge_path and hashlib.sha256(bridge_path.read_bytes()).hexdigest() != bridge_hash:
-                raise ValueError(f'{role} adapter changed during execution')
-            hashes[role + '_adapter'] = bridge_hash or None
-            value = json.loads(result.stdout)
+            return role, adapter(json.loads(raw)), None, None
+        path = Path(adapter).resolve(strict=True)
+        if not path.is_file():
+            raise ValueError(f'{role} source must be a file')
+        source_hash = hashlib.sha256(path.read_bytes()).hexdigest()
+        bridge = official_adapter_path if role == 'official' else reproduced_adapter_path
+        bridge_path = Path(bridge).resolve(strict=True) if bridge else None
+        bridge_hash = hashlib.sha256(bridge_path.read_bytes()).hexdigest() if bridge_path else ''
+        interpreter = (official_python if role == 'official' else reproduced_python) or sys.executable
+        mode_name = official_mode if role == 'official' else reproduced_mode
+        method = (official_method if role == 'official' else reproduced_method) or path.stem
+        params = eff_official_params if role == 'official' else eff_reproduced_params
+        with runtime_scratch('verify-dynamic') as scratch:
+            work = scratch / 'work'
+            work.mkdir()
+            env = {
+                **isolated_subprocess_env(os.environ, tmp_dir=scratch / 'tmp'),
+                'CUDA_VISIBLE_DEVICES': '',
+                'OMP_NUM_THREADS': threads_str,
+                'MKL_NUM_THREADS': threads_str,
+                'TSAD_PROBE_THREADS': threads_str,
+            }
+            env['PYTHONPATH'] = str(Path(__file__).resolve().parents[3])
+            result = subprocess.run([str(interpreter), '-B', '-c', _CHILD, str(path), source_hash,
+                                 str(bridge_path or ''), bridge_hash, mode_name, method, json.dumps(params)],
+                                input=raw, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120, check=False, env=env, cwd=work)
+        if result.returncode:
+            raise ValueError(f'{role} probe failed: {result.stderr.decode(errors="replace")[-1000:]}')
+        if hashlib.sha256(path.read_bytes()).hexdigest() != source_hash:
+            raise ValueError(f'{role} source changed during execution')
+        if bridge_path and hashlib.sha256(bridge_path.read_bytes()).hexdigest() != bridge_hash:
+            raise ValueError(f'{role} adapter changed during execution')
+        return role, json.loads(result.stdout), source_hash, (bridge_hash or None)
+
+    branches = [('official', official), ('reproduced', reproduced)]
+    if mode == 'bound_subprocess':
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futures = [pool.submit(_run_branch, role, adapter) for role, adapter in branches]
+            results = [future.result() for future in futures]
+    else:
+        results = [_run_branch(role, adapter) for role, adapter in branches]
+    for role, value, source_hash, adapter_hash in results:
+        hashes[role] = source_hash
+        if mode == 'bound_subprocess':
+            hashes[role + '_adapter'] = adapter_hash
         traces[role] = value['scores'] if isinstance(value, dict) else value
         runs[role + '_run'] = {'status': 'passed', 'returncode': 0}
     match = trace_match(traces['official'], traces['reproduced'], probe['anomaly_positions'])

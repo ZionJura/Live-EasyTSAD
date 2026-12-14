@@ -231,9 +231,38 @@ class Scheduler:
                 options.update(official_python=interpreter, reproduced_python=interpreter)
         return options
 
+    def gate_source_fingerprint(self, task, options):
+        """Hash bound official/reproduced sources, bridge, config and thresholds for gate reuse."""
+        import hashlib
+        digest = hashlib.sha256()
+        def _add_path(label, path):
+            digest.update(label.encode() + b'=')
+            if path and Path(path).is_file():
+                digest.update(hashlib.sha256(Path(path).read_bytes()).hexdigest().encode())
+            else:
+                digest.update(b'MISSING')
+            digest.update(b'\n')
+        off_src = Path(options['official_source']) if options.get('official_source') else None
+        off_probe = options.get('official_probe')
+        off_file = (off_src / off_probe) if (off_src and off_probe and not callable(off_probe)) else off_src
+        rep_src = Path(options['reproduced_source']) if options.get('reproduced_source') else None
+        rep_probe = options.get('reproduced_probe')
+        rep_file = (rep_src / rep_probe) if (rep_src and rep_probe and not callable(rep_probe)) else rep_src
+        _add_path('official', off_file)
+        _add_path('reproduced', rep_file)
+        _add_path('bridge', options.get('official_adapter_path'))
+        _add_path('config', options.get('config'))
+        digest.update(json.dumps({
+            'min_static': options.get('min_static'),
+            'min_dynamic': options.get('min_dynamic'),
+            'missing_official_probe': bool(options.get('missing_official_probe')),
+        }, sort_keys=True).encode())
+        return digest.hexdigest()
+
     def run_reproduce_gate(self, job, task, **audit_options):
         """Run the paired audit and route a rejected result to diagnosis."""
         from .verify import run_dual_gate_audit
+        source_fingerprint = audit_options.pop('_source_fingerprint', None)
         output = Path(audit_options['output_dir'])
         try:
             if audit_options.pop('missing_official_probe', False):
@@ -278,12 +307,25 @@ class Scheduler:
             packet = pipeline.diagnostic_packet(task, findings)
             self.memory_distill(job, task, 'audit_reject', findings, 'AUDIT', packet['error_fingerprint'])
             self.note_reflection_event()
+            gate_record = {
+                'status': 'failed', 'passed': False,
+                'static': outcome.get('static'), 'dynamic': outcome.get('dynamic'),
+                'reason': outcome.get('reason'), 'sourceFingerprint': source_fingerprint,
+                'outputDir': workers.relative(output),
+            }
             self.change(job['id'], stage='DIAGNOSE', status='queued', authorized=True,
-                        diagnosticFindings=findings, diagnosticPacket=packet,
+                        diagnosticFindings=findings, diagnosticPacket=packet, reproduceGate=gate_record,
                         evaluationFailed=True, repairTarget='IMPLEMENT', reason='Reproduce gate rejected')
             task.set(phase=Phase.DIAGNOSE, status=Status.READY, evaluation_findings=findings,
                      diagnostic_packet=packet)
         else:
+            gate_record = {
+                'status': 'passed', 'passed': True,
+                'static': outcome.get('static'), 'dynamic': outcome.get('dynamic'),
+                'total': outcome.get('total'), 'sourceFingerprint': source_fingerprint,
+                'outputDir': workers.relative(output),
+            }
+            self.change(job['id'], reproduceGate=gate_record)
             self.memory_distill(job, task, 'audit_pass', outcome, 'AUDIT')
         return outcome
 
@@ -1956,11 +1998,14 @@ class Scheduler:
                     finally:
                         await self.release_if_idle(job_id)
                     passed = result['status'] == 'PASS'
-                    gate_options = job.get('dualGate')
+                    gate_options = job.get('dualGate') or self.default_gate_options(task)
                     if passed and gate_options:
-                        outcome = await self.thread(self.run_reproduce_gate, job, task, **gate_options)
-                        if not outcome['passed']:
-                            continue
+                        fp = self.gate_source_fingerprint(task, gate_options)
+                        cached_gate = (self.store.get('jobs', job_id) or {}).get('reproduceGate') or {}
+                        if not (cached_gate.get('passed') and cached_gate.get('sourceFingerprint') == fp):
+                            outcome = await self.thread(self.run_reproduce_gate, job, task, _source_fingerprint=fp, **gate_options)
+                            if not outcome['passed']:
+                                continue
                     self.memory_feedback(job_id, 'integration', passed)
                     pending = (self.store.get('jobs', job_id) or {}).get('pendingMemoryRepair')
                     if pending and (not passed or pending.get('trigger') != 'audit_reject'):
@@ -2059,9 +2104,12 @@ class Scheduler:
                         continue
                     gate_options = self.default_gate_options(task)
                     if gate_options:
-                        outcome = await self.thread(self.run_reproduce_gate, job, task, **gate_options)
-                        if not outcome['passed']:
-                            continue
+                        fp = self.gate_source_fingerprint(task, gate_options)
+                        cached_gate = (self.store.get('jobs', job_id) or {}).get('reproduceGate') or {}
+                        if not (cached_gate.get('passed') and cached_gate.get('sourceFingerprint') == fp):
+                            outcome = await self.thread(self.run_reproduce_gate, job, task, _source_fingerprint=fp, **gate_options)
+                            if not outcome['passed']:
+                                continue
                     elif load().raw.get('verify', {}).get('enabled', True):
                         self.change(job_id, reproduceGate={'status': 'materials_missing',
                                     'reason': 'official_source_missing'})
