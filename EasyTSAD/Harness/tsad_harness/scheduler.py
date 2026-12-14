@@ -351,7 +351,8 @@ class Scheduler:
                 # Final manifests must be consumed by evaluate() before clearing evaluation.
                 owned = [lease["resource"] for lease in self.store.leases() if lease["owner"] == job["id"]]
                 resources = job.get("resources") or owned or self.evaluation_resources(job, info)
-                gpu_lease = info.get("gpuLease") or self.gpu_lease_details(info.get("evaluation") or {})
+                resources = self.release_phantom_gpu_resources(job, list(resources))
+                gpu_lease = {} if "gpu:cpu" in resources else (info.get("gpuLease") or self.gpu_lease_details(info.get("evaluation") or {}))
                 if not self.store.acquire(resources, job["id"], recovered=True, mode="read", **gpu_lease):
                     self.store.update("jobs", job["id"], status="paused", authorized=False,
                                       reason="Recovered resource lease conflicts; inspect running jobs")
@@ -488,6 +489,95 @@ class Scheduler:
                     "diagnostics": [], "datasetResults": {}, "repairRounds": 0})
             except Exception as error:
                 self.store.event("legacy.import_failed", taskId=path.parent.name, error=str(error))
+
+
+    _GPU_FRAMEWORK_RE = re.compile(r"\b(?:torch|tensorflow|keras|jax|cupy|pycuda|cuda)\b", re.I)
+
+    @classmethod
+    def _method_is_cpu_only(cls, job) -> bool:
+        """Return True if a method is demonstrably CPU-only (no GPU framework usage)."""
+        plans = job.get("evaluationPlan") or []
+        if plans and all(p.get("compute_device") == "cpu" for p in plans if isinstance(p, dict)):
+            return True
+        method = job.get("method")
+        if not method:
+            return False
+        method_dir = ROOT / "EasyTSAD/Methods" / method
+        interface_path = method_dir / "reproduction/interface.json"
+        if interface_path.is_file():
+            try:
+                iface = json.loads(interface_path.read_text())
+                comp = iface.get("compatibility") or {}
+                if comp.get("compute_device") == "cpu":
+                    return True
+                if comp.get("compute_device") == "cuda":
+                    return False
+            except (OSError, ValueError):
+                pass
+        adapter = method_dir / f"{method}.py"
+        if not adapter.is_file():
+            return False
+        try:
+            text = adapter.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            return False
+        return not bool(cls._GPU_FRAMEWORK_RE.search(text))
+
+    def release_phantom_gpu_resources(self, job, resources: list[str]) -> list[str]:
+        """Convert physical GPU leases to gpu:cpu for recovered CPU-only jobs confirmed idle on GPU."""
+        gpu_res = [r for r in resources if r.startswith("gpu:") and r != "gpu:cpu" and not r.startswith("gpu:cpu:")]
+        if not gpu_res or not self._method_is_cpu_only(job):
+            return resources
+        for res in gpu_res:
+            token = res.removeprefix("gpu:")
+            if runner.gpu_compute_active(token) is not False:
+                return resources
+        # Confirmed CPU-only and zero compute apps on the leased GPU(s).
+        held_gpu = [lease["resource"] for lease in self.store.leases()
+                    if lease["owner"] == job["id"] and lease["resource"] in gpu_res]
+        if held_gpu:
+            self.store.release(job["id"], held_gpu)
+        cleaned = [r for r in resources if r not in gpu_res]
+        if "gpu:cpu" not in cleaned:
+            cleaned.append("gpu:cpu")
+        self.store.event("scheduler.gpu_lease_reclaimed_cpu_only", jobId=job["id"], released=gpu_res)
+        return cleaned
+
+    @classmethod
+    def candidate_sort_key(cls, job: dict) -> tuple:
+        """Prioritize live evaluations, finish-line stages (REPORT/AUDIT/PUBLISH), and nearly-finished EVALUATE jobs."""
+        active_eval = 0 if job.get("evaluation") else 1
+        priority = int(job.get("queuePriority") if job.get("queuePriority") is not None else 100)
+        stage = job.get("stage") or ""
+        if stage in ("REPORT", "AUDIT", "PUBLISH"):
+            stage_rank = 0
+        elif stage == "EVALUATE":
+            stage_rank = 1
+        else:
+            stage_rank = 2
+
+        eval_progress_rank = (1, 0, 0)
+        if stage == "EVALUATE" and active_eval == 1:
+            plans = job.get("evaluationPlan") or []
+            results = job.get("datasetResults") or {}
+            total = sum(len(plan.get("datasets") or []) for plan in plans if isinstance(plan, dict))
+            completed = sum(
+                1
+                for plan in plans if isinstance(plan, dict)
+                for ds in (plan.get("datasets") or [])
+                if results.get(cls.result_key(plan, ds, plans), {}).get("status") == "success"
+            )
+            if total > 0 and completed > 0:
+                remaining = max(0, total - completed)
+                eval_progress_rank = (0, remaining, -completed)
+
+        wait_key = (
+            job.get("gpuWaitStartedAt")
+            if job.get("status") == "waiting_gpu" and job.get("gpuWaitStartedAt") is not None
+            else float("inf")
+        )
+        return (active_eval, priority, stage_rank, eval_progress_rank, wait_key, job.get("readySince") or 0)
+
 
     @staticmethod
     def result_key(plan, dataset, plans):
@@ -803,14 +893,9 @@ class Scheduler:
                 jobs = self.store.all("jobs")
                 candidates = [j for j in jobs if j["status"] in ("queued", "running", "waiting_gpu")
                               and not j.get("observeOnly")]
-                # Observe recovered evaluations first. For new launches give
-                # already-waiting jobs priority over methods between datasets.
-                candidates.sort(key=lambda job: (
-                    0 if job.get("evaluation") else 1,
-                    job.get("gpuWaitStartedAt") if job["status"] == "waiting_gpu"
-                    and job.get("gpuWaitStartedAt") is not None else float("inf"),
-                    job.get("readySince") or 0,
-                ))
+                # Observe recovered evaluations first, then prioritize queuePriority,
+                # finish-line stages (REPORT/AUDIT/PUBLISH), and nearly-finished EVALUATE jobs.
+                candidates.sort(key=self.candidate_sort_key)
                 active = [job for job in jobs if job["id"] in self.workers]
                 evaluations = [job for job in active if job.get("stage") == "EVALUATE"]
                 cpu_evaluation_slots = sum(self.uses_cpu_slot(job) for job in evaluations)

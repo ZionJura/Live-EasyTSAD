@@ -564,6 +564,39 @@ def _gpu(section: str) -> str | None:
     return g or None
 
 
+
+
+def gpu_compute_active(gpu_token: str) -> bool | None:
+    """Return True if the specified GPU UUID/index has active compute apps, False if confirmed idle, None if unverifiable."""
+    token = str(gpu_token or "").strip()
+    if not token or token == "cpu" or token.startswith("cpu:"):
+        return False
+    try:
+        query = subprocess.run(
+            ["nvidia-smi", "--query-gpu=index,uuid", "--format=csv,noheader"],
+            capture_output=True, text=True, timeout=10, check=True, env=isolated_subprocess_env(),
+        )
+        uuids = set()
+        for line in query.stdout.splitlines():
+            parts = [p.strip() for p in line.split(",")]
+            if len(parts) >= 2:
+                idx, uuid = parts[0], parts[1]
+                if token == idx or (token.startswith("GPU-") and uuid.startswith(token)):
+                    uuids.add(uuid)
+        if not uuids:
+            return None
+        procs = subprocess.run(
+            ["nvidia-smi", "--query-compute-apps=gpu_uuid,pid", "--format=csv,noheader"],
+            capture_output=True, text=True, timeout=10, check=True, env=isolated_subprocess_env(),
+        )
+        for line in procs.stdout.splitlines():
+            if line.strip() and line.split(",", 1)[0].strip() in uuids:
+                return True
+        return False
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
 def discover_resources(gpus: str | None = None, *, min_gpu_memory_mib: int | float = 0,
                        preferred_gpus: str | None = None,
                        managed_gpu_processes: dict[str, int] | None = None) -> dict:
