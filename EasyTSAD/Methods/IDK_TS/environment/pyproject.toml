@@ -1,14 +1,19 @@
 [project]
 name = "easytsad-idk-ts-environment"
 version = "0.1.0"
+description = "Dedicated runtime dependencies for EasyTSAD IDK_TS"
 requires-python = ">=3.10,<3.13"
 dependencies = [
-    "numpy>=1.23,<2",
-    "pandas>=1.5,<3",
-    "scikit-learn>=1.2,<2",
-    "matplotlib>=3.6,<4",
-    "scipy>=1.9,<2",
-    "toml>=0.10.2",
-    "tqdm>=4.60",
-    "statsmodels>=0.13,<1",
+    "numpy==1.26.4",
+    "scipy==1.13.1",
+    "scikit-learn==1.5.2",
+    "pandas==2.2.3",
+    "pytz==2025.2",
+    "matplotlib==3.9.2",
+    "statsmodels==0.14.4",
+    "tqdm==4.66.6",
+    "toml==0.10.2",
 ]
+
+[tool.uv]
+package = false

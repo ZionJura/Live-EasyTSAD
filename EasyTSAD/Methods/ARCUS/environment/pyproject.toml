@@ -1,0 +1,50 @@
+[project]
+name = "easytsad-arcus-environment"
+version = "0.1.1"
+requires-python = ">=3.10,<3.11"
+dependencies = [
+    "tensorflow-cpu==2.12.1",
+    "torch==2.0.1",
+    "numpy==1.23.5",
+    "scikit-learn==1.2.2",
+    "pandas==1.5.3",
+    "scipy>=1.9,<1.15",
+    "matplotlib>=3.5,<3.9",
+    "toml>=0.10.2",
+    "tqdm>=4.60",
+    "statsmodels>=0.13,<0.15",
+    "cmake==4.5.1",
+    "jaxlib==0.4.30",
+    "libclang==18.1.1",
+    "gast==0.4.0",
+    "nvidia-cublas-cu11==11.10.3.66",
+    "nvidia-cuda-nvrtc-cu11==11.7.99",
+    "nvidia-cudnn-cu11==8.5.0.96",
+    "nvidia-cufft-cu11==10.9.0.58",
+    "nvidia-curand-cu11==10.2.10.91",
+    "nvidia-cusolver-cu11==11.4.0.1",
+    "nvidia-cusparse-cu11==11.7.4.91",
+    "nvidia-nccl-cu11==2.14.3",
+    "triton==2.0.0",
+]
+
+[tool.uv]
+environments = ["sys_platform == 'linux' and platform_machine == 'x86_64' and python_version == '3.10'"]
+
+[tool.uv.sources]
+cmake = { path = "/workspace/easytsad-orchestrator/agents/zzr2-gpu/arcus-lock-repair/wheels/cmake-4.5.1-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl" }
+jaxlib = { path = "/workspace/easytsad-orchestrator/agents/zzr2-gpu/arcus-lock-repair/wheels/jaxlib-0.4.30-cp310-cp310-manylinux2014_x86_64.whl" }
+libclang = { path = "/workspace/easytsad-orchestrator/agents/zzr2-gpu/arcus-lock-repair/wheels/libclang-18.1.1-py2.py3-none-manylinux2010_x86_64.whl" }
+gast = { path = "/workspace/easytsad-orchestrator/agents/zzr2-gpu/arcus-staging/gast-0.4.0-py3-none-any.whl" }
+nvidia-cublas-cu11 = { path = "/workspace/easytsad-orchestrator/agents/zzr2-gpu/arcus-lock-repair/wheels/nvidia_cublas_cu11-11.10.3.66-py3-none-manylinux1_x86_64.whl" }
+nvidia-cuda-nvrtc-cu11 = { path = "/workspace/easytsad-orchestrator/agents/zzr2-gpu/arcus-lock-repair/wheels/nvidia_cuda_nvrtc_cu11-11.7.99-2-py3-none-manylinux1_x86_64.whl" }
+nvidia-cudnn-cu11 = { path = "/workspace/easytsad-orchestrator/agents/zzr2-gpu/arcus-lock-repair/wheels/nvidia_cudnn_cu11-8.5.0.96-2-py3-none-manylinux1_x86_64.whl" }
+nvidia-cufft-cu11 = { path = "/workspace/easytsad-orchestrator/agents/zzr2-gpu/arcus-lock-repair/wheels/nvidia_cufft_cu11-10.9.0.58-py3-none-manylinux1_x86_64.whl" }
+nvidia-curand-cu11 = { path = "/workspace/easytsad-orchestrator/agents/zzr2-gpu/arcus-lock-repair/wheels/nvidia_curand_cu11-10.2.10.91-py3-none-manylinux1_x86_64.whl" }
+nvidia-cusolver-cu11 = { path = "/workspace/easytsad-orchestrator/agents/zzr2-gpu/arcus-lock-repair/wheels/nvidia_cusolver_cu11-11.4.0.1-2-py3-none-manylinux1_x86_64.whl" }
+nvidia-cusparse-cu11 = { path = "/workspace/easytsad-orchestrator/agents/zzr2-gpu/arcus-lock-repair/wheels/nvidia_cusparse_cu11-11.7.4.91-py3-none-manylinux1_x86_64.whl" }
+nvidia-nccl-cu11 = { path = "/workspace/easytsad-orchestrator/agents/zzr2-gpu/arcus-lock-repair/wheels/nvidia_nccl_cu11-2.14.3-py3-none-manylinux1_x86_64.whl" }
+scipy = { path = "/workspace/easytsad-orchestrator/agents/zzr2-gpu/arcus-lock-repair/wheels/scipy-1.14.1-cp310-cp310-manylinux_2_17_x86_64.manylinux2014_x86_64.whl" }
+tensorflow-cpu = { path = "/workspace/easytsad-orchestrator/agents/zzr2-gpu/arcus-lock-repair/wheels/tensorflow_cpu-2.12.1-cp310-cp310-manylinux_2_17_x86_64.manylinux2014_x86_64.whl" }
+torch = { path = "/workspace/easytsad-orchestrator/agents/zzr2-gpu/arcus-lock-repair/wheels/torch-2.0.1-cp310-cp310-manylinux1_x86_64.whl" }
+triton = { path = "/workspace/easytsad-orchestrator/agents/zzr2-gpu/arcus-lock-repair/wheels/triton-2.0.0-1-cp310-cp310-manylinux2014_x86_64.manylinux_2_17_x86_64.whl" }

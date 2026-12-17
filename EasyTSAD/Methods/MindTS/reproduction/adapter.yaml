@@ -1,0 +1,96 @@
+source:
+  entrypoint: EasyTSAD/Methods/MindTS/upstream/ts_benchmark/baselines/MindTS/MindTS.py
+  callable_signatures:
+    constructor: MindTS(**kwargs)
+    fit: 'detect_multi_fit(train_data: pd.DataFrame, train_text: pd.DataFrame, train_label:
+      pd.DataFrame)'
+    score: 'detect_multi_score(test_data: pd.DataFrame, test_text: pd.DataFrame) ->
+      (test_energy, test_energy)'
+    model: MINDTSModel.forward(x_enc_time, x_enc_input_ids, x_enc_attention_mask)
+      -> (reconstruction, logits_per_time, logits_per_text, total_mask)
+  inputs: Numerical frames have shape [time, channels]; paired text frames have at
+    least one string column and the same row order and length. The model receives
+    [batch, window, channels], plus token IDs and attention masks [batch, 1024]. It
+    derives endogenous prompts from the numeric window in addition to using external
+    text. Fit accepts labels but does not use them in its loss. Scripts demonstrate
+    both single-channel and multichannel operation.
+  preprocessing: Split the provided training sequence and its paired text chronologically
+    at floor(0.8*N), independently but at the same position. Fit a per-channel sklearn
+    StandardScaler only on the first 80% of numerical training rows, transform both
+    partitions and test. Training and validation use stride-one complete windows.
+    For each window join its first-column text strings with spaces, tokenize using
+    DeepSeek-R1-Distill-Qwen-1.5B with truncation and padding to 1024 tokens. The
+    model additionally normalizes each numerical window per channel and reverses that
+    internal normalization on its reconstruction.
+  output: Score is squared reconstruction error averaged over channels for every position
+    of each complete nonoverlapping threshold-mode window. The official score method
+    flattens windows in time order and returns two identical arrays of length floor(T/W)*W;
+    larger values are more anomalous. Threshold selection and metrics belong to the
+    evaluator.
+  compute_device: auto
+  device_evidence: EasyTSAD/Methods/MindTS/upstream/ts_benchmark/baselines/MindTS/MindTS.py:16,114-120,343-346;
+    EasyTSAD/Methods/MindTS/upstream/ts_benchmark/baselines/MindTS/models/MindTS_model.py:14-15
+target:
+  method_class: Implement MindTS as an EasyTSAD BaseMethod subclass.
+  calls: 'train_valid_phase(tsTrain: TSData), test_phase(tsData: TSData), anomaly_score()
+    -> numpy.ndarray; optional train_valid_phase_all_in_one receives a dictionary
+    of TSData.'
+  data: TSData and MTSData expose train_text, test_text and integer time keys from
+    the validated prepared arrays.
+  training_schema: Per-series naive and multivariate mts, conditional on paired text
+    availability; the official fit trains one numerical/text series at a time.
+align:
+  numerical: Map a UTS vector [T] to [T,1], or retain MTS [T,C]; create numerical
+    dataframes with identical columns and regular datetime indexes for fit and test.
+    Set enc_in_time to C and provide seq_len explicitly; win_size is not a substitute
+    for config.seq_len in the official methods. Match numeric and text rows by time
+    before passing them in; never use labels as features.
+  validation: Preserve the official chronological 80/20 split inside the supplied
+    training data and its corresponding text; do not fit normalization on validation
+    or test. TSData.valid is not an automatic substitute for the official internal
+    split; concatenating it requires a separately established nonoverlapping chronological
+    source.
+  temporal_scores: The upstream scorer covers a prefix with full nonoverlapping windows.
+    Pad the uncovered suffix with zeros as in the upstream evaluator so EasyTSAD uses
+    the original test timeline.
+  aggregation: Average squared residual over C channels per window position, then
+    flatten in chronological window order. No threshold or metric calculation in the
+    adapter.
+  text: Join the aligned first-column external text per window using the pinned upstream
+    tokenizer. Preserve the original strings.
+  constraints: Preserve the pretrained language model, stochastic masking and Gumbel
+    selection at inference, and checkpoint restoration. Official model hardcodes a
+    stock dataset description in generated prompts even for other datasets. Its tensor
+    repeat/rearrange logic uses enc_in_time and deserves verification for multi-channel
+    batch ordering. The upstream numeric-only detect_fit/detect_score invoke the three-argument
+    model with one argument and are not a faithful functional alternative. Training
+    and validation partitions must each contain a complete window.
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types:
+  - UTS
+  - MTS
+  schemas:
+  - naive
+  - mts
+  reason: Official six time/text CSV pairs are prepared with verified keys and source
+    train/test splits.
+  compute_device: cuda
+  required_modalities:
+  - numeric
+  - text
+  dataset_dir: datasets/multimodal
+  internal_validation: true
+evidence:
+  official_entry_and_training: EasyTSAD/Methods/MindTS/upstream/ts_benchmark/baselines/MindTS/MindTS.py:89-120,134-149,176-208,281-390
+  score: EasyTSAD/Methods/MindTS/upstream/ts_benchmark/baselines/MindTS/MindTS.py:433-477
+  windowing_and_tokenization: EasyTSAD/Methods/MindTS/upstream/ts_benchmark/baselines/utils.py:113-127,303-380,460-473
+  model: EasyTSAD/Methods/MindTS/upstream/ts_benchmark/baselines/MindTS/models/MindTS_model.py:92-114,151-159,164-180,191-201,207-217,259-265,288-304,316-340
+  supported_examples: EasyTSAD/Methods/MindTS/upstream/scripts/univariate_detection/detect_label/MDT_script/MindTS.sh:1;
+    EasyTSAD/Methods/MindTS/upstream/scripts/multivariate_detection/detect_label/Weather_script/MindTS.sh:1
+  target_contract: EasyTSAD/Methods/__init__.py:20-37,60-71,83-117; EasyTSAD/DataFactory/TSData.py:22-49,51-97,108-127
+  paper: EasyTSAD/Methods/MindTS/paper/paper.md:350,399,711,2537 (pages 4, 5, 7 and
+    appendix; task, reconstruction score, inference and timestamped text)
+  unresolved: Full evaluation with the source settings remains pending. The official
+    text model is pinned to its recorded public checkpoint revision.

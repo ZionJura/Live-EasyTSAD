@@ -1,0 +1,19 @@
+source:
+  repository: https://github.com/richard-tang199/CoAD
+  entrypoint: EasyTSAD/Methods/CoAD/upstream/train_classify_mask.py
+  model: EasyTSAD/Methods/CoAD/upstream/model/patch_soft_mask.py
+  window_conversion: EasyTSAD/Methods/CoAD/upstream/toolkit/utils.py
+  scoring: EasyTSAD/Methods/CoAD/upstream/toolkit/get_anomaly_score.py
+target:
+  method_class: CoAD
+  schemas: [naive]
+  dataset_types: [UTS]
+  training: train_valid_phase uses the training split and no labels
+  inference: test_phase returns one score per test timestamp
+align:
+  preprocessing: train-fitted min-max scaling, matching the TSB-AD loader
+  period: minimum of upstream find_length_rank and find_period, estimated on training observations
+  windows: upstream left-zero padding and overlap mean; stride is the estimated period at inference
+  score: upstream centered channel errors, RMS channel reduction, period-wide same convolution, zero initial period, mean of classification and reconstruction scores
+  short_series: left-pad to a complete window before the upstream conversion
+  device: CUDA when available, otherwise CPU

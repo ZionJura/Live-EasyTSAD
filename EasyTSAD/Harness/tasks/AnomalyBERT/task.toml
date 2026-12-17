@@ -1,0 +1,17 @@
+method = "AnomalyBERT"
+created_at = "2026-11-27T17:53:31+00:00"
+code_url = "https://github.com/Jhryu30/AnomalyBERT"
+env_hint = "tsad_anomalybert_1424868f"
+family = "深度学习"
+
+[paper]
+title = "AnomalyBERT: Self-Supervised Transformer for Time Series Anomaly Detection using Data Degradation Scheme"
+authors = ["Yungi Jeong", "Eunseok Yang", "Jung Hyun Ryu", "Imseong Park", "Myungjoo Kang"]
+year = 2023
+venue = "arXiv"
+arxiv_id = "2305.04468"
+url = "https://arxiv.org/abs/2305.04468"
+pdf_url = "https://arxiv.org/pdf/2305.04468v1"
+abstract = "Mechanical defects in real situations affect observation values and cause abnormalities in multivariate time series, such as sensor values or network data. To perceive abnormalities in such data, it is crucial to understand the temporal context and interrelation between variables simultaneously. The anomaly detection task for time series, especially for unlabeled data, has been a challenging problem, and we address it by applying a suitable data degradation scheme to self-supervised model training. We define four types of synthetic outliers and propose the degradation scheme in which a portion of input data is replaced with one of the synthetic outliers. Inspired by the self-attention mechanism, we design a Transformer-based architecture to recognize the temporal context and detect unnatural sequences with high efficiency. Our model converts multivariate data points into temporal representations with relative position bias and yields anomaly scores from these representations. Our method, AnomalyBERT, shows a great capability of detecting anomalies contained in complex time series and surpasses previous state-of-the-art methods on five real-world benchmarks. Our code is available at https://github.com/Jhryu30/AnomalyBERT."
+code_urls = ["https://github.com/Jhryu30/AnomalyBERT"]
+source = "arxiv"

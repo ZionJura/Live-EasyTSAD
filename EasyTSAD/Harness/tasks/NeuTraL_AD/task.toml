@@ -1,0 +1,17 @@
+method = "NeuTraL_AD"
+created_at = "2026-11-29T04:57:57+00:00"
+code_url = "https://github.com/boschresearch/NeuTraL-AD"
+env_hint = "tsad_neutral_ad_071d0503"
+family = "深度学习"
+
+[paper]
+title = "Neural Transformation Learning for Deep Anomaly Detection Beyond Images"
+authors = ["Chen Qiu", "Timo Pfrommer", "Marius Kloft", "Stephan Mandt", "Maja Rudolph"]
+year = 2021
+venue = "Proceedings of the 38th International Conference on Machine Learning, 2021, volume:139, pages:8703--8714"
+arxiv_id = "2103.16440"
+url = "https://arxiv.org/abs/2103.16440"
+pdf_url = "https://arxiv.org/pdf/2103.16440v4"
+abstract = "Data transformations (e.g. rotations, reflections, and cropping) play an important role in self-supervised learning. Typically, images are transformed into different views, and neural networks trained on tasks involving these views produce useful feature representations for downstream tasks, including anomaly detection. However, for anomaly detection beyond image data, it is often unclear which transformations to use. Here we present a simple end-to-end procedure for anomaly detection with learnable transformations. The key idea is to embed the transformed data into a semantic space such that the transformed data still resemble their untransformed form, while different transformations are easily distinguishable. Extensive experiments on time series demonstrate that our proposed method outperforms existing approaches in the one-vs.-rest setting and is competitive in the more challenging n-vs.-rest anomaly detection task. On tabular datasets from the medical and cyber-security domains, our method learns domain-specific transformations and detects anomalies more accurately than previous work."
+code_urls = []
+source = "arxiv"

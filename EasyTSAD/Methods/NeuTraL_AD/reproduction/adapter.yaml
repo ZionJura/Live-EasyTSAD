@@ -1,0 +1,43 @@
+source:
+  entrypoint: 'EasyTSAD/Methods/NeuTraL_AD/upstream/Launch_Exps.py:22-43: EndtoEnd_Experiments(config_file, dataset_name) builds a grid and runs risk assessment; evaluation/Experiments.py:27-86 constructs model, optimizer, loaders and trainer.'
+  sequence_api: 'SeqNeutralAD(model, x_dim, config) and forward(x): x is float batch [B,C,L]; x_dim=C, config x_length=L; output embeddings [B,K+1,Z]. SeqNets._make_nets(x_dim, config) creates shared encoder and K channel-preserving transforms. See upstream/models/NeutralAD.py:56-84 and upstream/models/SeqNets.py:131-149,171-187.'
+  training: 'NeutralAD_trainer(model, loss_function, device), _train(train_loader, optimizer), train(train_loader, cls=None, max_epochs=100, optimizer=None, scheduler=None, validation_loader=None, test_loader=None, early_stopping=None, logger=None, log_every=2). Training consumes batches of numeric sequences, optionally paired with labels; _train ignores labels and minimizes mean DCL. The published sequence loader selects normal-class training examples using labels and transposes [N,L,C] to [N,C,L].'
+  scoring: 'DCL(temperature).forward(z, eval=True) returns [B], one scalar per full input sequence; higher means more anomalous. detect_outliers(loader, cls) additionally consumes labels and computes metrics; call model and DCL directly for label-free scoring.'
+  preprocessing: 'Sequence load_data loads preprocessed arrays, filters training examples by class and transposes; no fitted scaler is applied in this sequence path. SeqTransformNet uses instance normalization within each sequence; DCL L2-normalizes embeddings. Input conversion is float32.'
+  compute_device: auto
+  device_evidence: 'upstream/config_files/config_natops.yml:7-8 selects cuda for the published experiment; upstream/evaluation/Experiments.py:69-79 passes config device to model and trainer; upstream/models/NeutralAD.py:63-67 and upstream/models/NeutralAD_trainer.py:24-28 use configurable torch device, with no unconditional CUDA requirement in sequence model.'
+  required_modalities: [numeric]
+target:
+  method_class: 'Implement NeuTraL_AD as an EasyTSAD Methods.BaseMethod subclass; registration follows the BaseMethod metaclass.'
+  calls: 'train_valid_phase(tsTrain) fits on tsTrain.train and uses tsTrain.valid for training-split validation; test_phase(tsData) computes and stores scores from tsData.test; anomaly_score() returns a one-dimensional numpy array. BaseMethod also offers optional train_valid_phase_all_in_one(dict), but upstream does not establish a cross-series or transfer training protocol.'
+  data: 'TSData stores train, valid, test and their labels. TSData.buildfrom can split validation from the end of training; if valid_proportion is zero, valid aliases train. Require a held-out training split when validation is used. Never access test labels for fitting, validation, scoring, selection or alignment.'
+  schema: 'naive for UTS; mts for a single multichannel series. Cross-series all_in_one and zero-shot protocols are not established by the official experiments.'
+align:
+  input: 'For UTS convert [T] to [T,1]; for MTS preserve [T,C] and infer C from the training array, verify matching test and validation channel counts. Construct length L contiguous samples, transpose [B,L,C] to [B,C,L]; keep channels together throughout and score jointly. L must be compatible with the fixed x_length encoder and reflection padding; use upstream sequence configuration as configured, not an invented per-channel model.'
+  normalization: 'No additional dataset scaler is specified by the official sequence loader. Use the supplied numeric values consistently and preserve model instance normalization. If optional external preprocessing is explicitly chosen, fit only on training and apply unchanged to validation and test; do not flatten MTS channels through TSData scalar normalization.'
+  training_windows: 'Create stride-one complete windows wholly within train; no train/valid crossing. Build validation windows wholly from the held-out portion of the original training split. Upstream assumes normal training sequences; do not infer normality from test labels. Train on the supplied train split unsupervised.'
+  time_alignment: 'Adapter policy, not an upstream claim: for test length T >= L, evaluate every complete stride-one test window test[s:s+L], s=0..T-L, in chronological order. Assign its scalar to endpoint t=s+L-1. For initial timestamps t=0..L-2, repeat the first complete-window score; hence every output index t aligns to test timestamp t and output has shape [T]. The initial scores use future observations through L-1 and are boundary fill, not independently evaluated partial windows. No suffix is omitted. For 0<T<L, left-pad the entire test with copies of its first observation to length L, score that single window, and repeat its score at all T positions; this is an explicit adapter boundary convention, not a published evaluation. Reject empty train/test or insufficient training windows with a clear error. Check finite outputs and report numerical failure rather than silently replacing invalid scores.'
+  aggregation: 'DCL sums its per-transformation terms to one sequence score; the encoder jointly processes channels. No extra channel aggregation and no averaging across windows. Preserve high-is-anomalous direction. Thresholds and metrics belong to the existing evaluator.'
+  validation: 'Official trainer evaluates test during training and its detect_outliers requires labels and computes AUROC/F1; do not use this entrypoint unmodified. Implement a training-only validation/checkpoint loop with training-split validation loss, no test or test labels, preserving the official model, DCL, optimizer and scheduler.'
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [UTS, MTS]
+  schemas: [naive, mts]
+  mts_input_layout: time_channels
+  reason: 'Official NeuTraL-AD is sequence-level anomaly detection on numeric univariate or multivariate sequences. Its channel-aware sequence network can be applied to sliding windows, with an explicit adapter-defined pointwise boundary policy; this mapping is not the paper’s original whole-sequence benchmark and remains unverified in execution.'
+evaluation:
+  mts_hparams: {}
+evidence:
+  source_paths:
+    - 'EasyTSAD/Methods/NeuTraL_AD/upstream/README.md:14-16,43-55'
+    - 'EasyTSAD/Methods/NeuTraL_AD/upstream/loader/LoadData.py:87-117'
+    - 'EasyTSAD/Methods/NeuTraL_AD/upstream/evaluation/Experiments.py:27-86'
+    - 'EasyTSAD/Methods/NeuTraL_AD/upstream/models/NeutralAD_trainer.py:24-51,54-84,87-115'
+    - 'EasyTSAD/Methods/NeuTraL_AD/upstream/models/NeutralAD.py:56-84'
+    - 'EasyTSAD/Methods/NeuTraL_AD/upstream/models/SeqNets.py:42-77,131-149,171-187'
+    - 'EasyTSAD/Methods/NeuTraL_AD/upstream/models/Losses.py:22-48'
+    - 'EasyTSAD/Methods/__init__.py:14-17,27-37,60-71,83-117'
+    - 'EasyTSAD/DataFactory/TSData.py:23-50,70-108,112-140'
+  paper: 'EasyTSAD/Methods/NeuTraL_AD/paper/paper.md:75,128,185, pages 3-4: whole-sequence anomaly task, DCL as anomaly score, and larger scores indicate anomalies.'
+  unresolved: 'No official continuous-stream window length, stride, pointwise attribution, incomplete-window padding, cross-dataset hyperparameters or pooled training protocol is given. The prescribed endpoint and boundary mapping is an adaptation, including future context for the prefix; dataset-specific MTS hyperparameters remain to be established independently without changing UTS defaults. No execution or training has been performed. Validation by unlabeled loss differs from official label-based evaluation and its original test-as-validation loader.'

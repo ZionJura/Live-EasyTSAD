@@ -1,0 +1,7 @@
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [UTS]
+  schemas: [naive]
+  compute_device: cpu
+  reason: The configured anomaly detectors run on CPU, and the Torsk adapter uses the NumPy backend.

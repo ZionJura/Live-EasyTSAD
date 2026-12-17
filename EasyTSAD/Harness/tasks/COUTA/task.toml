@@ -1,0 +1,17 @@
+method = "COUTA"
+created_at = "2026-11-23T03:06:10+00:00"
+code_url = "https://github.com/xuhongzuo/couta"
+env_hint = "tsad_couta_a09df9e6"
+family = "深度学习"
+
+[paper]
+title = "Calibrated One-class Classification for Unsupervised Time Series Anomaly Detection"
+authors = ["Hongzuo Xu", "Yijie Wang", "Songlei Jian", "Qing Liao", "Yongjun Wang", "Guansong Pang"]
+year = 2022
+venue = "arXiv"
+arxiv_id = "2207.12201"
+url = "https://arxiv.org/abs/2207.12201"
+pdf_url = "https://arxiv.org/pdf/2207.12201v2"
+abstract = "Time series anomaly detection is instrumental in maintaining system availability in various domains. Current work in this research line mainly focuses on learning data normality deeply and comprehensively by devising advanced neural network structures and new reconstruction/prediction learning objectives. However, their one-class learning process can be misled by latent anomalies in training data (i.e., anomaly contamination) under the unsupervised paradigm. Their learning process also lacks knowledge about the anomalies. Consequently, they often learn a biased, inaccurate normality boundary. To tackle these problems, this paper proposes calibrated one-class classification for anomaly detection, realizing contamination-tolerant, anomaly-informed learning of data normality via uncertainty modeling-based calibration and native anomaly-based calibration. Specifically, our approach adaptively penalizes uncertain predictions to restrain irregular samples in anomaly contamination during optimization, while simultaneously encouraging confident predictions on regular samples to ensure effective normality learning. This largely alleviates the negative impact of anomaly contamination. Our approach also creates native anomaly examples via perturbation to simulate time series abnormal behaviors. Through discriminating these dummy anomalies, our one-class learning is further calibrated to form a more precise normality boundary. Extensive experiments on ten real-world datasets show that our model achieves substantial improvement over sixteen state-of-the-art contenders."
+code_urls = []
+source = "arxiv"

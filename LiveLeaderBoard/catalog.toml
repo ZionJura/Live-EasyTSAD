@@ -65,6 +65,10 @@ name = "TFAD"
 family = "深度学习"
 description = "Time-frequency decomposition"
 color = "#5f9a8a"
+paper_title = "TFAD: A Decomposition Time Series Anomaly Detection Architecture with Time-Frequency Analysis"
+paper_url = "https://arxiv.org/abs/2210.09693"
+code_url = "https://github.com/DAMO-DI-ML/CIKM22-TFAD"
+reproduced_by = "tsad-harness"
 
 [methods.FCVAE]
 name = "FCVAE"
@@ -442,6 +446,12 @@ color = "#59a3a6"
 paper_title = "Efficient algorithms for mining outliers from large data sets"
 paper_url = "https://doi.org/10.1145/342009.335437"
 code_url = "https://scikit-learn.org/stable/modules/generated/sklearn.neighbors.NearestNeighbors.html"
+reproduced_by = "tsad-harness"
+
+[methods.KMeans]
+name = "KMeans"
+family = "深度学习"
+color = "#966991"
 reproduced_by = "tsad-harness"
 [datasets]
 AIOPS = { task = "uts", domain = "运维监控" }

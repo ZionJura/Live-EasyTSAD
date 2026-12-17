@@ -1,0 +1,101 @@
+source:
+  official_entrypoints:
+    training: EasyTSAD/Methods/MAD_GAN/upstream/RGAN.py
+    discrimination_detection: EasyTSAD/Methods/MAD_GAN/upstream/AD.py:49-122
+    reconstruction_detection: EasyTSAD/Methods/MAD_GAN/upstream/AD_Invert.py:45-126
+    data_loader: EasyTSAD/Methods/MAD_GAN/upstream/data_utils.py:544-571
+  callable_signatures:
+    training: "RGAN.py is a script; settings are parsed by utils.rgan_options_parser() and data_utils.get_data(data, seq_length, seq_step, num_signals, sub_id, eval_single, eval_an, data_options)."
+    discrimination_detection: "myADclass(epoch, settings, samples, labels, index).ADfunc() -> results[18,4]; internally DR_discriminator.dis_trained_model(settings, T_mb, para_path) -> D_t, L_t."
+    reconstruction_detection: "myADclass(...).ADfunc() uses dis_D_model and invert to produce discriminator outputs and reconstructed windows; the source helper returns metric arrays, so the adapter must expose the continuous score before thresholding."
+    easytsad_training: "train_valid_phase(tsTrain: TSData)"
+    easytsad_testing: "test_phase(tsData: TSData); anomaly_score() -> np.ndarray"
+  inputs:
+    official_training: "samples float array [num_windows, seq_length, num_signals], windows start at j*seq_step; labels are evaluation data, not model inputs."
+    official_testing: "test windows have [num_windows, seq_length, num_signals]; AD.py scores every window and discards only padded rows in its final inference batch."
+    easytsad: "TSData.train, TSData.valid, and TSData.test are numeric arrays; labels are evaluator inputs and excluded from fitting and scoring."
+  preprocessing:
+    scaling: "SWaT/WADI/KDD loaders divide each feature by that file's own maximum and map it to [-1,1] (data_utils.py:357-371,409-422; equivalent loader sections exist for SWaT/WADI)."
+    pca: "For MTS, each loader fits PCA(num_signals, svd_solver='full') on the currently loaded file and projects to num_signals components (data_utils.py:377-390,429-441)."
+    windowing: "Windows use num_samples=(N-seq_length)//seq_step and [j*seq_step:j*seq_step+seq_length] (data_utils.py:395-405,447-462)."
+    model_training: "RGAN.py creates LSTM-RNN generator/discriminator placeholders [batch_size, seq_length, num_variables] and jointly optimizes GAN losses (RGAN.py:51-68)."
+  score_outputs:
+    discriminator: "D_test is [num_windows, seq_length, 1]. The anomaly contribution is 1-D where D is real probability."
+    reconstruction: "Gs is [num_windows, seq_length, num_signals]; residual is mean(abs(Gs-T_mb), axis=2), giving [num_windows, seq_length]."
+    combined: "DR score is (1-lambda)*reconstruction + lambda*(1-discriminator_probability), then overlap averaged; see DR_discriminator.py:290-327 and paper pages 5-6."
+
+target:
+  method_class: "MAD_GAN (new EasyTSAD adapter; no implementation exists in the assigned method directory)"
+  base_contract: EasyTSAD/Methods/__init__.py:20-120
+  data_contract: EasyTSAD/DataFactory/TSData.py:23-50
+  supported_training_schema:
+    naive: "Supported: one TSData to train_valid_phase; fit GAN on tsTrain.train."
+    mts: "Supported: [time, channels] numeric data, preserved as [window, seq_length, channels]."
+    all_in_one: "Not established: the official script trains one dataset/model per invocation and has no all-in-one callable."
+  adapter_requirements:
+    train_valid_phase: "Fit preprocessing and GAN using training data only; validation labels are excluded."
+    test_phase: "Window tsData.test, infer discriminator and generator outputs, overlap-average continuous scores, and retain one score vector."
+    anomaly_score: "Return finite timepoint scores as np.ndarray with length len(tsData.test)."
+    evaluator: "Return continuous scores only; thresholding, labels, and metrics remain in the existing evaluator."
+
+align:
+  mts_input_layout: time_channels
+  channel_handling: "Infer channels from train.shape[-1] (reshape [time] to [time,1] for UTS), preserve channels through windows, and mean absolute reconstruction residual across channels."
+  window_mapping: "Window j offset r maps to source timestamp t=j*seq_step+r. For every covered t, score[t] is the arithmetic mean of all window scores s[j,r] mapping to t; this matches DR_discriminator.py:40-60 and 290-323."
+  output_length: "For N test points, W=seq_length, S=seq_step, K=(N-W)//S. Covered positions are 0..(K-1)*S+W-1. No initial positions are omitted. The official tail [(K-1)*S+W,N-1] has no score; if EasyTSAD requires length N, IMPLEMENT must choose/document a boundary fill policy. If N<W, K=0."
+  incomplete_windows: "Only complete windows are scored; final incomplete tail is omitted. AD.py padding is batch padding, not temporal padding (AD.py:84-97)."
+  normalization_fit_scope: "Target adapter fits scaling/PCA on training data and reuses them for validation/test, consistent with TSData. Literal official loaders fit maxima and PCA separately on each loaded file; this is an unresolved reproducibility difference."
+  score_direction: "Higher is more anomalous: reconstruction is absolute residual and discriminator contribution is 1-D."
+  temporal_positions: "First window starts at t=0, overlap averaging gives one score per covered timestamp, and the uncovered tail is the only source omission."
+  model_variant: "Use combined discrimination and reconstruction DR score when both networks are available; AD.py alone is discriminator-only."
+  test_label_isolation: "Never use TSData.test_label, validation labels, or training labels in fitting, preprocessing, inference, or aggregation."
+
+evaluation:
+  mts_hparams:
+    swat: "Use upstream dataset-specific num_signals, seq_length, and seq_step; preserve [window,time,channels]."
+    wadi: "Use upstream dataset-specific num_signals, seq_length, and seq_step; preserve [window,time,channels]."
+    kdd99: "Example settings use seq_length=30, seq_step=10, num_signals=6 (upstream/experiments/settings/kdd99.txt:4-5,43); these are source examples, not an evaluation selection."
+  thresholding: evaluator-owned
+
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [UTS, MTS]
+  schemas: [naive, mts]
+  mts_input_layout: time_channels
+  compute_device: auto
+  required_modalities: [numeric]
+  reason: "MAD-GAN is an unsupervised numeric time-series anomaly detector. Its LSTM-RNN GAN handles one or more numeric channels jointly, and TensorFlow supports CPU or CUDA execution. No text modality is required; no all_in_one or zero_shot interface is present in the official entrypoint."
+
+evidence:
+  repository_paths:
+    - path: EasyTSAD/Methods/MAD_GAN/upstream/RGAN.py
+      lines: 23-68
+      supports: settings, tensor shapes, and GAN training
+    - path: EasyTSAD/Methods/MAD_GAN/upstream/AD.py
+      lines: 32-39,49-97,99-122
+      supports: testing, discriminator outputs, batch padding, and source threshold loops
+    - path: EasyTSAD/Methods/MAD_GAN/upstream/AD_Invert.py
+      lines: 31-35,52-97
+      supports: inversion, reconstruction, and combined detection path
+    - path: EasyTSAD/Methods/MAD_GAN/upstream/data_utils.py
+      lines: 357-407,409-462,544-571
+      supports: scaling, PCA, windows, timestamp indices, and dispatch
+    - path: EasyTSAD/Methods/MAD_GAN/upstream/DR_discriminator.py
+      lines: 40-60,290-327,364-390
+      supports: overlap aggregation, residual/channel reduction, and score direction
+    - path: EasyTSAD/Methods/MAD_GAN/paper/paper.md
+      lines: 105-126,128-162
+      supports: LSTM-RNN detection, sliding windows, DR components, and anomaly direction
+    - path: EasyTSAD/Methods/__init__.py
+      lines: 20-120
+      supports: BaseMethod train/test/anomaly_score contract
+    - path: EasyTSAD/DataFactory/TSData.py
+      lines: 23-50,112-140
+      supports: TSData arrays and train-fitted normalization methods
+  unresolved_differences:
+    - "No EasyTSAD MAD_GAN class exists; IMPLEMENT must provide it."
+    - "Official preprocessing fits max scaling and PCA independently per loaded file, while the target adapter must fit on training data and reuse the transform."
+    - "Official complete-window inference omits the uncovered tail; IMPLEMENT must select a boundary policy if one score per test timestamp is required."
+    - "Some reconstruction helpers hard-code index multiplication by 10 despite accepting seq_step (DR_discriminator.py:316-319,387-389); the adapter should use configured seq_step."
+    - "AD.py returns metric results rather than a raw score vector; the adapter must expose the intermediate continuous DR score."

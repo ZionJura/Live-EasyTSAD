@@ -1,0 +1,43 @@
+source:
+  entrypoint: "EasyTSAD/Methods/SARAD/upstream/src/train.py:42-105,108-120: train(cfg: DictConfig) instantiates the configured Lightning datamodule, SAR76Module, and Trainer; trainer.fit(model, datamodule), then trainer.test with the best checkpoint."
+  model: "EasyTSAD/Methods/SARAD/upstream/configs/train.yaml:5-18 and EasyTSAD/Methods/SARAD/upstream/configs/model/sar76.yaml:1-29 select SAR76Module and SAR76. SAR76.forward(x) accepts [batch, window_size, input_size] and returns x_hat of the same shape, spatial associations, q and q_bar; see EasyTSAD/Methods/SARAD/upstream/src/models/components/sar76.py:12-29,47-102."
+  fit_input: "Numeric float32 time-by-feature matrices, windowed into (x, y) batches; y is ignored by the training loss. Reconstruction MSE averaged across window and features plus detec_weight times association reconstruction MSE is optimized. See EasyTSAD/Methods/SARAD/upstream/src/data/smd_datamodule.py:48-64,112-124 and EasyTSAD/Methods/SARAD/upstream/src/models/sar76_module.py:104-132,178-205."
+  preprocessing: "Default SMD uses featurewise StandardScaler fit on concatenated first 80% of each training machine, then transforms validation and test. Its val_dataloader actually samples from data_train, not data_val; sampling=0.10 in SMD config. PSM instead fits its scaler on the entire training file before its chronological 80/20 split and validates on the latter part. See EasyTSAD/Methods/SARAD/upstream/src/data/smd_datamodule.py:173-199,293-320,322-356; EasyTSAD/Methods/SARAD/upstream/configs/data/smd.yaml:4-8; EasyTSAD/Methods/SARAD/upstream/src/data/psm_datamodule.py:68-76,203-222,241-252."
+  output: "model_step(batch, mode='test') returns scores [batch]: z-scored window reconstruction loss plus z-scored detection loss. Normalization means and population standard deviations are updated from validation scores each validation epoch; higher score means more anomalous. Per-feature diagnosis is separate and is not the timepoint score. See EasyTSAD/Methods/SARAD/upstream/src/models/sar76_module.py:104-163,250-283,302-332."
+  device: "CPU and GPU trainer overrides are documented in EasyTSAD/Methods/SARAD/upstream/README.md:35-45; the default trainer is CPU in EasyTSAD/Methods/SARAD/upstream/configs/trainer/default.yaml:1-9."
+target:
+  method_class: "Implement SARAD as an EasyTSAD BaseMethod subclass. BaseMethod registers subclasses and specifies train_valid_phase(tsTrain), test_phase(tsData), anomaly_score() -> numpy.ndarray; optional train_valid_phase_all_in_one accepts a dictionary. See EasyTSAD/Methods/__init__.py:14-17,20-37,60-71,83-117."
+  data: "TSData supplies train, valid, test arrays and corresponding labels; train and valid may be the same array unless a validation split is configured. EasyTSAD/DataFactory/TSData.py:23-50,94-108."
+  schemas: "mts for joint features of a multivariate series; all_in_one is possible for compatible same-feature series as in official SMD concatenation. Maintain channel order and feature count across pooled data. No official cross-dataset transfer protocol established."
+  evaluator: "test_phase stores timepoint scores in order and anomaly_score returns the 1-D numpy array. Leave thresholding and metric computation to the existing evaluator; labels are not model inputs for optimization or scoring."
+align:
+  arrays: "Use TSData.train and TSData.test as [T,C] numeric arrays with C matching SAR76 input_size; preserve all channels and their ordering. Use the selected official dataset preprocessing consistently, with scaler fitted only on the corresponding training scope, never test. Avoid TSData's flattening normalization for multivariate arrays (EasyTSAD/DataFactory/TSData.py:112-128)."
+  training_and_validation: "For the default SMD path fit per-feature StandardScaler on training data and construct training and score-calibration windows from the training portion, respecting configured sampling; official SMD val_dataloader does not use its constructed held-out data_val. If using PSM behavior, scaler fit and validation differ as documented above; do not silently substitute one policy for another. Restore the chosen best checkpoint and its calibration buffers for inference."
+  windowing: "Let W be the configured window_size, divisible by 2 because SAR76 requires two patches. For every position t=0,...,T-1 take x[max(0,t-W+1):t+1], prepend W-1-t copies of x[0] when t<W-1, and form [W,C]. Each window is assigned to its final position t; run ordered batches without dropping the last batch. The first W-1 positions are scored using padding, not omitted, and output length is exactly T. A series must be nonempty. See EasyTSAD/Methods/SARAD/upstream/src/data/smd_datamodule.py:41-64,358-369 and EasyTSAD/Methods/SARAD/upstream/src/models/components/sar73.py:40-52."
+  scoring: "For each window compute R=mean((x_hat-x)^2) over W and C, D=mean((q-q_bar)^2) over heads and C, and score=(R-recon_avg)/recon_std+(D-detec_avg)/detec_std using the saved validation statistics. No additional temporal or channel aggregation, overlap averaging, label manipulation, threshold, or sign reversal is required. The full window contributes to the score at its final timestamp."
+  pooled_series: "Official SMD concatenates machines before constructing windows, so windows can cross machine boundaries (smd_datamodule.py:173-199). Reproducing this pooling exactly requires the same ordering and boundary behavior; it is distinct from treating each series independently."
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [MTS]
+  schemas: [mts, all_in_one]
+  compute_device: auto
+  required_modalities: [numeric]
+  reason: "Official SARAD models multivariate spatial associations, detects anomalies from numeric windows, and SMD pools multiple same-feature machines. CPU and CUDA paths are documented. UTS is not established as supported: with one feature attention is always one, so patch difference and detection loss are constant and its validation standard deviation is zero."
+evidence:
+  repository:
+    - "EasyTSAD/Methods/SARAD/upstream/README.md:3-17,35-45"
+    - "EasyTSAD/Methods/SARAD/upstream/src/train.py:42-105"
+    - "EasyTSAD/Methods/SARAD/upstream/src/data/smd_datamodule.py:41-71,173-199,293-369"
+    - "EasyTSAD/Methods/SARAD/upstream/src/data/psm_datamodule.py:68-98,203-265"
+    - "EasyTSAD/Methods/SARAD/upstream/src/models/components/sar73.py:40-52,90-112,188-217"
+    - "EasyTSAD/Methods/SARAD/upstream/src/models/components/sar76.py:12-45,47-102"
+    - "EasyTSAD/Methods/SARAD/upstream/src/models/sar76_module.py:104-163,178-205,250-283,302-359"
+    - "EasyTSAD/Methods/__init__.py:20-37,60-117"
+    - "EasyTSAD/DataFactory/TSData.py:23-50,94-108,112-128"
+  paper: "No paper PDF is present in EasyTSAD/Methods/SARAD/paper; page citations unavailable."
+  unresolved:
+    - "Official SMD validation uses a random subset of training windows rather than the separately constructed validation set; the appropriate mapping to an externally supplied TSData.valid is dataset-policy dependent."
+    - "SMD concatenates machines before windowing and fits a pooled scaler; a single-series EasyTSAD run necessarily has a different pooling scope."
+    - "The source divides by validation standard deviations without an epsilon. Constant detection or reconstruction losses can produce nonfinite scores; preserve and report this behavior rather than silently modifying the algorithm."
+    - "Saved checkpoint calibration buffers and Lightning device behavior should be verified by IMPLEMENT; validation updates assign some scalar tensors without an explicit device. No training or experiments were run."

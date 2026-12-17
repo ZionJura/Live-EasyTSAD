@@ -13,4 +13,5 @@ dependencies = [
   "statsmodels",
   "toml>=0.10.2",
   "tqdm>=4.60",
+  "PyYAML>=6.0",
 ]

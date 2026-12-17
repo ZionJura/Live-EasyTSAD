@@ -1,0 +1,39 @@
+source:
+  entrypoint: EasyTSAD/Methods/PAI/upstream/runners/run_ts2vec_uniform_score.py
+  callable: "run_one(filename, dataset_dir, score_dir, n_iters=200, batch_size=8, seed=2024, log_handle=None); final fusion is _load_score('TS2Vec_ours', fid) in EasyTSAD/Methods/PAI/upstream/aggregators/build_full_table.py."
+  backbone: "Official TS2Vec + PAI combination. Instantiate TS2Vec(input_dims=1, output_dims=320, hidden_dims=64, depth=10, device='cuda', lr=0.001, batch_size=batch_size, max_train_length=3000); fit(train_norm.reshape(1,-1,1), n_iters=n_iters, verbose=False)."
+  inputs: "Numeric univariate series, split into train length N and test length T. The CSV runner drops missing rows, selects the first feature and extracts the training split from the filename."
+  preprocessing: "Fit mean and population std plus 1e-6 on train. Normalize train and test using those statistics. Encode their concatenation with causal=True, sliding_length=1, sliding_padding=200, batch_size=256; shape (N+T,320). Fit MiniBatchKMeans on train representations and score train/test by mean Euclidean distance to the nearest min(3, bank size) centers. Amplitude features use raw values."
+  outputs: "Test eu, magG and T2 arrays of shape (T,), and train mean/std for each component; table code fuses them to one finite float32 score per test timestamp. Higher is more anomalous."
+  compute_device: cuda
+  required_modalities: [numeric]
+  device_evidence: "EasyTSAD/Methods/PAI/upstream/runners/run_ts2vec_uniform_score.py:165-170 requires cuda for model construction, even though distance scoring has a CPU fallback at :183-191. Other backbone runners may support other devices."
+target:
+  method_class: "Implement PAI as an EasyTSAD BaseMethod subclass."
+  training_schema: "naive: fit a backbone and calibration per series. The examined runner does not establish all-in-one or transfer support."
+  calls: "train_valid_phase(tsTrain) fits on tsTrain.train and may validate on tsTrain.valid; test_phase(tsData) scores tsData.test; anomaly_score() returns the 1D numpy array. Upstream uses a fixed iteration count without validation. Never use test labels for training, calibration, or scoring."
+  data_contract: "TSData contains train, valid, test and labels; by default valid aliases train, or a trailing part of the original training split is held out."
+align:
+  input: "Accept UTS shape (N,) or (N,1), reject multiple channels for this runner. Preserve timestamp order. Encode train concatenated with test using train-fitted normalization."
+  fit_scope: "Fit encoder, clustering bank, input mean/std, raw median/MAD, and component score statistics only on training data. Disable external EasyTSAD normalization to preserve upstream raw amplitude and avoid double scaling."
+  scoring: "Let m=median(train), d=median(abs(train-m))+1e-12. magG[t]=abs(test[t]-m)/d; T2[t]=abs(mean(test[max(0,t-32):min(T,t+33)])-m)/d. Calculate these also on train separately. Standardize every component by its training mean and training std+1e-9. Fuse 0.6*z_eu + 0.4*z_magG + 0.2*z_T2, replacing nonfinite values with zero as official table code does."
+  timestamps: "Representation at full index N+t scores test index t, including t=0. The centered T2 window is clipped at both test boundaries, so every position gets a score, including the first and last 32 points, with shorter windows. T2 does not borrow training samples. The causal encoder uses available train context; centered T2 uses future test values and is offline. Return exactly T scores in test order. No window or channel aggregation is needed for representations. Keep thresholding and metrics in EasyTSAD evaluator."
+  validation: "Use only the training split for validation or stopping. The official runner performs no separate validation."
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [UTS]
+  schemas: [naive]
+  reason: "The documented TS2Vec + PAI runner explicitly selects one numeric channel, trains per series and yields timepoint anomaly scores. MTS and transfer schemas are not established for this scoring pipeline; other PAI backbone combinations may have different capabilities."
+  compute_device: cuda
+  required_modalities: [numeric]
+evidence:
+  - "EasyTSAD/Methods/PAI/upstream/README.md:17-19 and :98-111 describe PAI and backbone combinations."
+  - "EasyTSAD/Methods/PAI/upstream/reproduce.sh:89-127 invokes official runners; EasyTSAD/Methods/PAI/upstream/runners/README.md:21-28 maps outputs."
+  - "EasyTSAD/Methods/PAI/upstream/runners/run_ts2vec_uniform_score.py:64-113 bank and nearest-neighbor distance, :116-138 amplitude scores, :141-213 data, training, encoding and calibration."
+  - "EasyTSAD/Methods/PAI/upstream/aggregators/build_full_table.py:103-121 reads PaAno scores directly and fuses TS2Vec components."
+  - "EasyTSAD/Methods/__init__.py:20-37 and :60-117 define BaseMethod; EasyTSAD/DataFactory/TSData.py:23-50 and :70-108 define arrays and splits."
+  - "EasyTSAD/Methods/PAI/paper/paper.md:333-376 (paper pp. 5-6) defines raw scores; :376-428 (paper p. 6) defines fusion."
+  - "Unresolved: The release supports several backbones. EasyTSAD/Methods/PAI/upstream/runners/run_paano_tsb.py:25-34 and :112-124 exports strict_external_zscore as eucl_score.npy, and build_full_table.py:103-105 loads it directly; the inspected wrapper does not show the separate amplitude fusion used for TS2Vec. Do not assume the paths are equivalent."
+  - "Unresolved: The CSV runner drops missing rows; prepared arrays should be finite. Handling missing inputs without changing timestamp alignment remains an implementation decision."
+  - "Unresolved: The chosen TS2Vec runner explicitly uses cuda. No MTS fusion or MTS dataset hyperparameters were verified."

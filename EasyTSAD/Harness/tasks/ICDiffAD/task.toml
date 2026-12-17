@@ -1,0 +1,17 @@
+method = "ICDiffAD"
+created_at = "2026-11-20T03:33:51+00:00"
+code_url = "https://github.com/ZhangFan21/ICDiffAD"
+env_hint = "tsad_icdiffad_cd5cb94e"
+family = "深度学习"
+
+[paper]
+title = ""
+authors = []
+year = "None"
+venue = ""
+arxiv_id = ""
+url = "https://proceedings.iclr.cc/paper_files/paper/2026/file/59a9cc95f046e9125d8816ef971873e7-Paper-Conference.pdf"
+pdf_url = "https://proceedings.iclr.cc/paper_files/paper/2026/file/59a9cc95f046e9125d8816ef971873e7-Paper-Conference.pdf"
+abstract = ""
+code_urls = []
+source = "url"

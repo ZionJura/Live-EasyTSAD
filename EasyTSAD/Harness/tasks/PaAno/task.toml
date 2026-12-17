@@ -1,0 +1,17 @@
+method = "PaAno"
+created_at = "2026-11-20T03:33:51+00:00"
+code_url = "https://github.com/jinnnju/PaAno"
+env_hint = "tsad_paano_b418e011"
+family = "深度学习"
+
+[paper]
+title = "PaAno: Patch-Based Representation Learning for Time-Series Anomaly Detection"
+authors = ["Jinju Park", "Seokho Kang"]
+year = 2026
+venue = "arXiv"
+arxiv_id = "2602.01359"
+url = "https://arxiv.org/abs/2602.01359"
+pdf_url = "https://arxiv.org/pdf/2602.01359v3"
+abstract = "Although recent studies on time-series anomaly detection have increasingly adopted ever-larger neural network architectures such as transformers and foundation models, they incur high computational costs and memory usage, making them impractical for real-time and resource-constrained scenarios. Moreover, they often fail to demonstrate significant performance gains over simpler methods under rigorous evaluation protocols. In this study, we propose Patch-based representation learning for time-series Anomaly detection (PaAno), a lightweight yet effective method for fast and efficient time-series anomaly detection. PaAno extracts short temporal patches from time-series training data and uses a 1D convolutional neural network to embed each patch into a vector representation. The model is trained using a combination of triplet loss and pretext loss to ensure the embeddings capture informative temporal patterns from input patches. During inference, the anomaly score at each time step is computed by comparing the embeddings of its surrounding patches to those of normal patches extracted from the training time-series. Evaluated on the TSB-AD benchmark, PaAno achieved state-of-the-art performance, significantly outperforming existing methods, including those based on heavy architectures, on both univariate and multivariate time-series anomaly detection across various range-wise and point-wise performance measures."
+code_urls = []
+source = "arxiv"

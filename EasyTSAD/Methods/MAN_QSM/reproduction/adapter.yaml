@@ -1,0 +1,39 @@
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [UTS, MTS]
+  schemas: [naive, mts]
+  reason: Numeric reconstruction detector with configurable channel count; upstream trains on a single series dataset. Joint and transfer training are not established.
+  compute_device: cuda
+  required_modalities: [numeric]
+source:
+  entrypoint: 'EasyTSAD/Methods/MAN_QSM/upstream/main.py:20-30: main(config) constructs Solver(vars(config)), then calls train() or test().'
+  callables: 'Solver.__init__(config), Solver.train(), Solver.vali(vali_loader), Solver.test(), AnomalyTransformer(...).forward(x). Replace file-backed loaders with in-memory windows while retaining the official model and objective.'
+  inputs: 'Numeric arrays [time, channels], float32 windows [batch, W, C]; reconstruction [batch, W, C] when input_c=output_c=C. Labels are unused in fitting and energy calculation.'
+  preprocessing: 'StandardScaler fits each channel on the entire training matrix and transforms train and test; PSM additionally applies nan_to_num. Training windows shuffle; SMD stride 100, PSM/MSL/SMAP stride 1. Threshold-mode test windows are nonoverlapping.'
+  training: 'Official train uses Adam and the minimax reconstruction and symmetric association-discrepancy objectives. It calls vali(self.test_loader) for checkpoint selection even though a validation loader exists.'
+  score: 'Test threshold-statistics loop computes channel-mean squared reconstruction error times softmax over W of negative forward and reverse association KL sums times 50 plus M averaged over heads and summed over layers. Result is [batch,W], flattened for complete test windows; larger means more anomalous. The subsequent evaluation loop fails because it never appends energies or labels; use the preceding energy calculation.'
+  device: 'CUDA required: attention unconditionally calls .cuda() in construction and forward despite solver CPU fallback.'
+target:
+  method_class: 'Implement MAN_QSM as a registered EasyTSAD BaseMethod subclass.'
+  methods: 'train_valid_phase(tsTrain) fits; test_phase(tsData) scores tsData.test; anomaly_score() returns a 1D numpy array in test time order.'
+  inputs: 'TSData provides train, valid, test and corresponding labels. Convert UTS [T] to [T,1]; retain MTS [T,C] channel order. Do not use or change labels.'
+  evaluation: 'Return continuous energies; leave thresholding, label adjustment, and metrics to the existing evaluator.'
+align:
+  channels_and_normalization: 'Set input_c=output_c=C. Fit StandardScaler per channel on training observations only; reuse for validation and test. Avoid flattening multichannel data or applying a second normalization. Preserve PSM nan_to_num where applicable.'
+  window_length: 'Use W=100; attention hardcodes 100 in reshapes and diagonal bounds. Score full test blocks [jW,(j+1)W) and emit all W within-window energies in order. No initial test positions are omitted.'
+  tail: 'For T>=W, when r=T mod W is nonzero, score an additional final full window [T-W,T) and take only its last r energies for positions T-r through T-1. Full blocks preserve official outputs; tail scores are an adapter extension with a full-window softmax denominator. For T<W no official full window exists; report unsupported input. Return length T for T>=W.'
+  timestamps: 'Score index t corresponds to tsData.test[t], at offset t-jW in its complete block, or t-(T-W) in the final tail window. Scores use the entire window including future values and are offline.'
+  direction: 'Higher energy indicates greater anomaly; channel aggregation is mean squared error, and the association metric supplies one weight per timepoint.'
+  validation: 'Use TSData.valid for checkpoint validation without test-value leakage; this intentionally differs from the official call to vali(test_loader). Validation requires at least one full window; TSData.valid may default to train.'
+evidence:
+  - 'EasyTSAD/Methods/MAN_QSM/upstream/README.md:1-3: task and algorithm.'
+  - 'EasyTSAD/Methods/MAN_QSM/upstream/main.py:20-30,49-58: entrypoint and channel/window configuration.'
+  - 'EasyTSAD/Methods/MAN_QSM/upstream/solver.py:66-96,133-210: loaders, training and test-loader checkpoint selection.'
+  - 'EasyTSAD/Methods/MAN_QSM/upstream/solver.py:12-15,221-260,263-306,309-351: KL, energies, threshold and broken evaluation loop.'
+  - 'EasyTSAD/Methods/MAN_QSM/upstream/data_factory/data_loader.py:16-69,72-113,116-157,160-220: scaling, strides and window indexing.'
+  - 'EasyTSAD/Methods/MAN_QSM/upstream/model/AnomalyTransformer.py:59-92 and EasyTSAD/Methods/MAN_QSM/upstream/model/attn.py:21-43,59-111: model, fixed W and CUDA.'
+  - 'EasyTSAD/Methods/__init__.py:20-37,60-117 and EasyTSAD/DataFactory/TSData.py:23-50,94-108: target methods and splits.'
+  - 'EasyTSAD/TrainingSchema/MTS.py:43-67: per-curve calls.'
+  - 'EasyTSAD/Methods/MAN_QSM/paper/meta.json: metadata only; no paper pages available.'
+  - 'Unresolved: official code specifies no partial-tail or shorter-than-window scoring; validation differs from upstream; multi-series and transfer training not established. No training was run.'

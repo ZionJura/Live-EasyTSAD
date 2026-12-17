@@ -1,0 +1,119 @@
+source:
+  entrypoint: EasyTSAD/Methods/NSIBF/upstream/experiments/SWAT_experiment.py:14
+  model: EasyTSAD/Methods/NSIBF/upstream/framework/models/NSIBF/NSIBF.py:14
+  signatures:
+    construct: NSIBF(signals, window_length, input_range)
+    extract: "extract_data(df_ori, freq=1, purpose='train', label=None) -> (x,u,y,z)"
+    fit: "train(x, y, z_dim, ..., validation_split=0.2, save_best_only=True, ...) -> self"
+    noise: "estimate_noise(x,u,y) -> self"
+    score: "score_samples(x,u,reset_hidden_states=True) -> array of length len(x)-1"
+  inputs: >-
+    A numeric dataframe and signal metadata identify targets and covariates. Each continuous
+    target contributes window_length consecutive values to x, ordered by channel then time;
+    each input covariate contributes input_range values to u, ordered by time then channel.
+    For C continuous channels used as both inputs and outputs, x and future y have shape
+    [N,C*window_length], u has shape [N,input_range,C]. y contains the next window_length
+    values after the current endpoint. Discrete input-only signals can be one-hot encoded.
+  preprocessing: >-
+    Continuous signals use metadata min/max, without clipping; discrete covariates use
+    metadata categories. The supplied loaders obtain statistics on the complete original
+    training partition before its train/validation split. The official experiments use
+    training windows at frequency 1, estimate Q and R on validation windows, and test
+    at frequency window_length. Filtering initializes from the first extracted window.
+  output: >-
+    score_samples returns one nonnegative Mahalanobis distance jointly over the stacked
+    target channels and window positions for each extracted window after the first;
+    higher means more anomalous. Residual-error scores are separate NSIBF-RECON and
+    NSIBF-PRED variants, not the main Bayesian-filter score.
+target:
+  method_class: NSIBF extends EasyTSAD.Methods.BaseMethod
+  calls: >-
+    train_valid_phase(tsTrain) fits using train and training-derived validation;
+    test_phase(tsData) scores test; anomaly_score() returns a one-dimensional numpy
+    array of finite, larger-is-more-anomalous scores, one per test timestamp. Keep
+    thresholding and metrics in the existing evaluator.
+  data: >-
+    TSData and MTSData contain train, valid, test and corresponding labels. UTS is
+    converted from [T] to [T,1]; MTS uses [T,C] with its channel order preserved.
+    Infer C from train.shape[1], check matching test channel count, and keep all C
+    channels in one model. Do not use test labels for training, validation or scoring.
+  validation: >-
+    MTSData.valid aliases train by default and TSData.valid may also alias train. Split
+    the original training sequence chronologically into fit and held-out validation
+    before extracting windows when no distinct validation is provided. Estimate Q/R
+    using only the held-out training-derived validation windows and select the neural
+    checkpoint using training-derived validation. Do not cross split boundaries when
+    constructing training or validation windows.
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [UTS, MTS]
+  schemas: [naive, mts]
+  mts_input_layout: time_channels
+  compute_device: auto
+  required_modalities: [numeric]
+  reason: >-
+    Official code supports continuous multichannel signals simultaneously as inputs and
+    targets; a single continuous signal also satisfies its input/target interface. It
+    fits an individual time series and does not establish pooled or zero-shot training.
+    TensorFlow/Keras neural layers and NumPy/SciPy filtering have no explicit CUDA-only
+    placement; TensorFlow can use CPU or a compatible accelerator. Numeric-only PUMP
+    demonstrates that actuator metadata is not required.
+align:
+  signal_mapping: >-
+    For generic prepared numeric data, create one ContinousSignal per channel with
+    isInput and isOutput true, using train-derived per-channel min/max; map all channels
+    together to the official dataframe and retain their order. For a constant channel,
+    upstream leaves its values unchanged. Do not use TSData's flattening normalization
+    for MTS and do not normalize twice. Upstream domain-specific categorical actuator
+    roles cannot be recovered without metadata; treating generic numeric channels as
+    continuous sensor inputs and outputs follows the official PUMP configuration.
+  windows: >-
+    Let W=window_length, R=input_range and b=max(W,R)-1. With finite complete data,
+    freq=1 and no labels, extracted test window i ends at original timestamp b+i.
+    x[i] consists of each channel's values at b+i-W+1 through b+i; u[i] contains all
+    channels at b+i-R+1 through b+i. Training y[i] is each target's values at
+    endpoint+1 through endpoint+W; training endpoints thus range from b to T_train-W-1.
+    No labels are supplied to extract_data.
+  score_mapping: >-
+    Use freq=1 for test to cover timestamps, a deliberate difference from the official
+    experiments' freq=W block scoring. Reset filter at test start; extracted window 0
+    ending at b initializes state. Returned score j corresponds to extracted window
+    j+1 and therefore timestamp b+j+1. It is already a joint scalar across channels
+    and W measurements; assign it to its window endpoint, with no further channel or
+    window averaging. This overlapping-window filter transition differs from the
+    experiments' W-step transition and must be recorded as an adaptation.
+  boundary_policy: >-
+    For T >= b+2, fill timestamps 0 through b inclusive with the first available
+    finite score at b+1; assign all remaining timestamps their corresponding filter
+    scores, giving exactly T finite scores including incomplete leading windows and
+    the initialization window. This prefix is a boundary convention, not an upstream
+    score. Reject test sequences shorter than b+2 with a clear error, because no
+    filter score exists to extend. Reject nonfinite inputs and nonfinite or singular
+    covariance results with a clear diagnostic; upstream directly inverts covariance
+    in score_samples and finiteness is not guaranteed. Do not silently modify the
+    filtering algorithm or substitute residual scores.
+  normalization_scope: >-
+    Fit min/max solely on the original training split, including its held-out
+    validation portion as in the upstream loaders; apply unchanged to train, validation,
+    and test, without clipping. Never fit statistics on test values or use labels.
+  evaluator: Do not change labels, thresholds, or metric computation.
+evaluation:
+  mts_hparams:
+    SWAT: {window_length: 12, input_range: 36}
+    WADI: {window_length: 12, input_range: 36}
+    PUMP: {window_length: 5, input_range: 15}
+evidence:
+  - "EasyTSAD/Methods/NSIBF/upstream/framework/models/NSIBF/NSIBF.py:22: signals, target and covariate selection."
+  - "EasyTSAD/Methods/NSIBF/upstream/framework/models/NSIBF/NSIBF.py:56: shifted extraction, dropping incomplete rows, feature ordering, frequency, training targets."
+  - "EasyTSAD/Methods/NSIBF/upstream/framework/models/NSIBF/NSIBF.py:141: alternative residual scores; :158: filtering and Mahalanobis scores; :193: noise estimation; :234: Bayesian update."
+  - "EasyTSAD/Methods/NSIBF/upstream/framework/models/NSIBF/NSIBF.py:301: fit, Keras validation/checkpoint, network shape and LSTM; :1: TensorFlow, NumPy and SciPy imports."
+  - "EasyTSAD/Methods/NSIBF/upstream/framework/preprocessing/__init__.py:3: signal normalization and encoding."
+  - "EasyTSAD/Methods/NSIBF/upstream/framework/preprocessing/data_loader.py:117: WADI sensor and actuator metadata, normalization scope, training-derived validation; :162: SWAT; :193: PUMP numeric sensors."
+  - "EasyTSAD/Methods/NSIBF/upstream/experiments/SWAT_experiment.py:14: W=12, R=36, train, validation noise estimation, test freq=W, filtering and evaluator; EasyTSAD/Methods/NSIBF/upstream/experiments/WADI_experiment.py:14; EasyTSAD/Methods/NSIBF/upstream/experiments/PUMP_experiement.py:14."
+  - "EasyTSAD/Methods/__init__.py:20: BaseMethod call and score contract; EasyTSAD/DataFactory/TSData.py:23: splits; EasyTSAD/DataFactory/MTSData.py:39: MTS splits and default validation alias."
+  - "EasyTSAD/Methods/NSIBF/paper/paper.md:21: page 1 task; :91: page 3 system identification; :67: page 2 Bayesian state-space context."
+  - "Unresolved: upstream numerical covariance inversion can fail or produce nonfinite scores, especially for high-dimensional or constant data; successful MTS execution remains unverified."
+  - "Unresolved: generic datasets may lack signal role and discrete-category metadata; the all-continuous PUMP-style mapping is an explicit adaptation."
+  - "Unresolved: per-timestamp frequency and prefix extension differ from the paper experiments' block-level scoring and labels; empirical behavior has not been validated."
+  - "Unresolved: upstream saved model architectures and optimized hyperparameters are dataset-specific; other profiles are owned by the hyperparameter artifact and controller."

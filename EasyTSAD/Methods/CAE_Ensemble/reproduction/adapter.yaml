@@ -1,0 +1,49 @@
+source:
+  entrypoint: EasyTSAD/Methods/CAE_Ensemble/upstream/cae_ensemble.py:543
+  callable_signatures:
+    orchestration: 'RunModel(file_name, config)'
+    ensemble: 'CAE_Ensemble(file_name, config); fit(train_input, val_input, test_input, test_label, abnormal_data, abnormal_label, original_x_dim)'
+    member: 'CAE(file_name, config); forward(input); fit(train_input, val_input, test_input, test_label, abnormal_data, abnormal_label, original_x_dim, ensemble_member=[])'
+  input: 'Numeric time series [time, channels]; overlapping windows are [time - window + 1, window, channels]. x_dim is inferred from the channel axis. The encoder and decoder operate jointly on channels and reconstruct windows of the same shape.'
+  preprocessing: 'Dataset-specific readers differ. For example SMD fits per-channel MinMaxScaler on train and transforms test; default overlapping windows have stride 1, size rolling_size, and use_last_point=true. The script also independently fits StandardScaler to each member test reconstruction and test original before final scoring.'
+  training: 'Sequential members share a CAE; the first uses reconstruction MSE, subsequent ones add the official diversity loss based on previous training reconstructions. Starting at member index 2, a sampled subset of parameter tensors is trainable. The source fit interleaves training with test evaluation and takes test labels; adaptation must separate these concerns.'
+  output: 'Each member yields reconstructed windows dec_means and train_means. RunModel computes a per-member score as square(sum_channels(standardized original - standardized reconstruction)); larger means more anomalous. It evaluates each member individually and returns the last member metrics; it does not combine member scores in the inspected entrypoint.'
+  compute_device: auto
+  required_modalities: [numeric]
+target:
+  method_class: 'CAE_Ensemble subclass of EasyTSAD.Methods.BaseMethod, to be implemented'
+  calls: 'train_valid_phase(tsTrain) fits using tsTrain.train and optionally validation from tsTrain.valid; test_phase(tsData) computes scores from tsData.test; anomaly_score() returns a one-dimensional numpy array. Keep thresholding and metrics in the evaluator.'
+  data: 'TSData contains train, valid, test and their separate labels. Validation is drawn from the training split when configured; it can alias train when valid_proportion is zero. No test labels enter fitting, model selection, normalization or scoring.'
+  schemas: 'Per-series training and multivariate per-series training are supported by the model. No upstream multi-series pooled or transfer training entrypoint was established.'
+align:
+  layout: 'Map UTS [T] to [T,1], MTS [T,C] to [T,C]; infer C from training data, set config.x_dim=C, reject inconsistent channel counts. Keep channels together in every [batch, W, C] window; do not flatten or train separate models per channel.'
+  normalization: 'Fit per-channel min-max input scaling on tsTrain.train only and apply it unchanged to valid and test, following the separate-train SMD reader. Fit the two score StandardScalers separately on training original points and the corresponding training reconstructions of each member, then transform test original and reconstructed points; handle constant channels with the scaler standard convention. This train-only score calibration differs from RunModel, which fits both standardizers on test values. Avoid TSData.min_max_norm for MTS because it flattens channels.'
+  validation: 'Use tsTrain.valid only, which originates from the training split, for any validation reconstruction or selection; preserve source early stopping behavior unless explicitly configured. Never pass test labels into the upstream metric loop; separate fitting from scoring while preserving training updates, member transfer, diversity and ordered training reconstructions.'
+  temporal: 'For default overlapping last-point mode, window i spans test indices i through i+W-1; member output [i,-1,:] reconstructs index i+W-1. For indices 0 through W-2, supply the first complete-window score as a finite edge-fill; this is an adapter boundary policy, not an upstream score. If test length is less than W, left-pad the test series with its first observation to W, score the final point, and edge-fill all test positions with that score. Empty tests produce an empty score array. No test labels or future train/test concatenation are used. Output length is exactly test length.'
+  alternate_windows: 'If use_last_point=false with overlapping windows, reverse the result of unroll_window_3D: mean reconstructions along the window diagonals for each channel, yielding one reconstruction for every test timestamp when T>=W. For shorter tests apply the same left-padding and map the real points to their padded positions. Cutting windows discard the last split even when complete in upstream; a full-length boundary policy is not established for that mode and it should not be selected without an explicit implementation decision.'
+  aggregation: 'For each timestamp use the last ensemble member, matching the member for which RunModel returns metrics; after train-fitted original and reconstruction standardization, compute (sum over channels of original minus reconstruction)^2. Return larger values for more anomalous points. This is square of the sum, not sum of squared channel residuals. Ensure finite outputs and report invalid numerical inputs rather than silently changing labels.'
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [UTS, MTS]
+  schemas: [naive, mts]
+  mts_input_layout: time_channels
+  reason: 'The official convolutional encoder and decoder accept arbitrary x_dim and operate on numeric multivariate windows; the entrypoint supports independently trained series. Full-length output requires the documented adapter boundary policy and split-safe score normalization.'
+evaluation:
+  mts_hparams: {}
+evidence:
+  references:
+    - 'EasyTSAD/Methods/CAE_Ensemble/upstream/README.md:3 — paper title and official entrypoint; no paper PDF/pages are available in the assigned paper directory.'
+    - 'EasyTSAD/Methods/CAE_Ensemble/upstream/cae_ensemble.py:59 — channel-aware encoder and decoder; window reconstruction.'
+    - 'EasyTSAD/Methods/CAE_Ensemble/upstream/cae_ensemble.py:149 — diversity loss; lines 243-285 member fitting; lines 470-498 ensemble member updates and outputs.'
+    - 'EasyTSAD/Methods/CAE_Ensemble/upstream/cae_ensemble.py:543 — data selection, window construction and fit; lines 625-663 final per-member standardization and score; lines 729-764 per-member metrics and final return.'
+    - 'EasyTSAD/Methods/CAE_Ensemble/upstream/cae_ensemble.py:964 — defaults; lines 994-1004 last-point, slope and validation; line 1043 device selection.'
+    - 'EasyTSAD/Methods/CAE_Ensemble/upstream/utils/data_provider.py:15 — rolling, cutting and unroll window indexing; lines 504-525 train-fitted per-channel SMD scaling.'
+    - 'EasyTSAD/Methods/CAE_Ensemble/upstream/utils/device.py:6 — CUDA when available, otherwise CPU.'
+    - 'EasyTSAD/Methods/__init__.py:20 — BaseMethod interface and optional pooled training; EasyTSAD/DataFactory/TSData.py:23 — arrays and labels, lines 94-102 train/validation split, lines 121-128 flattening normalization.'
+  unresolved:
+    - 'The upstream script computes member-specific scores and returns last member metrics; no explicit cross-member score aggregation is present in the inspected execution path. The chosen last-member score follows that path, and any paper-level ensemble aggregation remains unverified.'
+    - 'No paper PDF was available to check page-specific claims or validate the choice of score aggregation.'
+    - 'The requested full-length early-position and short-series edge fills and train-fitted score scalers are adapter policies, not official script behavior; they change boundary or calibration results.'
+    - 'The official fit accesses global config, device, loggers and timing state and computes test-label metrics during training. IMPLEMENT must disentangle these side effects without changing optimization or diversity loss.'
+    - 'No dataset-specific MTS hyperparameter values are asserted here; upstream defaults are global and controller owns evaluation selection.'

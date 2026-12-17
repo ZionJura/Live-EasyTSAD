@@ -1,0 +1,117 @@
+source:
+  official_entrypoint:
+    path: EasyTSAD/Methods/STGAT_MAD/upstream/main.py
+    callable: "Main(config); Main.run() invokes train(), predict(), and model_metrics()."
+    signatures:
+      train: "Main.train(self) -> None"
+      predict: "Main.predict(self, dataloader) -> (reconstructions, actual_targets, labels)"
+      score: "Main.get_score(self, recons, actual) -> (DataFrame, channel_scores)"
+  inputs:
+    official_dataset: "WT/WT03 or WT/WT23 CSV data; train_orig.csv is numeric MTS and test_orig.csv contains numeric columns plus attack labels."
+    model_input: "TimeDataset converts [time, channels] to [channels, time], emits windows [window, channels] and target vectors [channels]; Main.predict permutes batches to [batch, window, channels]."
+    graph_inputs: "build_data.py creates a fully connected feature graph and causal temporal graph, both passed to STGAT.forward."
+    training: "Training targets are t=slide_win,...,T_train-1 at slide_stride; each input is train[t-slide_win:t,:]. Validation is a held-out subset of these training windows."
+    testing: "Test targets are t=slide_win,...,T_test-1 at stride one; each has one target vector and one source label."
+  preprocessing:
+    normalization: "For WT, MinMaxScaler is fit on training columns only, applied to train and test; attack is removed before fitting and reattached only as labels. Rows with NaN are dropped by the official loader."
+  outputs:
+    reconstruction: "predict shifts each window to [x[:,1:,:], y_t], runs STGAT, and retains window_recon[:,-1,:], producing [T_test-slide_win, channels]."
+    score: "get_score computes absolute reconstruction error per channel, optionally applies the configured IQR/median scaling, and returns channel scores plus their arithmetic mean A_Score_Global."
+    direction: "Higher scores indicate more anomalous behavior."
+target:
+  method_class: "STGAT_MAD (EasyTSAD/Methods/STGAT_MAD)"
+  base_contract:
+    class: EasyTSAD.Methods.BaseMethod
+    train_valid_phase: "train_valid_phase(self, tsTrain: TSData)"
+    test_phase: "test_phase(self, tsData: TSData)"
+    anomaly_score: "anomaly_score(self) -> np.ndarray; return one finite scalar score per test timestamp."
+    all_in_one: "Not supported by the official single-dataset entrypoint; use the MTS schema for one TSData instance."
+  data_contract:
+    class: EasyTSAD.DataFactory.TSData
+    fields: "train, valid, test, train_label, test_label, valid_label, info"
+    input: "Numeric MTS arrays with shape [time, channels]."
+    calls: "Fit preprocessing and train using tsTrain.train/validation; test using tsData.test. Test labels are excluded from fitting and scoring."
+    return: "anomaly_score has shape [len(tsData.test)] and remains aligned to test timestamps; thresholding and metrics stay in the evaluator."
+  required_modalities: [numeric]
+  compute_device: auto
+  compute_device_evidence: "main.py accepts cpu or cuda in config.device and moves model/tensors accordingly; STGAT has no CUDA-only operation."
+align:
+  input_layout:
+    mts_input_layout: time_channels
+    mapping: "Pass EasyTSAD arrays [time, channel] as the official feature table [time, feature], preserving all channels together. Infer channel count C from train.shape[1] and instantiate STGAT with n_features=C."
+    feature_order: "The official WT path uses the ordered dataset list.txt as graph node order; an adapter for generic TSData must preserve a stable channel order matching the numeric columns."
+  windowing:
+    window_length: slide_win
+    training: "For target t in [slide_win,T_train), use train[t-slide_win:t,:] and target train[t,:], with official slide_stride. Validation uses only the training-window split."
+    testing: "For target t in [slide_win,T_test), use test[t-slide_win:t,:], then shift the model input to test[t-slide_win+1:t,:] followed by test[t,:]."
+    incomplete_windows: "The official model scores complete windows only. Positions 0,...,slide_win-1 have no model score; prepend finite 0.0 scores for them so every test timestamp has one score."
+  normalization:
+    fit_scope: "Fit one MinMaxScaler per channel on tsTrain.train only, apply the frozen scaler to validation and test, and never fit on test labels or values."
+    clipping: "The official WT loader does not clip transformed values."
+  score_mapping:
+    per_channel: "For each t>=slide_win and channel c, compute abs(reconstruction[t,c]-test[t,c])."
+    timepoint: "Mean the channel errors to produce scalar score[t]."
+    output: "Return [0.0]*slide_win followed by scores for t=slide_win,...,T_test-1, giving output length T_test with higher-is-more-anomalous direction."
+    labels: "Keep labels at their original test timestamps; do not adjust, threshold, or compute metrics in the adapter."
+  graph_alignment:
+    feature_graph: "Fully connected directed graph over the ordered channels."
+    temporal_graph: "Causal graph over temporal positions 0,...,slide_win-1, connecting each position to earlier positions."
+evaluation:
+  mts_hparams:
+    WT/WT03:
+      slide_win: 30
+      slide_stride: 1
+      normalize: true
+    WT/WT23:
+      slide_win: 30
+      slide_stride: 1
+      normalize: true
+  scope: "These are upstream MTS defaults from main.py and are dataset-scoped; the controller selects the evaluation plan and the hyperparameter artifact remains authoritative."
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [MTS]
+  schemas: [mts]
+  mts_input_layout: time_channels
+  required_modalities: [numeric]
+  compute_device: auto
+  reason: "STGAT-MAD is a multivariate numeric time-series anomaly detector. The verified official path consumes one MTS train/test series, keeps all C channels in each graph window, and emits one finite aligned score per test timestamp after warm-up padding. The official entrypoint does not establish naive, all_in_one, zero_shot, or zero_shot_cross_ds support."
+evidence:
+  repository:
+    - path: EasyTSAD/Methods/STGAT_MAD/upstream/build_data.py
+      lines: "39-100"
+      supports: "MTS tensor layout, window targets, and omitted initial positions."
+    - path: EasyTSAD/Methods/STGAT_MAD/upstream/build_data.py
+      lines: "139-189"
+      supports: "WT loading, train-only normalization, graph construction, and loaders."
+    - path: EasyTSAD/Methods/STGAT_MAD/upstream/main.py
+      lines: "76-103"
+      supports: "Channel-count inference, model construction, and device placement."
+    - path: EasyTSAD/Methods/STGAT_MAD/upstream/main.py
+      lines: "183-213"
+      supports: "Shifted test windows, final reconstruction selection, and timestamp labels."
+    - path: EasyTSAD/Methods/STGAT_MAD/upstream/main.py
+      lines: "215-245"
+      supports: "Absolute per-channel errors and global channel-mean score."
+    - path: EasyTSAD/Methods/STGAT_MAD/upstream/main.py
+      lines: "382-443"
+      supports: "Defaults slide_win=30, slide_stride=1, normalize=True, and cpu/cuda device choices."
+    - path: EasyTSAD/Methods/STGAT_MAD/upstream/stgat.py
+      lines: "30-98"
+      supports: "[batch, window, features] input and reconstruction output."
+    - path: EasyTSAD/Methods/STGAT_MAD/upstream/net_struct.py
+      lines: "7-46"
+      supports: "Feature ordering and feature/temporal graph construction."
+    - path: EasyTSAD/Methods/__init__.py
+      lines: "20-117"
+      supports: "BaseMethod training, testing, and anomaly_score contract."
+    - path: EasyTSAD/DataFactory/TSData.py
+      lines: "23-50"
+      supports: "TSData arrays and labels."
+  paper:
+    citation: "STGAT-MAD: Spatial-Temporal Graph Attention Network for Multivariate Time Series Anomaly Detection, ICASSP 2022, DOI 10.1109/ICASSP43922.2022.9747274."
+    pages: "The paper PDF is not present in the repository; source.json records the DOI and accepted-manuscript URL, so exact page references remain unresolved."
+  unresolved:
+    - "Generic TSData has no feature names; the adapter must derive stable names/order matching the channel columns required by list.txt-style graph construction."
+    - "The official optional IQR/median score scaling is controlled by the selected hyperparameters; it must not use test labels."
+    - "SMAP/MSL transition adjustment exists in the official code, but the verified WT path leaves scores unchanged."

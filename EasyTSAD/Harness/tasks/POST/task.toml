@@ -1,0 +1,17 @@
+method = "POST"
+created_at = "2026-11-29T01:33:23+00:00"
+code_url = "https://github.com/anocodetest1/POST"
+env_hint = "tsad_post_9aee6b1b"
+family = "深度学习"
+
+[paper]
+title = "POST: Prior-Observation Adversarial Learning of Spatio-Temporal Associations for Multivariate Time Series Anomaly Detection"
+authors = ["Suofei Zhang", "Yaxuan Zheng", "Haifeng Hu"]
+year = 2026
+venue = "arXiv"
+arxiv_id = "2605.18128"
+url = "https://arxiv.org/abs/2605.18128"
+pdf_url = "https://arxiv.org/pdf/2605.18128v1"
+abstract = "Existing Multivariate Time Series Anomaly Detection (MTSAD) frameworks increasingly rely on integrating Graph Neural Networks (GNNs) with sequence models to capture complex spatio-temporal dependencies. However, less attention is paid to the spatial over-generalization problem, where unconstrained structural modeling indiscriminately reconstructs anomalies, inevitably degrading detection recall. To tackle this problem, we propose a novel framework that unifies spatio-temporal modeling through a joint prior-observation adversarial learning paradigm. In the spatial dimension, the model alternately learns adjacency matrices as structural prior and models the association discrepancy between prior and data-driven observation in a minimax manner during training. Such adversarial optimization not only improves the model sensitivity for time-wise detection, but also enables the model to localize anomalies to specific channels. To systematically evaluate this anomaly localization capability, we further construct a synthetic benchmark equipped with precise channel-wise annotations. Extensive experiments across public datasets and our dedicated benchmark demonstrate that the proposed framework establishes a new state-of-the-art in both time-wise detection and spatial localization tasks. Our code, pre-trained models, and benchmark are publicly available at https://github.com/anocodetest1/POST."
+code_urls = ["https://github.com/anocodetest1/POST"]
+source = "arxiv"

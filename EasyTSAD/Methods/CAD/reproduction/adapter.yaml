@@ -1,0 +1,46 @@
+source:
+  entrypoint: 'EasyTSAD/Methods/CAD/upstream/main.py:32: train_test_model(hparams, seed=None), invoked by main.py:87-93; arg_parse_() defines CLI options.'
+  callables:
+    - 'MMoE(hparams, seed=None), forward(x) -> predictions; upstream/model.py:64-108.'
+    - 'MTSDataset(window, horizon, data_name, set_type="train", dataset="SMD") loads ./data/{data_name}_{set_type}.npy; __getitem__(idx) returns [X, Y]; upstream/dataset.py:10-49.'
+    - 'MMoE.mydataloader(train, test_name=None, batch_s=0) and training_step, validation_step, test_step; upstream/model.py:117-158,222-262.'
+  inputs: 'Numeric time-major array [T,C]. Sliding windows are [N,W,C], targets [N,1,C]; batch model input is [B,W,C], output and target [B,1,C]. n_multiv is C, and there is one gate and tower per channel.'
+  training: 'main.py fits on train windows and also passes a second loader over the same train partition as validation; early stopping and checkpoint monitor val_loss, with 10 max epochs. Forecast targets are numeric observations, not anomaly labels. test uses test windows. The test call does not explicitly request the saved best checkpoint.'
+  preprocessing: 'Preprocessing is outside the loader. SMD is copied without scaling (already normalized). SWaT and WADI drop the first 21600 raw training rows, fit per-channel min and max on the remaining training data, add 0.001 to max, handle almost constant columns as in gen_data.py, transform train/test with the same statistics and clip to [-1,3] for SWaT or [-1,2] for WADI. WADI removes training columns containing missing values and fills remaining test empty fields with zero. README recommends MinMax and clipping for other data but supplies no generic clip bounds.'
+  output: 'test_epoch_end saves y and y_hat [N,C] and mean channel loss [N] to y_label.txt. Criterion l2 gives mean squared forecast error, l1 mean absolute error. Larger means more anomalous. The separate get_score.py computes thresholds and metrics.'
+target:
+  class: 'EasyTSAD.Methods.CAD.CAD: CAD(BaseMethod); implement the BaseMethod interface using the official MMoE algorithm.'
+  contract: 'train_valid_phase(self, tsTrain) fits on TSData.train; test_phase(self, tsData) scores TSData.test and stores the result; anomaly_score(self) returns a one-dimensional numpy array. TSData also exposes valid and labels; follow upstream training validation behavior and do not feed anomaly labels to the model. BaseMethod supplies optional all-in-one hook, but upstream has no pooled or transfer training entrypoint.'
+  supported_training_schema: 'mts for multivariate series; naive for a single univariate series reshaped to one channel. One model is trained per series/entity.'
+align:
+  input: 'Treat each MTS array as [time,channels], preserving channel order across train and test. Reshape UTS [T] to [T,1]. Set n_multiv to C and retain all channels jointly. Reject inconsistent channel counts. Use numeric floating tensors.'
+  preprocessing: 'Use raw prepared numeric inputs unless the selected dataset profile specifies official preprocessing. For official SMD already normalized inputs, do not normalize again. For SWaT/WADI apply their official per-channel train-fitted transform exactly when receiving equivalent raw inputs; do not apply raw CSV row or column removal a second time to already prepared arrays. For other datasets the repository does not uniquely determine bounds or whether prepared inputs have been scaled; resolve the profile without fitting on test. TSData min_max_norm and z_score_norm flatten channels and are unsuitable for preserving MTS shape.'
+  windows_and_timestamps: 'For partition length T, window W and horizon H >= 1, N=max(T-W-H+1,0). Sample i uses x[i:i+W,:] and target x[i+W+H-1,:]. Scores s[i] refer to test index t=i+W+H-1 for i=0..N-1, ending at T-1; no scores exist for initial indices 0..W+H-2. Return this unpadded suffix of length N so it aligns with the corresponding test-label suffix, as upstream get_score.py does. Never pretend initial points have model scores. Require T >= W+H for a nonempty scored test; report short inputs clearly.'
+  aggregation: 'For each target index, reduce error across the C channels by arithmetic mean: mean(abs(y-y_hat)^2) for l2 or mean(abs(y-y_hat)) for l1. There is one prediction per target timestamp and no overlap aggregation, smoothing, or channel maximum. Higher scores indicate anomalies.'
+  evaluation: 'Return raw continuous scores; existing evaluator owns thresholding and metrics. No test-label use in model fitting, scoring, or alignment.'
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [UTS, MTS]
+  schemas: [naive, mts]
+  compute_device: auto
+  required_modalities: [numeric]
+  reason: 'The official forecasting detector accepts arbitrary positive channel count with one gate and tower per channel; one channel is a valid architectural special case, while published experiments use MTS. The official entrypoint trains and tests one entity at a time, and chooses GPU when available otherwise CPU. Multi-entity pooling and zero-shot transfer are not established by the official entrypoint.'
+evidence:
+  source_paths:
+    - 'EasyTSAD/Methods/CAD/upstream/main.py:27-53,56-93: device selection, fit/test and arguments.'
+    - 'EasyTSAD/Methods/CAD/upstream/dataset.py:10-49: input shape, window/target indexing and sample count.'
+    - 'EasyTSAD/Methods/CAD/upstream/model.py:20-42,64-115,117-168,183-211,222-260: channel architecture, forecast, loss, score output and loader order.'
+    - 'EasyTSAD/Methods/CAD/upstream/gen_data.py:9-22,24-65,68-123: dataset-specific preparation and train-only scaling statistics.'
+    - 'EasyTSAD/Methods/CAD/upstream/README.md:74-85: scores and generic preprocessing guidance.'
+    - 'EasyTSAD/Methods/CAD/upstream/get_score.py:17-24,156-164,197-205: higher score threshold and suffix label alignment.'
+    - 'EasyTSAD/Methods/__init__.py:20-37,60-71,83-117: BaseMethod calls and optional pooled hook.'
+    - 'EasyTSAD/DataFactory/TSData.py:23-50,70-79,94-110,112-140: data fields, splitting and flattening normalizers.'
+  paper:
+    - 'EasyTSAD/Methods/CAD/paper/paper.md:284-310,349: paper page 5, forecast-error score and normalization.'
+    - 'EasyTSAD/Methods/CAD/paper/paper.md:375-380: paper page 6, window and horizon definitions.'
+  unresolved:
+    - 'UTS support is inferred from C=1 architecture; upstream publishes multivariate experiments and does not demonstrate a univariate run.'
+    - 'The generic dataset normalization profile is underspecified; the README requests MinMax and clipping without universal bounds, while SMD skips scaling. Prepared dataset provenance must determine whether any scaling or raw-data cleaning is still needed.'
+    - 'Upstream GPU loader attempts DistributedSampler even for test; its default shuffle can disturb chronological order, and a sampler combined with train shuffle may be rejected. Preserve chronological test order and the stated timestamp mapping in the adapter.'
+    - 'Upstream uses the training partition for validation despite TSData exposing valid, and test does not explicitly select the best checkpoint. Preserve actual entrypoint behavior unless a separately authorized profile resolves this.'

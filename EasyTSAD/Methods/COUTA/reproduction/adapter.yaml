@@ -1,0 +1,39 @@
+source:
+  entrypoint: EasyTSAD/Methods/COUTA/upstream/main.py
+  model: EasyTSAD/Methods/COUTA/upstream/src/algorithms/couta_algo.py
+  calls: "main.py selects COUTA via main_utils.prepare, constructs COUTA(**model_configs), then main_utils.run(train_df, test_df, labels, model, data_name); run calls model.fit(train_df) and model.predict(test_df)."
+  signatures: "COUTA(sequence_length=100, stride=1, ..., train_val_pc=0.25, device='cuda', nac=True, umc=True); fit(X: pandas.DataFrame); predict(X: pandas.DataFrame) -> dict."
+  inputs: "Numeric dataframes, rows in temporal order, columns are channels; train and test must have matching channel count/order. The model consumes arrays shaped (time, channels), with univariate data represented by one column. Labels are stripped before fitting and are only used for the upstream evaluation."
+  preprocessing: "main_utils.run applies train-fitted per-column min-max scaling, clipping nonconstant test columns to [-4,5], then separately interpolates and backfills train and test. For a constant nonzero training column both sets are divided by that constant; for a constant zero column values are left unchanged. No column is removed."
+  training: "fit constructs length-L subsequences at configured training stride, shuffles them with RandomState(42), and splits off train_val_pc of those windows internally. It initializes the center and trains COUTA with UMC and NAC as configured; no external labels or validation data are passed."
+  output: "predict returns score_t as a one-dimensional array of test length, and score_tc, error_t, error_tc, recons_tc as None. It uses stride 1 at inference regardless of training stride. The score is squared distance of the first embedding from the center, plus that of the duplicate embedding when UMC is enabled. Larger means more anomalous."
+  device: "The CLI declares --device cpu/cuda but prepare does not propagate args.device into model_configs; COUTA itself accepts device and sends network and tensors there. Explicitly pass the selected cpu or cuda device to the model; default constructor is cuda."
+target:
+  method_class: "Implement EasyTSAD.Methods.COUTA.COUTA as a BaseMethod subclass; avoid confusing it with upstream COUTA model."
+  contract: "train_valid_phase(tsTrain) fits and stores the model and train-fitted preprocessing; test_phase(tsData) computes and stores scores; anomaly_score() returns the stored numpy array. TSData supplies train, valid, test and separate labels."
+  schemas: "Per-entity fitting is evidenced for univariate and multivariate series. The official entrypoint trains an independent model for each entity; pooled all-in-one and transfer/zero-shot schemas are not established."
+  evaluation: "Return raw continuous scores; leave thresholding, label adjustment, and metrics to EasyTSAD's evaluator."
+align:
+  arrays: "Convert train and test to numeric dataframes of shape (T,C); add a singleton channel only for 1-D input. Keep every channel and its order. Apply the official preprocessing per channel using train statistics only; do not apply TSData's flattening normalization to multivariate input or normalize twice. Preserve the upstream order of scaling, interpolation, then backfill."
+  validation: "Use tsTrain.train as the fit input and preserve the official random window split inside fit; tsTrain.valid is not used by the official fit interface. The split uses floor(train_val_pc * window_count); a positive fraction rounding to zero creates an empty training slice in upstream code."
+  windows: "For length L and training stride r, training windows are X[i:i+L,:] for i=0,r,... with i+L <= T_train; the window tensor is (number_of_windows,L,C). Test windows are X[i:i+L,:] for every i=0,...,T_test-L. The network transposes to channels-first internally and selects the final temporal representation."
+  temporal_positions: "For T_test >= L, score[t]=0 for 0 <= t < L-1, and score[t] is the model's joint-channel score for test[t-L+1:t+1,:] for L-1 <= t < T_test. Return exactly T_test scores in original test timestamp order; no overlapping-window average or channel reduction is needed beyond the model's joint embedding and sum over embedding dimensions."
+  short_inputs: "Official predict fails for T_test < L because there are no embeddings to concatenate; fit likewise requires enough windows for a full training batch after its internal split, since center initialization and training use drop_last=True. Report a clear error rather than inventing scores or changing window length."
+  direction: "Keep nonnegative squared distances unchanged: higher is more anomalous. UMC sums two squared distances; NAC classification output is not the test score."
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [UTS, MTS]
+  schemas: [naive, mts]
+  compute_device: auto
+  required_modalities: [numeric]
+  reason: "Official COUTA models a numeric time-by-channel input, supporting one or multiple channels and per-entity training. Its constructor supports both cpu and cuda. Pooled and cross-series transfer training are not established by the official entrypoint."
+evidence:
+  official_entrypoint: "EasyTSAD/Methods/COUTA/upstream/main.py:20-24, :54-77; EasyTSAD/Methods/COUTA/upstream/main_utils.py:96-124, :157-166, :169-195"
+  preprocessing: "EasyTSAD/Methods/COUTA/upstream/src/utils_general.py:49-73; EasyTSAD/Methods/COUTA/upstream/main_utils.py:184-189"
+  window_and_training: "EasyTSAD/Methods/COUTA/upstream/src/algorithms/algorithm_utils.py:73-85; EasyTSAD/Methods/COUTA/upstream/src/algorithms/couta_algo.py:135-159, :181-187, :350-366"
+  network_and_scores: "EasyTSAD/Methods/COUTA/upstream/src/algorithms/net.py:66-104; EasyTSAD/Methods/COUTA/upstream/src/algorithms/couta_algo.py:276-330, :332-347"
+  device: "EasyTSAD/Methods/COUTA/upstream/main.py:23-24, :76; EasyTSAD/Methods/COUTA/upstream/main_utils.py:157-166; EasyTSAD/Methods/COUTA/upstream/src/algorithms/couta_algo.py:18-27, :193, :304-307, :347"
+  framework: "EasyTSAD/Methods/__init__.py:20-37, :60-71, :83-117; EasyTSAD/DataFactory/TSData.py:23-50, :53-59, :94-110, :130-140"
+  paper: "EasyTSAD/Methods/COUTA/paper/paper.md:174-181 (paper page 4, task, windowing and alignment); :492-494 (inference); :648 (preprocessing)."
+  unresolved: "The paper describes test clipping as [min-4,max+4], while the executable clips normalized nonconstant features to [-4,5]; follow the executable. The main CLI device option is not wired into model construction. Missing values for an entirely empty column may remain after interpolation and backfill; official code specifies no fallback. Training and test sequences shorter than required do not have an official fallback. No pooled or transfer training is demonstrated."

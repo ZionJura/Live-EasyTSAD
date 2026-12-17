@@ -1,0 +1,75 @@
+{
+  "schema_version": 1,
+  "run_id": "20261112T114234Z",
+  "experiment": "harness_AutoTSAD_eval",
+  "method": "AutoTSAD",
+  "schema": "naive",
+  "dataset_type": "UTS",
+  "dataset": "WSD",
+  "status": "failed",
+  "started_at": "2026-11-12T11:43:56Z",
+  "finished_at": "2026-11-13T17:09:50Z",
+  "duration_s": 105938.16,
+  "config_hash": "c3365aed17404894",
+  "config": {
+    "method": "AutoTSAD",
+    "schema": "naive",
+    "dataset_type": "UTS",
+    "dataset": "WSD",
+    "curves": null,
+    "data_params": {
+      "preprocess": "raw",
+      "diff_order": 0
+    },
+    "hparams": {
+      "seed": 1,
+      "n_jobs": 1
+    },
+    "evals": [
+      "point_f1",
+      "event_f1",
+      "auprc"
+    ],
+    "margins": [
+      0,
+      3
+    ],
+    "seed": 2026,
+    "train_proportion": 1,
+    "valid_proportion": 0.2,
+    "transfer": null
+  },
+  "git": {
+    "commit": "686dc86eaf73e026a3bb9068283c2829a81f7abe",
+    "branch": "main",
+    "dirty": true
+  },
+  "env": {
+    "name": "autotsad",
+    "python": "3.9.25",
+    "uv_lock_sha256": "181d47162100b6fabbaf8093f45d3d1fe61eb8bfb94975a9682904e9b281450a",
+    "packages": {
+      "easytsad": "0.3.0.2",
+      "numpy": "1.23.5",
+      "scipy": "1.13.1",
+      "scikit-learn": "1.2.0",
+      "pandas": "1.5.3",
+      "stumpy": "1.13.0"
+    },
+    "host": "sp-1",
+    "cuda_visible_devices": "3"
+  },
+  "command": [
+    "/home/v-zzr25/workplace/Live-EasyTSAD/LiveLeaderBoard/pipeline/run.py",
+    "--spec",
+    "/home/v-zzr25/workplace/Live-EasyTSAD/EasyTSAD/Harness/tasks/AutoTSAD/runs/eval.toml",
+    "--method",
+    "AutoTSAD",
+    "--run-id",
+    "20261112T114234Z",
+    "--datasets",
+    "WSD",
+    "--force"
+  ],
+  "error": "AssertionError: \nTraceback (most recent call last):\n  File \"/home/v-zzr25/workplace/Live-EasyTSAD/LiveLeaderBoard/pipeline/run.py\", line 270, in run_one\n  File \"/home/v-zzr25/workplace/Live-EasyTSAD/EasyTSAD/TrainingSchema/Naive.py\", line 60, in do_exp\n  File \"/home/v-zzr25/workplace/Live-EasyTSAD/EasyTSAD/Methods/AutoTSAD/AutoTSAD.py\", line 73, in test_phase\n    self.__anomaly_score = autotsad(\n  File \"/home/v-zzr25/workplace/Live-EasyTSAD/EasyTSAD/Methods/AutoTSAD/autotsad/system/main.py\", line 69, in autotsad\n    return execute_and_rank(train_collection, algorithm_instances)\n  File \"/home/v-zzr25/workplace/Live-EasyTSAD/EasyTSAD/Methods/AutoTSAD/autotsad/system/execution/main.py\", line 218, in execute_and_rank\n    metrics = compute_all_combinations(dataset_collection, results)\n  File \"/home/v-zzr25/workplace/Live-EasyTSAD/EasyTSAD/Methods/AutoTSAD/autotsad/system/execution/main.py\", line 187, in compute_all_combinations\n    all_metrics = joblib.Parallel(n_jobs=min(config.general.n_jobs, len(jobs)))(\n  File \"/home/v-zzr25/workplace/Live-EasyTSAD/envs/autotsad/venv/lib/python3.9/site-packages/joblib/parallel.py\", line 1986, in __call__\n    return output if self.return_generator else list(output)\n  File \"/home/v-zzr25/workplace/Live-EasyTSAD/envs/autotsad/venv/lib/python3.9/site-packages/joblib/parallel.py\", line 1914, in _get_sequential_output\n    res = func(*args, **kwargs)\n  File \"/home/v-zzr25/workplace/Live-EasyTSAD/EasyTSAD/Methods/AutoTSAD/autotsad/system/execution/main.py\", line 172, in _test_single_combination_job\n    return test_single_combination(\n  File \"/home/v-zzr25/workplace/Live-EasyTSAD/EasyTSAD/Methods/AutoTSAD/autotsad/system/execution/remote_func_test_combination.py\", line 54, in test_single_combination\n    metrics.update(compute_metrics(dataset.label, combined_score, combined_score > 0))\n  File \"/home/v-zzr25/workplace/Live-EasyTSAD/EasyTSAD/Methods/AutoTSAD/autotsad/evaluation.py\", line 209, in compute_metrics\n    results = joblib.Parallel(n_jobs=n_jobs)(\n  File \"/home/v-zzr25/workplace/Live-EasyTSAD/envs/autotsad/venv/lib/python3.9/site-packages/joblib/parallel.py\", line 1986, in __call__\n    return output if self.return_generator else list(output)\n  File \"/home/v-zzr25/workplace/Live-EasyTSAD/envs/autotsad/venv/lib/python3.9/site-packages/joblib/parallel.py\", line 1914, in _get_sequential_output\n    res = func(*args, **kwargs)\n  File \"/home/v-zzr25/workplace/Live-EasyTSAD/EasyTSAD/Methods/AutoTSAD/autotsad/evaluation.py\", line 205, in _compute\n    score = metric(y_label, y_pred)\n  File \"/home/v-zzr25/workplace/Live-EasyTSAD/envs/autotsad/venv/lib/python3.9/site-packages/timeeval/metrics/metric.py\", line 46, in __call__\n    return self.score(y_true, y_score)\n  File \"/home/v-zzr25/workplace/Live-EasyTSAD/envs/autotsad/venv/lib/python3.9/site-packages/timeeval/metrics/range_metrics.py\", line 43, in score\n    score: float = ts_precision(y_true, y_pred, alpha=self._alpha, cardinality=self._cardinality, bias=self._bias)\n  File \"/home/v-zzr25/workplace/Live-EasyTSAD/envs/autotsad/venv/lib/python3.9/site-packages/prts/__init__.py\", line 47, in ts_precision\n    return precision.score(real, pred)\n  File \"/home/v-zzr25/workplace/Live-EasyTSAD/envs/autotsad/venv/lib/python3.9/site-packages/prts/time_series_metrics/precision.py\", line 49, in score\n    real_anomalies, predicted_anomalies = self._prepare_data(real, pred)\n  File \"/home/v-zzr25/workplace/Live-EasyTSAD/envs/autotsad/venv/lib/python3.9/site-packages/prts/base/time_series_metrics.py\", line 130, in _prepare_data\n    assert np.allclose(np.unique(values_real), np.array([0, 1])) or np.allclose(\nAssertionError\n"
+}

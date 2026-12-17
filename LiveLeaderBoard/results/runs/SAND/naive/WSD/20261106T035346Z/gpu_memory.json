@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "pid": 1917029,
+  "cuda_visible_devices": "9",
+  "cuda_available": false,
+  "finished": true,
+  "elapsed_s": 7160.207,
+  "phase": "finished",
+  "phase_seconds": {
+    "setup": 2.415,
+    "load_train_test": 7104.828,
+    "evaluation": 52.964
+  },
+  "torch_devices": [],
+  "nvidia_smi_sample_interval_s": 5.0,
+  "nvidia_smi_samples": 0,
+  "nvidia_smi_peak_process_used_mib": {},
+  "errors": []
+}

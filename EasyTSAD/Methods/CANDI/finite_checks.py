@@ -4,6 +4,10 @@ import numpy as np
 import torch
 
 
+class _UnstablePretraining(FloatingPointError):
+    """A reconstruction or update cannot safely be used for pretraining."""
+
+
 def install(CANDI):
     prepare = CANDI._prepare
     pretrain = CANDI._pretrain
@@ -19,27 +23,45 @@ def install(CANDI):
         return result
 
     def checked_pretrain(self):
+        # Retain the last state known to have finite parameters.  The snapshot
+        # precedes each update so an overflowing optimizer step can be undone.
+        last_finite = None
+
+        def snapshot():
+            return {name: value.detach().clone() for name, value in self.model.state_dict().items()}
+
         def check_forward(_module, inputs, output):
+            nonlocal last_finite
             if not torch.isfinite(inputs[0]).all():
                 raise FloatingPointError("CANDI pretraining inputs are non-finite")
+            if any(not torch.isfinite(p).all() for p in self.model.parameters()):
+                raise _UnstablePretraining("CANDI pretraining update produced non-finite parameters")
             if not torch.isfinite(output).all():
-                raise FloatingPointError("CANDI pretraining reconstruction is non-finite")
-            # The upstream loss is mean squared error in the same dtype.
+                raise _UnstablePretraining("CANDI pretraining reconstruction is non-finite")
             if not torch.isfinite(torch.nn.functional.mse_loss(output, inputs[0])):
-                raise FloatingPointError("CANDI pretraining loss is non-finite")
+                raise _UnstablePretraining("CANDI pretraining loss is non-finite")
+            last_finite = snapshot()
 
         def check_gradient(grad):
             if not torch.isfinite(grad).all():
-                raise FloatingPointError("CANDI pretraining gradient is non-finite")
+                raise _UnstablePretraining("CANDI pretraining gradient is non-finite")
             return grad
 
+        if any(not torch.isfinite(p).all() for p in self.model.parameters()):
+            raise FloatingPointError("CANDI initial parameters are non-finite")
+        last_finite = snapshot()
         handles = [self.model.register_forward_hook(check_forward)]
         handles += [p.register_hook(check_gradient) for p in self.model.parameters() if p.requires_grad]
         try:
-            result = pretrain(self)
-            if any(not torch.isfinite(p).all() for p in self.model.parameters()):
-                raise FloatingPointError("CANDI pretrained parameters are non-finite")
-            return result
+            try:
+                result = pretrain(self)
+                if any(not torch.isfinite(p).all() for p in self.model.parameters()):
+                    raise _UnstablePretraining("CANDI pretraining update produced non-finite parameters")
+                return result
+            except _UnstablePretraining:
+                self.model.load_state_dict(last_finite)
+                self.model.eval()
+                return None
         finally:
             for handle in handles:
                 handle.remove()

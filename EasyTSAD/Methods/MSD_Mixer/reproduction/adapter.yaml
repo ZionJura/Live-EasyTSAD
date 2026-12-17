@@ -1,0 +1,41 @@
+source:
+  task: "Official anomaly detection entry point: EasyTSAD/Methods/MSD_Mixer/upstream/main.py:52 dispatches run_ad(args), which invokes ad_experiment(config, gpus) for each selected dataset in EasyTSAD/Methods/MSD_Mixer/upstream/experiments/ad_exp.py:11."
+  callables: "data_provider(args, flag) returns (dataset, DataLoader); ADModule(config) is a LightningModule; trainer.fit(model, train_dl, val_dl), then load_from_checkpoint(best_model_path) and trainer.test(model, [train_dl, test_dl]); MSDMixer.forward(x, x_mark=None, x_mask=None) returns (None, residual) for AD. See EasyTSAD/Methods/MSD_Mixer/upstream/data_provider/data_factory.py:22, EasyTSAD/Methods/MSD_Mixer/upstream/experiments/ad_exp.py:11, EasyTSAD/Methods/MSD_Mixer/upstream/model/msd_mixer.py:218."
+  inputs: "Numeric float32 batches x [B,L,C]; AD config has L=seq_len, pred_len=0, ex_chn=0, out_chn=0. Labels are ignored by training and validation, and are only used by upstream metrics. Channels are jointly mixed; C is configured as in_chn. EasyTSAD/Methods/MSD_Mixer/upstream/configs/ad_config.py:6 and EasyTSAD/Methods/MSD_Mixer/upstream/task_modules/ad_module.py:47."
+  preprocessing: "Per-channel sklearn StandardScaler is fitted on the complete official training array and applied to train and test. PSM additionally uses nan_to_num. AD loaders use full windows: SMD defaults to stride 100, the other four to stride 1; the active test flag is 'test', not the non-overlap else branch. Train and validation are shuffled; test is ordered and drop_last is false. SMD validation is the final 20% of its training array (also included in fitting); PSM/MSL/SMAP/SWaT use the test array for validation. See EasyTSAD/Methods/MSD_Mixer/upstream/data_provider/data_loader.py:375, EasyTSAD/Methods/MSD_Mixer/upstream/data_provider/data_loader.py:421, EasyTSAD/Methods/MSD_Mixer/upstream/data_provider/data_loader.py:463, EasyTSAD/Methods/MSD_Mixer/upstream/data_provider/data_loader.py:506, EasyTSAD/Methods/MSD_Mixer/upstream/data_provider/data_loader.py:547, EasyTSAD/Methods/MSD_Mixer/upstream/data_provider/data_factory.py:26."
+  training: "Residual loss combines weighted residual MSE and autocorrelation penalties. Validation monitors reconstruction MSE; checkpoint and early stopping monitor val_mse. EasyTSAD/Methods/MSD_Mixer/upstream/model/residual_loss.py:78 and EasyTSAD/Methods/MSD_Mixer/upstream/experiments/ad_exp.py:20."
+  output: "Residual [B,C,L], reconstruction x - residual.transpose(1,2), per-window scores [B,L] equal squared reconstruction error averaged over C; higher is more anomalous. The official test hook flattens all window scores and labels, duplicating timestamps for overlapping windows, then calculates threshold and metrics. EasyTSAD/Methods/MSD_Mixer/upstream/task_modules/ad_module.py:72."
+  compute_device: cuda
+  device_evidence: "Official AD experiment hardcodes pl.Trainer(accelerator='gpu', devices=[gpus], precision=16) in EasyTSAD/Methods/MSD_Mixer/upstream/experiments/ad_exp.py:31."
+target:
+  method: "Implement class MSD_Mixer(BaseMethod), registered by class name, with train_valid_phase(tsTrain), test_phase(tsData), and anomaly_score() returning a numpy array; optional multi-series method is train_valid_phase_all_in_one(tsTrains). EasyTSAD/Methods/__init__.py:14 and EasyTSAD/Methods/__init__.py:20."
+  data: "TSData supplies train, valid, test arrays and associated labels; train/valid may share data unless a validation proportion is set. EasyTSAD/DataFactory/TSData.py:23 and EasyTSAD/DataFactory/TSData.py:86."
+  training_schema: "A separate model per series or multivariate sequence matches the official per-dataset fit. Joint multi-series and transfer schemas are not established by the official AD entry point."
+  return: "test_phase stores chronological per-timepoint scores; anomaly_score returns a one-dimensional numeric ndarray. Existing evaluator owns thresholds and metrics."
+align:
+  arrays: "Use tsTrain.train for fitting, tsTrain.valid for validation and tsData.test for scoring. Convert UTS [T] to [T,1], retain MTS [T,C], set in_chn=C, and make [B,L,C] windows without mixing unrelated series. No labels, text or timestamps are input to ADModule. The model requires the same channel count at train and test."
+  normalization: "Fit a separate per-channel StandardScaler on tsTrain.train only, apply unchanged to valid and test; use PSM nan_to_num only when reproducing that loader. Do not apply an additional unrelated normalization. Unlike the official four loaders' test-as-validation and SMD's overlapping train validation, use EasyTSAD's provided valid split; this deliberate split mapping changes checkpoint selection and is unresolved for exact benchmark replication."
+  windows_and_time: "Let T be test length, L=seq_len, stride s=100 for official SMD and 1 for the other official datasets. For each full window starting at j*s <= T-L, residual score q[j,k]=mean_c(res[j,c,k]^2) maps to test index t=j*s+k, k=0..L-1. For each covered t return the arithmetic mean of all q[j,k] with j*s+k=t. This reduces overlapping official scores to the one score per timestamp required by EasyTSAD; it is an adapter aggregation, not upstream's flattened metric input. With stride 1 all indices 0..T-1 are covered when T>=L, including the first L-1; there is no initial omitted prefix. With SMD's L=100 and s=100, full windows cover 0..floor(T/L)*L-1; if a tail remains, additionally score the final full window [T-L,T) and average overlapping scores, covering every tail position. This final anchored window is an adapter extension. No future forecasting offset applies; each score corresponds to its own reconstructed input timestamp and can depend on the entire window."
+  short_series: "If T<L there is no official full test window; do not fabricate a score by padding silently. Report the unsupported short sequence explicitly. The same full-window minimum applies to training and validation."
+  score: "Output length T for T>=L; larger mean squared residual means more anomalous. Leave threshold selection, point adjustment, labels, and metrics to the existing evaluator; upstream percentile thresholding uses train and test energies and is not part of the score interface."
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [UTS, MTS]
+  schemas: [naive, mts]
+  compute_device: cuda
+  required_modalities: [numeric]
+  reason: "The official AD model reconstructs numeric windows and mixes arbitrary configured channel counts, including C=1; the official runner fits one model on a dataset and supports multivariate benchmark datasets. UTS support follows from the parameterized channel layers rather than a published UTS AD benchmark. Multi-series and zero-shot training are not established in the official entry point."
+evidence:
+  repository:
+    - "EasyTSAD/Methods/MSD_Mixer/upstream/main.py:52"
+    - "EasyTSAD/Methods/MSD_Mixer/upstream/experiments/ad_exp.py:11"
+    - "EasyTSAD/Methods/MSD_Mixer/upstream/data_provider/data_factory.py:22"
+    - "EasyTSAD/Methods/MSD_Mixer/upstream/data_provider/data_loader.py:375"
+    - "EasyTSAD/Methods/MSD_Mixer/upstream/data_provider/data_loader.py:506"
+    - "EasyTSAD/Methods/MSD_Mixer/upstream/task_modules/ad_module.py:47"
+    - "EasyTSAD/Methods/MSD_Mixer/upstream/model/msd_mixer.py:169"
+    - "EasyTSAD/Methods/__init__.py:20"
+    - "EasyTSAD/DataFactory/TSData.py:23"
+  paper: "EasyTSAD/Methods/MSD_Mixer/paper/paper.md:1418, paper page 8, describes unsupervised reconstruction and large reconstruction errors; page 8 states non-overlapping segments, differing from the actual stride-1 test loaders for four datasets."
+  unresolved: "Published upstream evaluates flattened overlapping windows, whereas EasyTSAD requires one score per timestamp; overlap averaging and SMD tail coverage are explicit adapter choices. Official validation uses test data for four datasets and training tail for SMD; supplied EasyTSAD validation avoids test-based checkpoint selection but may differ in size and distribution. Dataset-specific stride and preprocessing for new datasets have no official preset. C=1 has architectural support but no official AD UTS dataset configuration. GPU precision and checkpoint behavior depend on the installed Lightning version."

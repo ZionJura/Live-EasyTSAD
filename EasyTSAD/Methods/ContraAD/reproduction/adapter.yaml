@@ -1,0 +1,42 @@
+source:
+  entrypoint: EasyTSAD/Methods/ContraAD/upstream/ts_benchmark/baselines/self_impl/ContraAD/ContraAD.py
+  callables: 'ContraAD(**kwargs); detect_fit(train_data, test_data), with unused test_data; detect_score(test) returns (test_energy, test_energy). Inputs are numeric pandas DataFrames, rows=time, columns=channels.'
+  preprocessing: 'Chronological 80/20 split of training data; fit StandardScaler per channel on the first 80 percent, transform validation and test. Train and validate using complete stride-1 windows. The unsupervised target sums temporal softmax values across channels.'
+  scoring: 'Threshold-mode loader takes nonoverlapping complete windows. The model produces per-position representations, computes sums of pairwise distances, normalizes them and applies temporal softmax. Flattening yields floor(T/W)*W chronological scores; higher is more anomalous.'
+  compute_device: auto
+  required_modalities: [numeric]
+target:
+  class: 'ContraAD subclass of EasyTSAD.Methods.BaseMethod'
+  calls: 'Implement train_valid_phase(tsTrain), test_phase(tsData), and anomaly_score() returning a one-dimensional numpy array. Preserve the model, scaler and checkpoint.'
+  training: 'Fit and validate only on the training split. Upstream performs its own chronological split; combine TSData train and valid only when known to be disjoint consecutive partitions of the original training split, otherwise use train alone, avoiding duplication when valid defaults to train. Exclude test labels from fitting and scoring.'
+  schemas: 'Per-series fitting supports naive for UTS and mts for MTS. No upstream joint multi-series training or zero-shot entrypoint is established.'
+align:
+  input: 'Convert UTS (T,) to (T,1); keep MTS (T,C) intact. Form DataFrames with fixed channel names and row order. Infer C from training input and retain all channels together: PatchAttention projects the C channels jointly and produces one score per timestamp.'
+  normalization: 'Fit the official scaler on only the first 80 percent of training input. Transform validation and test with that scaler. Avoid TSData flattening normalization for MTS. Preserve internal RevIN and loss normalization.'
+  temporal: 'For W=n_window, complete test window k covers timestamps kW through kW+W-1. Score t corresponds exactly to timestamp t for t < floor(T/W)*W; no initial positions are omitted. Upstream drops the final T mod W timestamps and cannot score T<W. Adapter policy: right-pad any nonempty incomplete final window by repeating the final test observation to length W, score using the same network and metric, and retain its first T mod W scores; use the same policy for T<W. This covers every test timestamp once. Padding changes boundary context and is an adapter extension. Reject empty input and non-finite scores explicitly.'
+  output: 'Return T finite scores in original test order; higher is more anomalous. Do not threshold or compute metrics in the adapter.'
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [UTS, MTS]
+  schemas: [naive, mts]
+  mts_input_layout: time_channels
+  compute_device: auto
+  required_modalities: [numeric]
+  reason: 'Numeric point anomaly detector infers channel count and jointly processes multivariate windows; complete timestamp coverage requires the documented adapter boundary policy.'
+evaluation:
+  mts_hparams:
+    default:
+      n_window: 100
+  note: 'The multivariate score script sets n_window=100 generically; no named dataset overrides established.'
+evidence:
+  - 'EasyTSAD/Methods/ContraAD/upstream/ts_benchmark/baselines/self_impl/ContraAD/ContraAD.py:23-32, 46-51, 62-66, 84-130: defaults, channel inference, split and scaler.'
+  - 'EasyTSAD/Methods/ContraAD/upstream/ts_benchmark/baselines/self_impl/ContraAD/ContraAD.py:135-159: CPU/CUDA selection and validation early stopping.'
+  - 'EasyTSAD/Methods/ContraAD/upstream/ts_benchmark/baselines/self_impl/ContraAD/ContraAD.py:161-202: scoring and tuple return.'
+  - 'EasyTSAD/Methods/ContraAD/upstream/ts_benchmark/baselines/utils.py:108-122, 261-308: split and complete window indexing.'
+  - 'EasyTSAD/Methods/ContraAD/upstream/ts_benchmark/baselines/self_impl/ContraAD/model/PointAttention.py:15-41, 182-185, 188-265, 312-326: normalization, channel projection, embeddings and distances.'
+  - 'EasyTSAD/Methods/ContraAD/upstream/ts_benchmark/baselines/self_impl/ContraAD/utils/utils.py:7-32: training target temporal softmax.'
+  - 'EasyTSAD/Methods/ContraAD/upstream/scripts/multivariate/score/ContraAD.sh:1 and EasyTSAD/Methods/ContraAD/upstream/scripts/univariate/score/ContraAD.sh:1: both data types and W=100.'
+  - 'EasyTSAD/Methods/__init__.py:20-37, 60-71, 83-117 and EasyTSAD/DataFactory/TSData.py:23-50, 94-108, 121-140: target contract and data splitting.'
+  - 'EasyTSAD/Methods/ContraAD/paper/paper.md:80, 1025, paper pages 2 and 7: timestamp representations and summed distances.'
+  - 'Unresolved: upstream does not specify incomplete-window handling. Padding is an explicit extension. Distance normalization divides by a minimum without an epsilon and can yield non-finite scores for degenerate windows. Compatibility is source-based; no experiment was run.'

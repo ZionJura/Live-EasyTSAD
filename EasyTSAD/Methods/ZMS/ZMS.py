@@ -15,6 +15,8 @@ def _values(data):
         values = values[:, 0]
     if values.ndim != 1:
         raise ValueError("ZMS requires a univariate time series")
+    if not np.isfinite(values).all():
+        raise ValueError("ZMS requires finite input values")
     return values
 
 
@@ -60,9 +62,12 @@ class ZMS(BaseMethod):
         model = MerlionZMS(ZMSConfig(**self.params))
         self.model = None
         self._score = None
+
+        # Merlion's public fitting call exposes no batch, iteration, or callback hook.
         report_progress("Merlion ZMS train", unit="call", completed=0, total=1, device="cpu")
         model.train(series)
         report_progress("Merlion ZMS train", unit="call", completed=1, total=1, device="cpu")
+
         self.model = model
         self._train_length = len(train)
         self._test_index = test_index
@@ -76,13 +81,20 @@ class ZMS(BaseMethod):
             raise ValueError("Test length differs from the data supplied during training")
         frame = pd.DataFrame({"value": test}, index=self._test_index)
         series = TimeSeries.from_pd(frame)
+
+        # Merlion's public scoring call exposes no batch, iteration, or callback hook.
         report_progress("Merlion ZMS get_anomaly_score", unit="call", completed=0, total=1, device="cpu")
         result = self.model.get_anomaly_score(series)
         report_progress("Merlion ZMS get_anomaly_score", unit="call", completed=1, total=1, device="cpu")
+
+        # Reindex against the test curve so scores remain right-aligned and length stable.
         scores = result.to_pd().reindex(series.to_pd().index, fill_value=0)
         if scores.shape[1] != 1:
             raise ValueError("Merlion ZMS returned more than one score column")
-        self._score = scores.to_numpy().reshape(-1)
+        values = scores.to_numpy(dtype=float).reshape(-1)
+        if not np.isfinite(values).all():
+            raise FloatingPointError("Merlion ZMS returned nonfinite anomaly scores")
+        self._score = values
 
     def anomaly_score(self):
         return self._score

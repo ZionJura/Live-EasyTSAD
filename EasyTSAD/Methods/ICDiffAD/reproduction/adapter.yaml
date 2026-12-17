@@ -1,0 +1,115 @@
+source:
+  official_entrypoint:
+    path: EasyTSAD/Methods/ICDiffAD/upstream/main.py
+    callable: "main(cfg) -> run_training(cfg); run_training instantiates datamodule, GaussianDiffusion model, and solver.Solver, then calls solver.train() or solver.test(cfg) according to cfg.mode."
+  training:
+    input: "Official datamodule receives dataset, data_path, batch_size, win_size and scaler. Its train loader returns dictionaries with data shaped (B, 1, win_size, C) and mask/label fields. Solver.train consumes D['data']; labels are not used for optimization."
+    entrypoint: "solver.Solver.train()"
+    source_signature: "Solver(lr, loss_fuc, num_epochs, datamodule, model, model_save_path, **kwargs); train()"
+  testing:
+    input: "solver.test(cfg) loads cfg.model_path, updates model.sigma and model.gauss_size, and iterates datamodule.test_dataloader() dictionaries containing data and mask."
+    entrypoint: "solver.Solver.test(cfg)"
+    source_signature: "test(cfg: omegaconf.DictConfig) -> metrics"
+  preprocessing:
+    normalization: "Each official dataset loader calls data_factory.utils.normalize_data(train, test, scaler). MinMaxScaler or StandardScaler is fit on train only and then applied to train and test. Some loaders append copies of selected normalized channels; MSL takes column 0 and tiles it to 16 channels, SMD appends the first 10 channels, PSM appends the first 7, and SWAT appends the first 13."
+    windowing: "BaseLoader uses train windows with start index index*step, and validation/test windows with start index index*win_size. The configured benchmark step equals win_size, so test windows are contiguous and non-overlapping."
+  model_and_score:
+    model: "GaussianDiffusion.sample(data) reconstructs each input window. The configured criterion is nn.MSELoss(reduction='none') in Solver for loss_fuc=MSE."
+    score: "For each window, elementwise reconstruction squared error is reduced by mean over the channel axis after removing the singleton axis: scores = concatenate(scores, axis=0).squeeze(1); scores = mean(scores, axis=-1).flatten()."
+    output: "A one-dimensional numpy array of timepoint scores, ordered window by window, with length floor(T_test / win_size) * win_size for test length T_test. Higher reconstruction error means more anomalous."
+target:
+  method_class: "EasyTSAD.Methods.ICDiffAD.ICDiffAD (IMPLEMENT must provide a BaseMethod subclass named ICDiffAD)."
+  base_contract:
+    base_method: "EasyTSAD/Methods/__init__.py:20-120"
+    train_valid_phase: "train_valid_phase(self, tsTrain: TSData); train on tsTrain.train and use tsTrain.valid only if the adapter needs validation/checkpoint selection."
+    test_phase: "test_phase(self, tsData: TSData); compute scores for tsData.test and retain them for anomaly_score()."
+    anomaly_score: "anomaly_score(self) -> np.ndarray; return one-dimensional timepoint anomaly scores."
+    optional_all_in_one: "BaseMethod permits train_valid_phase_all_in_one, but the official ICDiffAD datamodule accepts one dataset configuration and has no multi-dataset/all-in-one entrypoint; do not expose all_in_one or cross-dataset training."
+  tsdata_contract:
+    path: EasyTSAD/DataFactory/TSData.py
+    fields: "TSData(train, valid, test, train_label, test_label, valid_label, info); train, valid, test are numpy arrays with time first and channels last for MTS. Labels remain evaluator-owned."
+  adapter_calls:
+    fit: "Convert tsTrain.train (T_train,C) to the official window batch representation (B,1,win_size,C), construct the official model/solver equivalent, and fit normalization on training values only."
+    test: "Convert tsData.test using the training-fitted normalization and the same non-overlapping windowing; reconstruct windows and store the aligned one-dimensional scores."
+    return: "anomaly_score() returns np.ndarray shape (floor(T_test/win_size)*win_size,), with no thresholding or metric computation."
+  supported_data: "Multivariate TSData (MTS) with channel-wise numeric arrays."
+align:
+  arrays:
+    input: "For EasyTSAD array X shape (T,C), normalize each channel using statistics fit on X_train, then form window k as X[k*W:(k+1)*W, :] and add the model singleton dimension to obtain (1,W,C); batch windows as (B,1,W,C). Preserve channel order."
+    training: "Use tsTrain.train only to fit MinMaxScaler (official default scaler=minmax) or StandardScaler when configured. Apply the fitted transform to tsTrain.valid and tsData.test; do not fit on test or labels. Preserve the official dataset-specific channel augmentation only when reproducing those benchmark loaders."
+  dimensions:
+    window_size: "W is datamodule.win_size, default 1024 in the official benchmark configs. C is the MTS channel count after any official dataset-specific augmentation."
+    loss_reduction: "The per-element MSE reconstruction error has shape (B,1,W,C); squeeze axis 1, average over C, yielding (B,W), then flatten in row-major order."
+  temporal_positions:
+    mapping: "Window k produces scores for original test positions t=k*W,...,(k+1)*W-1. Score[t] is the mean squared reconstruction error over all channels for that position. Batch concatenation preserves increasing k."
+    initial_positions: "No initial positions are omitted: the first scored position is t=0."
+    tail_positions: "Positions t >= floor(T_test/W)*W are omitted by the official test loader because BaseLoader.__len__ returns (T_test-W)//W+1 and each test item starts at index*W. The adapter must either preserve this official output length and report the omitted tail, or explicitly record a chosen evaluator-compatible tail policy; it must not silently shift scores."
+    labels: "Do not alter labels or compute thresholds. If the evaluator requires full-length scores, the unresolved tail policy must be made explicit by IMPLEMENT/controller; official ICDiffAD itself evaluates only the flattened covered windows and flattens the corresponding masks."
+  direction: "Anomaly score is positive reconstruction MSE; larger values indicate more anomalous points."
+  output: "Return float numpy scores with shape (N_score,), where N_score=floor(T_test/W)*W under the official non-overlapping loader."
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [MTS]
+  schemas: [mts]
+  reason: "The official ICDiffAD code is a reconstruction-based multivariate TSAD implementation. Its benchmark loaders and configs target MSL, SMAP, SMD, PSM, and SWAT, and its input tensors include a channel dimension. The official entrypoint exposes single-dataset train/test only; naive UTS, all_in_one, zero_shot, and zero_shot_cross_ds schemas are not established as supported."
+  compute_device: cuda
+  compute_device_evidence: "EasyTSAD/Methods/ICDiffAD/upstream/model/model.py:38-39 hard-codes loss and noise schedule construction on CUDA; solver.py:47-48 selects cuda:0 when available and solver.py:70-71 moves the model to CUDA; official shell/MSL.sh:1 sets CUDA_VISIBLE_DEVICES=0."
+evidence:
+  repository:
+    - path: EasyTSAD/Methods/ICDiffAD/upstream/main.py
+      lines: "13-36"
+      supports: "Hydra entrypoint, datamodule/model/solver construction, and train/test dispatch."
+    - path: EasyTSAD/Methods/ICDiffAD/upstream/solver.py
+      lines: "19-72"
+      supports: "Solver signature, device selection, dataloader setup, optimizer, and model placement."
+    - path: EasyTSAD/Methods/ICDiffAD/upstream/solver.py
+      lines: "122-155"
+      supports: "Test input fields, reconstruction, MSE score reduction, flattening, and official output persistence/evaluation."
+    - path: EasyTSAD/Methods/ICDiffAD/upstream/data_factory/base.py
+      lines: "6-40"
+      supports: "Window construction, tensor shape (1, win_size, nr_feats), test indexing, and labels."
+    - path: EasyTSAD/Methods/ICDiffAD/upstream/data_factory/utils.py
+      lines: "4-29"
+      supports: "Train-fitted normalization applied to train and test."
+    - path: EasyTSAD/Methods/ICDiffAD/upstream/data_factory/dataloader.py
+      lines: "9-111"
+      supports: "Dataset selection, default win_size/step, and train/validation/test DataLoaders."
+    - path: EasyTSAD/Methods/ICDiffAD/upstream/data_factory/MSL.py
+      lines: "8-32"
+      supports: "MSL channel selection/tiling and normalization."
+    - path: EasyTSAD/Methods/ICDiffAD/upstream/data_factory/SMD.py
+      lines: "8-31"
+      supports: "SMD channel augmentation and normalization."
+    - path: EasyTSAD/Methods/ICDiffAD/upstream/data_factory/PSM.py
+      lines: "9-40"
+      supports: "PSM parsing, channel augmentation, normalization, and labels."
+    - path: EasyTSAD/Methods/ICDiffAD/upstream/data_factory/SWAT.py
+      lines: "9-52"
+      supports: "SWAT parsing, channel augmentation, normalization, and labels."
+    - path: EasyTSAD/Methods/__init__.py
+      lines: "20-120"
+      supports: "EasyTSAD BaseMethod lifecycle and anomaly_score contract."
+    - path: EasyTSAD/DataFactory/TSData.py
+      lines: "22-49"
+      supports: "EasyTSAD TSData fields and constructor."
+    - path: EasyTSAD/Methods/ICDiffAD/upstream/config/datamodule/msl.yaml
+      lines: "1-6"
+      supports: "Official benchmark defaults: batch_size 64, win_size 1024, step=win_size."
+    - path: EasyTSAD/Methods/ICDiffAD/upstream/config/model/ddpm.yaml
+      lines: "5-10"
+      supports: "Diffusion model window size binding and configured loss/model parameters."
+    - path: EasyTSAD/Methods/ICDiffAD/upstream/model/model.py
+      lines: "13-52"
+      supports: "GaussianDiffusion construction and CUDA-bound loss/schedule setup."
+    - path: EasyTSAD/Methods/ICDiffAD/upstream/shell/MSL.sh
+      lines: "1-21"
+      supports: "Official CUDA execution and train/test invocation."
+  paper:
+    - path: EasyTSAD/Methods/ICDiffAD/paper/paper.md
+      pages: "1-4, section 3.2"
+      supports: "ICDiffAD is a multivariate TSAD method based on input-consistent diffusion reconstruction; reconstruction error is the detection basis."
+  unresolved:
+    - "The official loader drops a trailing partial test window. The exact policy for representing those omitted positions in an EasyTSAD evaluator must be selected by IMPLEMENT/controller."
+    - "The official benchmark loaders contain dataset-specific channel duplication/tiling. For arbitrary EasyTSAD MTS inputs, preserve the channel array unless reproducing a named official benchmark loader; the paper/source do not define a universal augmentation rule."
+    - "The solver falls back to CPU in one branch, but GaussianDiffusion hard-codes CUDA tensors, so CPU-only execution is not established and compatibility records cuda."

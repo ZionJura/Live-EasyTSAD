@@ -1,0 +1,17 @@
+method = "DyEdgeGAT"
+created_at = "2026-11-26T18:17:09+00:00"
+code_url = "https://github.com/EPFL-IMOS/dyedgegat"
+env_hint = "tsad_dyedgegat_769c1a35"
+family = "深度学习"
+
+[paper]
+title = ""
+authors = []
+year = "None"
+venue = ""
+arxiv_id = ""
+url = "https://doi.org/10.1109/jiot.2024.3381002"
+pdf_url = ""
+abstract = ""
+code_urls = []
+source = "url"

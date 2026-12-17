@@ -1,0 +1,46 @@
+source:
+  official_entrypoint: EasyTSAD/Methods/STAR/upstream/scripts/evaluation/STAR.sh
+  callable: 'PreTrainAdapter(model_name, model_class, **kwargs); detect_fit(train_data: DataFrame, test_data: DataFrame); detect_score(test: DataFrame) returns (test_energy, test_energy). See EasyTSAD/Methods/STAR/upstream/ts_benchmark/baselines/pre_train/adapters_for_plugin.py:95.'
+  inputs: 'Numeric DataFrames [time, channels], with consistent ordered columns. detect_fit uses train_data, not test_data. It splits training rows 80/20 for fitting and validation; labels are not used.'
+  preprocessing: 'StandardScaler fits all columns on the first 80% only and transforms train, validation and test. Training columns with at most five distinct values are discrete, except the named source exceptions; others are continuous. Each loader independently factorizes the discrete values. Training determines channel partition, counts and discrete cardinalities. Batch tensors are continuous [B,W,Cc] and discrete [B,W,Cd].'
+  score: 'Per-window continuous-channel mean squared reconstruction error plus score_lambda times mean frequency reconstruction error, multiplied by softmax of negative cosine similarity between continuous and state embeddings, linearly interpolated to W positions. Softmax is over all flattened test-window positions. Higher scores indicate anomalies. detect_score returns two copies of a flat vector of length floor(T/W)*W.'
+  execution: 'The official script uses DADA or UniTS pretrained backbone checkpoints and is_train=0. With is_train=1, detect_fit fine-tunes and selects by validation. With is_train=0, fine-tuning is skipped and the plugin checkpoint load is commented out.'
+  required_modalities: [numeric]
+  compute_device: cuda
+  compute_device_evidence: 'EasyTSAD/Methods/STAR/upstream/ts_benchmark/baselines/pre_train/model_plugin/layers/embedding.py:10 unconditionally calls pe.cuda() at line 18 during StatusEmbedding construction; generic adapter device selection at adapters_for_plugin.py:261 does not make plugin mode CPU-capable.'
+target:
+  method_class: 'Implement STAR as an EasyTSAD BaseMethod subclass.'
+  contract: 'train_valid_phase(tsData) fits from tsData.train with training-split validation; test_phase(tsData) scores tsData.test; anomaly_score() returns a finite one-dimensional numpy array with one score per test row. MTS arrays use [time, channels]. Existing evaluator owns thresholding and metrics.'
+  schema: 'mts fits one multivariate series jointly. Official code does not establish all-in-one or transfer training. UTS support is not established for the plugin, which needs continuous and discrete channels.'
+align:
+  arrays: 'Construct ordered DataFrames with one column per MTS channel, preserving identities and order between train and test. Infer channel count from train.shape[1], verify test.shape[1] matches, and keep channels together. Use a regular synthetic DatetimeIndex if real timestamps are unavailable because detect_hyper_param_tune requires inferable frequency. Require nonempty continuous and discrete partitions after the official training-only classification.'
+  normalization: 'Avoid EasyTSAD external normalization; apply upstream StandardScaler once, fitted on the first 80% of training rows. Validation is the remaining training rows. Exclude test labels from fitting and scoring.'
+  window_alignment: 'For W=seq_len and T test rows, official thre mode produces floor(T/W) nonoverlapping windows. Output index j*W+k maps to test timestamp j*W+k for 0 <= j < floor(T/W), 0 <= k < W. The first timestamp is covered when T >= W; there is no initial W-1 omission. Official source drops the last T mod W timestamps and fails when T < W. Adapter boundary policy: right-pad test values by repeating the last row to the next multiple of W, including T < W; score the padded sequence once and trim scores to T. This covers every timestamp but changes the global softmax denominator and is an adapter extension. Reject empty test input and nonfinite outputs.'
+  score_direction: 'Higher reconstruction error and lower state similarity increase the score; retain global softmax and do not threshold.'
+  categorical_caveat: 'Independent factorization of validation/test can assign different codes to the same state and produce out-of-range IDs for unseen values. Preserve and document upstream behavior. Check dataset feasibility before execution.'
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [MTS]
+  schemas: [mts]
+  mts_input_layout: time_channels
+  reason: 'Official plugin jointly processes numeric continuous and discrete state columns and emits timepoint scores. Source-level support is conditional on both types, checkpoint availability, sufficient train and validation windows and the documented boundary extension; no execution verified a particular prepared dataset.'
+  required_modalities: [numeric]
+  compute_device: cuda
+evaluation:
+  mts_hparams:
+    Genesis:
+      DADA: {K: 7, alpha: 64, batch_size: 128, d_model: 32, horizon: 1, is_train: 0, lr: 0.0005, norm: true, num_experts: 25, num_shared_experts: 3, plugin_lr: 0.003, rank: 2, sampling_rate: 0.1, score_alpha: 1, seq_len: 100, backbone: DADA}
+      UniTS: {K: 7, alpha: 64, batch_size: 64, d_model: 32, horizon: 1, is_train: 0, lr: 0.0005, norm: true, num_experts: 25, num_shared_experts: 7, plugin_lr: 0.03, rank: 2, sampling_rate: 0.1, score_alpha: 1, seq_len: 96, backbone: UniTS}
+    MSL:
+      DADA: {K: 7, alpha: 64, batch_size: 128, d_model: 32, horizon: 1, is_train: 0, lr: 0.0005, norm: true, num_experts: 25, num_shared_experts: 5, plugin_lr: 0.003, rank: 2, sampling_rate: 0.1, score_alpha: 1, seq_len: 100, backbone: DADA}
+      UniTS: {K: 7, alpha: 64, batch_size: 64, d_model: 32, horizon: 1, is_train: 0, lr: 0.0005, norm: true, num_experts: 25, num_shared_experts: 13, plugin_lr: 0.003, rank: 2, sampling_rate: 0.1, score_alpha: 1, seq_len: 96, backbone: UniTS}
+evidence:
+  - 'EasyTSAD/Methods/STAR/upstream/README.md:9 describes MTSAD with state variables; lines 34-55 describe datasets, checkpoints and entrypoint.'
+  - 'EasyTSAD/Methods/STAR/paper/paper.md:23, paper page 1, describes numeric and discrete state inputs and matching; page 3 begins at line 148.'
+  - 'EasyTSAD/Methods/STAR/upstream/scripts/evaluation/STAR.sh:1 provides official dataset-specific DADA and UniTS settings.'
+  - 'EasyTSAD/Methods/STAR/upstream/ts_benchmark/baselines/pre_train/adapters_for_plugin.py:122 sets dimensions and frequency; lines 196-255 split, normalize and infer partitions; lines 273-330 train and validate; lines 338-397 calculate scores.'
+  - 'EasyTSAD/Methods/STAR/upstream/ts_benchmark/baselines/utils_few.py:274 defines partitions and factorization; lines 339-363 determine coverage; lines 390-403 specify loader order.'
+  - 'EasyTSAD/Methods/STAR/upstream/ts_benchmark/baselines/pre_train/model_plugin/Plugin.py:18 constructs the state-conditioned plugin; lines 57-74 consume both inputs.'
+  - 'EasyTSAD/Methods/__init__.py:20 defines BaseMethod, with calls at lines 83-117. EasyTSAD/DataFactory/TSData.py:23 and EasyTSAD/DataFactory/MTSData.py:19 describe arrays and labels.'
+  - 'Unresolved: Boundary padding and finite scores are untested. Verify categorical cardinalities, checkpoint availability, device behavior and feasibility for each selected dataset. Independent category factorization is a source limitation. The official is_train=0 script does not load a fine-tuned plugin checkpoint; the controller must resolve checkpoint versus fine-tuning without changing the hyperparameter artifact.'

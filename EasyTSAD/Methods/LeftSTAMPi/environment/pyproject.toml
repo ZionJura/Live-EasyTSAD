@@ -3,10 +3,12 @@ name = "leftstampi-reproduction"
 version = "0.1.0"
 requires-python = ">=3.9,<3.10"
 dependencies = [
+  # Legacy STUMPY/Numba compatibility target; see reproduction/environment.json.
   "numpy==1.21.0",
   "numba==0.55.2",
   "stumpy==1.4.0",
   "setuptools<82",
+  # EasyTSAD runtime and evaluation dependencies.
   "pandas==1.5.3",
   "scikit-learn==1.2.2",
   "scipy==1.10.1",
@@ -15,3 +17,6 @@ dependencies = [
   "toml>=0.10.2",
   "tqdm>=4.64.0",
 ]
+
+[tool.uv]
+package = false

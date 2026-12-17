@@ -1,0 +1,60 @@
+source:
+  entry_point: EasyTSAD/Methods/MTAD_GAT/upstream/train.py:12
+  callables:
+    - 'SlidingWindowDataset(data, window, target_dim=None, horizon=1): x=data[i:i+W], y=data[i+W:i+W+1]; length N-W.'
+    - 'MTAD_GAT(n_features, window_size, out_dim, ...).forward(x): x (B,W,C), forecast (B,D), reconstruction (B,W,D).'
+    - 'Trainer(...).fit(train_loader, val_loader=None): optimizes sum of forecast and reconstruction RMSE; validation uses training-derived windows.'
+    - 'Predictor(model, window_size, n_features, pred_args).get_score(values): torch values (N,C) to dataframe with A_Score_Global of length N-W.'
+  preprocessing: 'Default normalize=true: float32, replace NaNs via nan_to_num when present, fit per-feature MinMaxScaler on upstream full training input, transform train and test without clipping. Upstream splits training windows for validation after scaler fitting. spec_res is read by train.py but not passed into get_data or applied.'
+  scoring: 'For timestamp t>=W forecast from values[t-W:t], reconstruct shifted values[t-W+1:t+1], use final reconstructed point. Per target channel abs(forecast-actual)+gamma*abs(reconstruction-actual); optionally subtract per-channel median and divide by 1+IQR, estimated independently on the series being scored; mean across target channels. Larger is more anomalous. Optional global exponential moving average and special SMAP/MSL concatenation adjustment are applied in predict_anomalies, after get_score.'
+  compute_device: auto
+  required_modalities: [numeric]
+  device_note: 'Trainer selects CUDA only if requested and available, otherwise CPU; Predictor independently selects available CUDA, so keep predictor and model on the same chosen device when adapting.'
+target:
+  method_class: 'Implement MTAD_GAT as an EasyTSAD BaseMethod subclass; class name and source module are implementation responsibilities.'
+  entrypoints: 'train_valid_phase(tsTrain) reads train/valid; test_phase(tsData) scores test and stores result; anomaly_score() returns a one-dimensional numpy array. Do not consume test labels in fitting or scoring. Evaluator owns thresholding and metrics.'
+  validation: 'Use a validation split derived only from training. TSData.valid is already derived from train, but defaults to aliasing the full training data; if it is not a distinct held-out split, split training windows using upstream val_split and shuffle settings. Fit normalization on training data only, not test; upstream fits it before its internal window split.'
+  schema: 'Per-entity training for UTS and MTS. No official pooled multi-entity or zero-shot training entrypoint established.'
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [UTS, MTS]
+  schemas: [naive, mts]
+  mts_input_layout: time_channels
+  reason: 'The numeric model is parameterized by the number of features and learns jointly from windowed channels; one feature is a valid degenerate input. Official training fits one series/entity at a time. The boundary fill below is an adapter convention, not an upstream prediction.'
+  compute_device: auto
+  required_modalities: [numeric]
+align:
+  arrays: 'Convert UTS (T,) to (T,1); retain MTS (T,C) without flattening or independently training channels. Infer C from train.shape[1] after promotion, instantiate n_features=C and require matching channel count and order for validation and test. Float32 tensors; infer output dimension from selected target dimensions.'
+  normalization: 'If enabled, fit a featurewise MinMaxScaler on training input only and reuse for valid and test; do not use TSData.min_max_norm for MTS because it flattens channels. Upstream normalization includes its internal validation windows in the scaler fit; when using a distinct TSData.valid, fitting only tsTrain.train is the leakage-safe difference. Avoid double normalization.'
+  windows_and_targets: 'W=lookback. For test index t>=W use x=test[t-W:t,:], y=test[t:t+1,:], predict y from x, reconstruct concat(x[1:],y), and compare y with last reconstruction. Inputs always include all C channels. For SMD score all channels; for official SMAP/MSL score channel 0 only, retaining all inputs. For other datasets use all channels unless explicitly specified.'
+  test_positions: 'For test length T>W, get_score yields T-W scores corresponding in order to timestamps W..T-1. To return T finite timepoint scores, fill timestamps 0..W-1 with the first complete-window score at timestamp W, and assign each remaining timestamp its own score. This uses future test information for the initial boundary and is an adapter-only extension; it does not claim upstream produces those scores. Reject T<=W with a clear error rather than fabricate a complete-window prediction. Ensure finite input and scores; fail explicitly on nonfinite results.'
+  aggregation: 'Compute the official feature score and optional scaling before arithmetic mean across selected output channels; no averaging across overlapping windows. If moving average is enabled, apply the official EWM to the complete-window global scores before boundary filling. Do not invoke upstream thresholding, label-based adjustment or metric routines.'
+  labels: 'No train, validation, or test labels are needed by the self-supervised loss or score. Test labels remain exclusively with the evaluator.'
+evaluation:
+  mts_hparams:
+    SMD: {}
+    SMAP:
+      target_dims: [0]
+    MSL:
+      target_dims: [0]
+evidence:
+  source_paths:
+    - 'EasyTSAD/Methods/MTAD_GAT/upstream/train.py:36-43,52-115,145-167'
+    - 'EasyTSAD/Methods/MTAD_GAT/upstream/utils.py:11-22,40-53,97-120,123-150,210-255'
+    - 'EasyTSAD/Methods/MTAD_GAT/upstream/mtad_gat.py:37-79'
+    - 'EasyTSAD/Methods/MTAD_GAT/upstream/training.py:30-60,76-77,83-124,144-153,179-180'
+    - 'EasyTSAD/Methods/MTAD_GAT/upstream/prediction.py:17-94,119-135,156-165'
+    - 'EasyTSAD/Methods/MTAD_GAT/upstream/args.py:18-23,44-58'
+    - 'EasyTSAD/Methods/MTAD_GAT/upstream/README.md:6-14,48-69'
+    - 'EasyTSAD/Methods/__init__.py:20-37,60-71,83-117'
+    - 'EasyTSAD/DataFactory/TSData.py:23-50,53-59,70-79,94-102,112-128'
+  paper:
+    - 'EasyTSAD/Methods/MTAD_GAT/paper/paper.md:130-153 (page 3: joint architecture and training-derived min/max normalization).'
+    - 'EasyTSAD/Methods/MTAD_GAT/paper/paper.md:3-15 (page 1: multivariate anomaly detection and joint forecasting/reconstruction).'
+  unresolved_differences:
+    - 'Official README says this implementation is inspired by the paper and does not reproduce its results; it uses GATv2 by default and a GRU decoder rather than the paper VAE.'
+    - 'SMAP/MSL upstream adjustment assumes particular concatenated spacecraft segments and metadata, zeroes transition scores and min-max scales each segment; apply only when those exact boundaries and metadata are known to match the provided input. Otherwise omit and record the difference; its division can be nonfinite for constant segments.'
+    - 'Optional scale_scores computes per-channel median and IQR on each scored series, including test values, without labels; this is transductive and should follow the configured upstream option.'
+    - 'Upstream trainer compares the latest validation loss to itself after appending, so saves each validation epoch, not the best checkpoint. Preserve effective behavior unless an explicit implementation decision documents the difference.'
+    - 'The declared first-score padding and UTS support follow the interface/model shape mapping and have not been exercised by training or experiments. Upstream CLI only provides SMD, SMAP, and MSL data loading.'

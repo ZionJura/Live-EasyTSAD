@@ -38,7 +38,9 @@ class KMeans(BaseMethod):
         return np.ascontiguousarray(windows.reshape(len(windows), -1))
 
     def train_valid_phase(self, tsTrain):
+        report_progress("kmeans_scaler_fit", unit="call", completed=0, total=1, device="cpu")
         rows = self.scaler.fit_transform(self._rows(tsTrain.train))
+        report_progress("kmeans_scaler_fit", unit="call", completed=1, total=1, device="cpu")
         self.width = min(self.window, len(rows))
         self.step = min(self.stride, self.width)
         windows = self._features(self._windows(rows))
@@ -57,6 +59,7 @@ class KMeans(BaseMethod):
         starts = np.arange(len(windows)) * self.step
         ends = starts + self.width
         distances = np.empty(len(windows), dtype=np.float64)
+        report_progress("kmeans_score", unit="window", completed=0, total=len(windows), device="cpu")
         with threadpool_limits(limits=2):
             for start in range(0, len(windows), 2048):
                 stop = min(start + 2048, len(windows))

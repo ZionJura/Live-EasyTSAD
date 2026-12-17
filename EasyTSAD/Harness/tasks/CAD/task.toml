@@ -1,0 +1,13 @@
+method = "CAD"
+created_at = "2026-11-21T05:23:27+00:00"
+code_url = "https://github.com/dawnvince/MTS_CAD"
+env_hint = ""
+family = "deep"
+
+[paper]
+title = "Beyond Sharing: Conflict-Aware Multivariate Time Series Anomaly Detection"
+arxiv_id = "2308.08915"
+url = "https://arxiv.org/abs/2308.08915"
+pdf_url = "https://arxiv.org/pdf/2308.08915"
+venue = "ESEC/FSE"
+year = 2023

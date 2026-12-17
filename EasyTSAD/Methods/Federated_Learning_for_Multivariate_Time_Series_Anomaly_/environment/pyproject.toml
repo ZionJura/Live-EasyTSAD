@@ -1,0 +1,20 @@
+[project]
+name = "federated-mts-anomaly-environment"
+version = "0.1.0"
+requires-python = ">=3.11,<3.12"
+dependencies = [
+  "flwr[simulation]==1.30.0",
+  "lightning==2.6.4",
+  "matplotlib==3.10.9",
+  "numpy==2.4.6",
+  "pandas==3.0.3",
+  "PyYAML==6.0.3",
+  "scikit-learn==1.8.0",
+  "scipy==1.17.1",
+  "torch",
+  "torch-geometric==2.7.0",
+  "torchmetrics==1.9.0",
+  "toml>=0.10.2",
+  "tqdm>=4.60",
+  "statsmodels",
+]

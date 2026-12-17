@@ -1,0 +1,121 @@
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [UTS, MTS]
+  schemas: [naive, mts]
+  mts_input_layout: time_channels
+  compute_device: auto
+  required_modalities: [numeric]
+  reason: >-
+    The official numeric sample detector accepts (samples, time, features),
+    infers its feature count, and scores each sample without labels. UTS and
+    jointly modeled MTS can be adapted to per-series training with fixed-length
+    windows. Timestamp alignment and boundary handling are adapter policies,
+    not established upstream evaluations; multichannel capability follows from
+    tensor operations, not a reported multivariate benchmark. No pooled or
+    transfer training protocol is established by the official runner.
+source:
+  entrypoint: EasyTSAD/Methods/ProtoX_AD/upstream/src/run_protoxad.py
+  calls:
+    prepare: 'prepare_dataset(config) -> mapping containing float32 train_data/test_data (N, W, C), transformations, n_transforms and evaluation labels'
+    model: 'ProtoXAD(seq_len, latent_dims, input_dims, train_data, val_data, test_data, n_transforms, transformations, num_prototypes_per_class)'
+    dataset: 'SelfDataset(feature): indexes and returns one (W, C) numeric tensor'
+    train: 'model.train_model(max_epochs=1000, verbose=False)'
+    score: 'model.eval(); model.compute_scores(val_loader=None, identity_only_test=True) -> list of N scalar cross-entropies'
+  preprocessing: >-
+    Runner casts to float32, inserts a feature axis for 2D sample arrays,
+    and applies no scaling or normalization. It receives already segmented
+    equal-length samples; normal training samples only. It defines separate
+    dataset-specific manual transformations and general neural transformations.
+    K-means initializes prototypes from transformed training samples. The runner
+    passes the training dataset as validation; training uses transformed-view
+    validation cross-entropy for the learning-rate scheduler and early stopping.
+  score: >-
+    One nonnegative cross-entropy against identity class 0 per entire input
+    sample, from prototype-distance logits; larger is more anomalous. Upstream
+    test labels encode normal as 1, anomaly as 0, but are only used for metrics
+    and do not affect score calculation. Model has no per-timestep output.
+  device: >-
+    Runner and models select CUDA if available, otherwise MPS if available,
+    otherwise CPU. Constructor performs K-means initialization using the
+    network's current device before the runner calls model.to(device); sklearn
+    K-means itself executes on CPU. Ensure module-level device and actual model
+    device remain consistent when adapting.
+target:
+  method_class: 'ProtoX_AD, subclass of EasyTSAD.Methods.BaseMethod'
+  contract: >-
+    train_valid_phase(tsTrain) consumes the training/validation arrays;
+    test_phase(tsData) computes and stores scores; anomaly_score() returns a
+    one-dimensional numpy array. TSData and MTSData hold train, valid, test,
+    labels and info; MTS feature dimension is axis 1. Keep thresholding and
+    metric computation in the existing evaluator.
+  supported_training_schemas: [naive, mts]
+  validation: >-
+    Use validation derived only from the training split; when TSData.valid is
+    supplied as a held-out part of training, make fixed-length validation
+    windows from it. If no separate validation exists, use training windows,
+    matching the upstream runner. MTSData defaults valid to train. Require
+    sufficient normal windows for K-means (at least prototypes-per-class).
+    Never fit, initialize, validate, select hyperparameters, or score using test
+    labels. Pass a validation dataset through the constructor; compute_scores
+    uses self.val_loader whenever a non-None val_loader argument is passed.
+align:
+  data: >-
+    For a UTS vector (T,), add a singleton feature axis to obtain (T, 1).
+    For MTS use (T, C) as stored and retain all channels jointly; infer C from
+    train.shape[1], verify matching validation and test C, and instantiate
+    input_dims=C. A window is (W, C); batches are (N, W, C). The encoder mixes
+    features via its linear input layer and returns one score for the joint
+    sample, so no channel-score averaging is required. Set seq_len=W and use
+    the same W in train, validation and test. Choose an official transformation
+    family and corresponding class count consistently; neural transforms accept
+    C channels, while manual families encode dataset-specific assumptions.
+  normalization: >-
+    No added normalization: official runner operates on raw float32 values.
+    If external preprocessing is explicitly selected, fit its parameters on the
+    training split only and apply unchanged to validation/test; avoid the UTS
+    flattening normalizers for MTS. Never fit to test.
+  windows_and_positions: >-
+    Adapter boundary policy: for each nonempty test series of length T and each
+    timestamp t from 0 through T-1, construct a causal trailing window ending
+    at t. If t < W-1, left-pad the available prefix by repeating its first
+    observation until length W; otherwise use test[t-W+1:t+1]. Score each window
+    once and assign that scalar to timestamp t. Thus all initial positions and
+    any incomplete initial window receive finite aligned scores, including when
+    T < W; there is no incomplete trailing window with stride one. This edge
+    padding is an adapter decision, not an upstream experimental convention, and
+    early scores depend on repeated boundary values. Do not join train or valid
+    observations into test windows. For training and validation use complete
+    stride-one windows only, without crossing split boundaries. Reject empty
+    test series or nonfinite inputs and fail explicitly if scores are nonfinite.
+  output: >-
+    Return a finite numeric numpy vector of shape (T,), in original test order;
+    index t refers to test timestamp t. Higher score means more anomalous; do not
+    invert using upstream's normal-positive evaluation labels. No labels enter
+    score computation and no threshold or metrics belong in the adapter.
+evaluation:
+  mts_hparams: {}
+  note: >-
+    Upstream configs are for UMD, GTA and Yorkshire sample datasets and do not
+    provide verified EasyTSAD MTS dataset-specific window or transformation
+    parameters. Select and record such parameters separately; do not overwrite
+    UTS defaults. The neural transform uses instance normalization and reflection
+    padding, so W must be large enough for those operations; UMD manual bump
+    sampling also constrains short windows.
+evidence:
+  references:
+    - 'EasyTSAD/Methods/ProtoX_AD/upstream/src/run_protoxad.py:67-75,97-169,200-263'
+    - 'EasyTSAD/Methods/ProtoX_AD/upstream/src/datasets.py:13-23,25-66,145-218'
+    - 'EasyTSAD/Methods/ProtoX_AD/upstream/src/models.py:12-17,70-96,146-175,238-271,294-308,315-397,647-704'
+    - 'EasyTSAD/Methods/ProtoX_AD/upstream/src/transformations.py:40-52,74-89,147-162,210-239,262-319'
+    - 'EasyTSAD/Methods/ProtoX_AD/upstream/README.md:7-11,33-48,96-120'
+    - 'EasyTSAD/Methods/__init__.py:20-37,60-71,83-117'
+    - 'EasyTSAD/DataFactory/TSData.py:23-50,94-108,112-140'
+    - 'EasyTSAD/DataFactory/MTSData.py:19-46,77-87,98-124'
+    - 'EasyTSAD/Methods/ProtoX_AD/paper/paper.md:457-476 (paper pages 7-8), 498-506 (page 9)'
+  unresolved:
+    - 'No official continuous-series window length, stride, or timestamp boundary policy is supplied; proposed causal edge padding is an adaptation and may influence early scores.'
+    - 'Official experiments are sample-level and univariate; joint MTS and per-timestamp performance are not experimentally verified here.'
+    - 'Transformation choice is dataset-specific; no official EasyTSAD dataset mapping or MTS-specific hyperparameters is provided.'
+    - 'Validation with a distinct training holdout differs from the upstream runner, which uses the training dataset itself; retain the runner behavior where no held-out split is available.'
+    - 'No experiments or runtime verification were performed.'

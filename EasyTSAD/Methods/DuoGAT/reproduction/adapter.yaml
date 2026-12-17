@@ -1,0 +1,31 @@
+source:
+  repository: https://github.com/ByeongtaePark/DuoGAT
+  revision: 176669581fbfd795dda8e2739f9898c1e624afc9
+  entrypoint: "Official main.py, as reported by the source manifest; upstream checkout is absent, so callable signatures and necessary callees could not be inspected."
+  fit_test_inputs: "The source manifest reports numeric multivariate windows and a forecasting model. Exact array shapes, preprocessing, training and testing calls remain unverified."
+  score_output: "The source manifest reports forecast-error anomaly scores; their formula, direction, shape, and any aggregation are unverified."
+target:
+  method_class: "Implement DuoGAT as a subclass of EasyTSAD.Methods.BaseMethod."
+  calls: "train_valid_phase(tsTrain: TSData), test_phase(tsData: TSData), and anomaly_score() returning a numpy array. train_valid_phase_all_in_one(tsTrains) is optional and takes a dictionary of TSData."
+  data: "TSData exposes train, valid, test, their labels, and info; UTS and MTS arrays are loaded from numpy files. Preserve labels for the evaluator."
+  evaluator: "Leave thresholding and metric computation in the existing evaluator."
+align:
+  arrays: "Mapping train, valid and test arrays to the official model is blocked until the official source is present and inspected. Preserve multivariate channels; do not assume a single-channel method."
+  normalization: "Unknown: determine the official preprocessing and normalization fit scope from its loader before implementation."
+  temporal_positions: "Unknown: window length, stride, forecast horizon, and score timestamp are not established. Determine which test positions have scores, including the initial positions omitted by windowing, from official source before implementation; do not invent padding or shift scores."
+  aggregation_and_output: "Unknown: derive window and channel aggregation, anomaly direction, and exact timepoint output length from official scoring code before implementation."
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: false
+  dataset_types: []
+  schemas: []
+  reason: "The source manifest describes numeric multivariate forecasting-based anomaly detection, but the official checkout is missing. Supported dataset types and training schemas cannot be verified, and a faithful timepoint-score mapping cannot yet be established. This is a discovery blocker, not a finding that the algorithm is intrinsically incompatible."
+  compute_device: cuda
+  required_modalities: [numeric]
+  device_evidence: "EasyTSAD/Methods/DuoGAT/reproduction/source.json:15-17 reports unconditional CUDA transfers in both temporal attention branches, despite a training CPU fallback. This is manifest evidence and could not be independently checked against the missing source."
+evidence:
+  - "EasyTSAD/Methods/DuoGAT/reproduction/source.json:2-3,15-17,19-27 identifies the official revision and reports model task, modality, MTS and CUDA behavior."
+  - "EasyTSAD/Methods/__init__.py:20-37,60-71,83-117 specifies BaseMethod methods, return type, and optional dictionary-based training."
+  - "EasyTSAD/DataFactory/TSData.py:23-50,53-59,70-79,94-102 specifies arrays, labels, dataset types and train/validation split."
+  - "EasyTSAD/Methods/DuoGAT/paper/meta.json:14-20 reports the paper discovery error; no local paper pages are available."
+  - "EasyTSAD/Methods/DuoGAT/upstream is absent. Official implementation lines and paper-page evidence, exact score mapping, schema capabilities, and source-level verification of the CUDA requirement remain unresolved."

@@ -1,0 +1,93 @@
+source:
+  entrypoint: 'EasyTSAD/Methods/Federated_Learning_for_Multivariate_Time_Series_Anomaly_/upstream/main.py:7 dispatches CL, FL, H-FL; config.py:4 defaults to QAPPD / DeepAnT / H-FL. This is a benchmark of five detectors, not one new detector.'
+  default_model: 'models/deepant.py:40 DeepAnT(seq_dim, feat_dim, kernel_dim_1, kernel_dim_2, pull_dim, optimizer, pred_horizon, lr); forward(x) takes float tensor [batch, W-H, C] and returns [batch, H*C]. Training_step(batch, batch_idx) consumes [batch, W, C] and minimizes L1 forecast error. _eval_step computes mean squared forecast error over H*C, one nonnegative score per window; larger is more anomalous.'
+  training_entrypoints: 'centralized/run_centralized.py:16 run_centralized() concatenates node windows before Lightning trainer.fit; federated/client_app.py:18 FlowerClient.fit(parameters, config) trains a local model and returns model parameters, loader length and loss; hierarchical federated/model_trainer.py:19 ModelTrainer.train(device) trains local windows. Upstream default is H-FL, so centralized single-series training is a supported benchmark paradigm but is not the default federated experiment.'
+  preprocessing: 'utils/data.py:14 load_data(idx, data_dir) reads numeric float32 [time, features] train/test and labels; scale_data(train, test, scaler_type=minmax) fits per-feature MinMaxScaler on each node train only; create_win_periods(data, W, stride) creates complete windows. QAPPD only is downsampled by 2 before scaling (centralized/run_centralized.py:30). USAD alone flattens windows. No numeric-dataset text modality is required.'
+  outputs: 'For default DeepAnT _eval_step, one score per complete window; upstream also converts each label window to any-anomaly and computes metrics. It does not expose a timestamp-aligned score array. Other selectable detectors have distinct scoring; do not assume the DeepAnT mapping implements all five.'
+  device: 'utils/model.py:34 init_trainer uses accelerator=auto and devices=auto; hierarchical federated/model_trainer.py:19 uses it. CPU and CUDA paths are selected by Lightning, subject to installed dependencies.'
+target:
+  method_class: 'Implement Federated_Learning_for_Multivariate_Time_Series_Anomaly_ as a BaseMethod subclass. train_valid_phase(tsTrain) fits; test_phase(tsData) computes scores; anomaly_score() returns a one-dimensional numpy array. Optionally implement train_valid_phase_all_in_one(dict) for centralized compatible multi-node training.'
+  data: 'TSData and MTSData expose train, valid, test, labels and info; MTS arrays are [time, channels]. TSData.buildfrom may split train for validation; MTSData.buildfrom currently aliases valid to train. Construct a chronological holdout within training where needed, never use test labels for training or scoring.'
+  schemas: 'Centralized training supports one series (naive for UTS, mts for MTS) or concatenating windows from multiple nodes with identical channel layout (all_in_one). FL/H-FL require actual client partitions and orchestration and are not automatically reproduced by these schemas. Transfer/zero-shot is not established.'
+align:
+  input: 'Convert UTS [T] to float32 [T,1], MTS to float32 [T,C]; infer feat_dim=C from training, ensure validation/test feature order and C match, keep all channels together. Set seq_dim=W and keep model architecture/configuration otherwise intact. Avoid squeeze in upstream create_win_periods because singleton windows/channels collapse axes.'
+  scale: 'Fit one MinMaxScaler per series/client and channel on the training portion only, transform validation/test with that scaler; no clipping. For all_in_one, use each client training scaler and require shared feature count and ordering. Do not run EasyTSAD flattening normalization on MTS. Numeric inputs must be finite.'
+  validation: 'Use a chronological held-out part of the training split, with its own windows, for validation and model selection; if valid aliases train, explicitly split it. Exclude test labels and test values from fitting, early stopping and model selection. Upstream CL instead evaluates the labeled test split each epoch; this is a deliberate protocol difference.'
+  window_and_score: 'For default DeepAnT take W points ending at t; use first W-H as context and last H as targets. For H=1, score[t] = mean over C of squared difference between forecast and observed test[t]. For H>1 retain upstream window mean across all H target positions and C, assigned to the last target timestamp; this is a window score aligned to its end, not an independent per-target error. Set inference stride to 1 to obtain a score for each timestamp, even when upstream training stride is greater than 1; retain configured training stride.'
+  boundaries: 'For t < W-1, form a W-long window by repeating the first test row on the left; apply the same forecast and squared-error formula, and associate score with t. For every later t use test[t-W+1:t+1]. This also handles test length < W and final incomplete upstream stride intervals; no tail is dropped. This endpoint padding and stride-1 inference are adapter policies absent upstream, and may use repeated observations as context/targets. Empty test arrays must return an empty score array. Validate finite output of length T; fail explicitly on nonfinite input or scores.'
+  evaluation: 'Return raw high-is-anomalous finite scores in original timestamp order, length equal to test length. Thresholding, labels and metrics remain with EasyTSAD evaluator. Do not downsample prepared generic EasyTSAD arrays: QAPPD factor-2 upstream preprocessing changes timestamps and needs explicit dataset-specific provenance if used.'
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [UTS, MTS]
+  schemas: [naive, mts, all_in_one]
+  mts_input_layout: time_channels
+  compute_device: auto
+  required_modalities: [numeric]
+  reason: 'The official DeepAnT accepts arbitrary configured feature count and learns numeric multivariate windows; C=1 is its univariate special case. Official centralized training supports a node or multiple compatible nodes. MTS and timestamp alignment here describe the proposed adapter contract; they have not been execution-verified.'
+evaluation:
+  mts_hparams:
+    QAPPD:
+      model: DeepAnT
+      paradigm: H-FL
+      seq_dim: 50
+      feat_dim_upstream: 14
+      kernel_dim_1: 11
+      kernel_dim_2: 7
+      pull_dim: 2
+      pred_horizon: 1
+      lr: 0.0001
+      optimizer: SGD
+      batch_size: 1024
+      num_server_rounds: 100
+      local_epochs: 3
+      num_edge_nodes: 3
+      num_fog_servers: 2
+      win_size: 50
+      win_stride: 15
+      total_nodes: 10
+    ASD:
+      model: DeepAnT
+      paradigm: H-FL
+      seq_dim: 300
+      feat_dim_upstream: 19
+      kernel_dim_1: 3
+      kernel_dim_2: 7
+      pull_dim: 2
+      pred_horizon: 1
+      lr: 0.001
+      optimizer: SGD
+      batch_size: 1024
+      num_server_rounds: 85
+      local_epochs: 3
+      num_edge_nodes: 4
+      num_fog_servers: 2
+      win_size: 300
+      win_stride: 1
+      total_nodes: 12
+evidence:
+  source_paths:
+    - 'EasyTSAD/Methods/Federated_Learning_for_Multivariate_Time_Series_Anomaly_/upstream/main.py:7'
+    - 'EasyTSAD/Methods/Federated_Learning_for_Multivariate_Time_Series_Anomaly_/upstream/config.py:4'
+    - 'EasyTSAD/Methods/Federated_Learning_for_Multivariate_Time_Series_Anomaly_/upstream/models/deepant.py:40'
+    - 'EasyTSAD/Methods/Federated_Learning_for_Multivariate_Time_Series_Anomaly_/upstream/models/deepant.py:78'
+    - 'EasyTSAD/Methods/Federated_Learning_for_Multivariate_Time_Series_Anomaly_/upstream/models/deepant.py:97'
+    - 'EasyTSAD/Methods/Federated_Learning_for_Multivariate_Time_Series_Anomaly_/upstream/utils/data.py:45'
+    - 'EasyTSAD/Methods/Federated_Learning_for_Multivariate_Time_Series_Anomaly_/upstream/utils/data.py:97'
+    - 'EasyTSAD/Methods/Federated_Learning_for_Multivariate_Time_Series_Anomaly_/upstream/utils/model.py:34'
+    - 'EasyTSAD/Methods/Federated_Learning_for_Multivariate_Time_Series_Anomaly_/upstream/centralized/run_centralized.py:28'
+    - 'EasyTSAD/Methods/Federated_Learning_for_Multivariate_Time_Series_Anomaly_/upstream/federated/client_app.py:18'
+    - 'EasyTSAD/Methods/Federated_Learning_for_Multivariate_Time_Series_Anomaly_/upstream/hierarchical federated/model_trainer.py:19'
+    - 'EasyTSAD/Methods/Federated_Learning_for_Multivariate_Time_Series_Anomaly_/upstream/configs/deepant_h-fl_qappd.yaml:1'
+    - 'EasyTSAD/Methods/Federated_Learning_for_Multivariate_Time_Series_Anomaly_/upstream/configs/deepant_h-fl_asd.yaml:1'
+    - 'EasyTSAD/Methods/__init__.py:20'
+    - 'EasyTSAD/DataFactory/TSData.py:43'
+    - 'EasyTSAD/DataFactory/MTSData.py:39'
+    - 'EasyTSAD/Methods/Federated_Learning_for_Multivariate_Time_Series_Anomaly_/paper/paper.md:30 (page 2: five methods and homogeneous feature space)'
+    - 'EasyTSAD/Methods/Federated_Learning_for_Multivariate_Time_Series_Anomaly_/paper/paper.md:65 (pages 3–4: FedAvg, HierFAVG, and test evaluation)'
+  unresolved:
+    - 'The repository default main imports hierarchical_federated, while the checked-in directory is named hierarchical federated; run_hierarchical.py:20 also contains a nested-quote f-string that depends on Python version. Execution and federated adaptation have not been verified.'
+    - 'The paper is a comparative benchmark rather than a unique algorithm; default DeepAnT H-FL is used here for a concrete mapping, and alternative model selection and actual federated partitioning remain controller decisions.'
+    - 'Official QAPPD H-FL stride 15 and factor-2 downsampling yield sparse window-level observations; dense test-time scoring and left padding are explicit adaptation choices, not reported paper behavior.'
+    - 'All-in-one training is viable only when feature counts and meanings match; upstream per-node normalization creates distinct scalers. Availability of appropriate held-out training validation and client groupings depends on prepared datasets.'
+    - 'No training, numerical verification, or hardware execution has been performed.'

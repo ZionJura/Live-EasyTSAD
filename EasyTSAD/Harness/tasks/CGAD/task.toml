@@ -1,0 +1,17 @@
+method = "CGAD"
+created_at = "2026-11-25T15:26:02+00:00"
+code_url = "https://github.com/falihgoz/CGAD"
+env_hint = "tsad_cgad_b940899a"
+family = "深度学习"
+
+[paper]
+title = ""
+authors = []
+year = "None"
+venue = ""
+arxiv_id = ""
+url = "https://doi.org/10.1145/3757922"
+pdf_url = ""
+abstract = ""
+code_urls = []
+source = "url"

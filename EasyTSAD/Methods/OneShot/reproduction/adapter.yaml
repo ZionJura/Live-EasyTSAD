@@ -1,0 +1,50 @@
+source:
+  entrypoints:
+    pool: 'EasyTSAD/Methods/OneShot/upstream/scripts/prepare_scores.py:39; scripts/build_pool.sh:15'
+    loading: 'EasyTSAD/Methods/OneShot/upstream/oneshot/data.py:25 load_series(name, score_dir, min_unique=10)'
+    scoring: 'EasyTSAD/Methods/OneShot/upstream/oneshot/core.py:88 oneshot(scores, labels, events_, k=1, temperature=0.02, rng=None, earliest=False) -> (combined, threshold, weights)'
+    components: 'observed_window(labels, events_, k=1, rng=None, earliest=False); window_accuracy(scores, labels, seen, metric=vus_pr); soft_weights(accuracy, temperature=0.02); combine(scores, weights)'
+  inputs: 'A pool of D aligned detector anomaly-score vectors, each length T, and binary labels for a confirmed event and observed comparison points. Stack scores as (D,T); labels and observed mask are (T,). The method itself does not fit or refit detectors. The upstream benchmark constructs pool scores from numeric series shaped (time, channels), using the training prefix for semi-supervised detectors and the full series for unsupervised detectors.'
+  preprocessing: 'load_series filters vectors of wrong length, fewer than 50% finite values, standard deviation below 1e-9, or too few distinct values; replaces other nonfinite entries with the finite median; standardizes each retained detector over the entire supplied series using its own mean and standard deviation. It returns float32 (D,T). Upstream score preparation drops rows with missing numeric values before scoring.'
+  weights: 'Observed events are contiguous positive intervals with exclusive end. The upstream mask includes the selected event and a random sample of as many positions from the entire series; these samples can overlap the event and can include other positive events. Accuracy uses VUS-PR (or its upstream fallback), with unusable detector accuracies replaced as in window_accuracy. Apply softmax over accuracy / temperature, then weighted sum across detectors. Temperature defaults to 0.02.'
+  output: 'combined is (T,), one higher-is-more-anomalous continuous score per input position. weights is (D,); the optional threshold is not required by EasyTSAD.'
+  compute_device: cpu
+  compute_device_scope: 'The OneShot score mixing and run_main entrypoint use NumPy on CPU. Pool generation delegates to external TSB-AD detectors, and the optional wider deep/foundation pool can have different device requirements; their device behavior is not established here. See upstream/oneshot/core.py:13, upstream/scripts/run_main.py:35, upstream/scripts/prepare_scores.py:53 and upstream/scripts/build_pool.sh:9.'
+  required_modalities: [numeric, confirmed_anomaly_labels]
+target:
+  class: 'Implement OneShot as a BaseMethod subclass; EasyTSAD/Methods/__init__.py:20'
+  calls: 'train_valid_phase(tsTrain) prepares any detector pool and establishes weights using permitted confirmed training/validation labels; test_phase(tsData) scores tsData.test without reading test_label; anomaly_score() returns a one-dimensional NumPy array. BaseMethod also permits train_valid_phase_all_in_one(dict), but upstream does not establish shared or transfer training.'
+  data: 'TSData and MTSData expose train, valid, test and corresponding label arrays; TSData.buildfrom may set valid equal to train, and MTSData currently does so. Avoid treating that default as an independent validation split. See EasyTSAD/DataFactory/TSData.py:23 and :94; EasyTSAD/DataFactory/MTSData.py:19 and :77.'
+  validation: 'Use a validation segment drawn exclusively from the training split when model or pool validation is needed. A separate confirmed labeled training event and suitable observed comparison points are necessary for OneShot weights. Fail explicitly if they are unavailable; never derive them from test_label.'
+align:
+  arrays: 'For UTS reshape a length-T series to (T,1) for pool detectors that require two-dimensional input. For MTS preserve (T,C), infer C from train.shape[1], verify test has the same C, and pass all channels together to multivariate-capable pool members. Each pool member must yield one timepoint score per timestamp, not a channel matrix. OneShot combines detector scores, not raw channels.'
+  training: 'Fit the permitted pool on the training prefix according to each official TSB-AD detector interface. Score the confirmed training event and observed training comparison positions with the same detector identities and score orientation as used for test. Freeze resulting softmax weights before test. Pool composition, official dataset-specific hyperparameters, and the availability of valid training event labels must be established before implementation.'
+  normalization: 'Official load_series standardizes over the entire supplied score series, including its evaluation portion. For the requested train-only fit scope, estimate each detector score mean and standard deviation on training scores and apply them unchanged to validation and test; this is a documented protocol difference from the official transductive loader. Preserve its filtering and finite-value policy where applicable, with all decisions based on training scores.'
+  timestamps: 'For test length N, require each selected detector to provide an aligned finite score s[d,t] for every t in 0..N-1; return z[t] = sum_d weights[d] * standardized_s[d,t], shape (N,). OneShot introduces no window and discards no initial positions. Upstream pool preparation accepts only full-length detector outputs. For a window-based detector, its own mapping and finite boundary values for the first incomplete window and any trailing incomplete window must be established from that detector; do not silently invent padding or opt a detector in until its policy is known. If full-length finite scores cannot be produced, fail explicitly.'
+  direction: 'Higher score means more anomalous; preserve the direction of upstream detector scores. Keep thresholding and evaluation metrics in the existing evaluator. The VUS-PR used internally to calculate detector weights remains part of OneShot, not an evaluator replacement.'
+  label_boundary: 'Test labels are never used for fitting, weighting, normalization, detector selection or scoring. Official run_main instead draws confirmed events from the evaluated series and measures only unseen positions, so the train-confirmed-event mapping and evaluation over all test timestamps are a material protocol difference, not an exact reproduction of that experiment.'
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [UTS, MTS]
+  schemas: [naive, mts]
+  mts_input_layout: time_channels
+  compute_device: cpu
+  required_modalities: [numeric, confirmed_anomaly_labels]
+  reason: 'The official score-mixture method and supplied detector-pool scripts cover both univariate and multivariate series on a per-series basis. Support is conditional on a compatible score pool and at least one confirmed labeled anomaly with usable comparison labels in the training/validation data. These are not guaranteed by the prepared numeric datasets, and no leakage-free adapter or complete-window boundary policy has yet been verified. Shared all-in-one and zero-shot training are not established by the source.'
+evaluation:
+  mts_hparams: {}
+evidence:
+  references:
+    - 'EasyTSAD/Methods/OneShot/upstream/oneshot/core.py:20 — event mask, accuracy, soft weights, score combination and threshold.'
+    - 'EasyTSAD/Methods/OneShot/upstream/oneshot/data.py:25 — score cleaning and full-series normalization; :60 — events.'
+    - 'EasyTSAD/Methods/OneShot/upstream/scripts/prepare_scores.py:89 — numeric layout and pool calls; :101 — full-length outputs.'
+    - 'EasyTSAD/Methods/OneShot/upstream/scripts/build_pool.sh:19 — separate UTS and MTS pools.'
+    - 'EasyTSAD/Methods/OneShot/upstream/scripts/run_main.py:46 — observed-versus-hidden evaluation; :96 — command options.'
+    - 'EasyTSAD/Methods/OneShot/upstream/README.md:135 — per-timepoint detector scores; :225 — multivariate usage.'
+    - 'EasyTSAD/Methods/OneShot/paper/paper.md:3 — paper page 1, confirmed-event weighting and UTS/MTS evaluation; :165 — page 2, softmax weighting and frozen detectors.'
+    - 'EasyTSAD/Methods/__init__.py:27 — BaseMethod phase and score contract; EasyTSAD/DataFactory/MTSData.py:98 — time-by-channel normalization.'
+  unresolved:
+    - 'Whether each prepared training split contains a confirmed positive event and suitable observed labels; do not substitute test labels or an unlabeled average.'
+    - 'Pool installation, dataset-specific upstream hyperparameters, training-score availability for unsupervised detectors, detector-specific missing-window alignment, and any optional GPU paths are external to the OneShot source and remain unverified.'
+    - 'Train-only score normalization and train-confirmed event weighting differ from the published full-series normalization and observed/hidden test-series protocol. The controller must decide whether this mapping is an acceptable evaluation protocol.'

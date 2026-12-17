@@ -1,0 +1,41 @@
+source:
+  entrypoint: EasyTSAD/Methods/LODA/upstream/scripts/univariate/score/lodaski.sh
+  multivariate_entrypoint: EasyTSAD/Methods/LODA/upstream/scripts/multivariate/score/lodaski.sh
+  callable: 'TodsModelAdapter.detect_fit(series: pandas.DataFrame, label: pandas.DataFrame); detect_score(train: pandas.DataFrame)'
+  implementation: 'LODASKI.fit(X) and predict_score(X) delegate through TODS LODAPrimitive to pyod.models.loda.LODA.fit and decision_function.'
+  input: 'Numeric 2-D array (timepoints, channels), one row per sample. Labels passed to detect_fit are ignored. Train and test must have identical channel count and order.'
+  preprocessing: 'The detection strategy splits at the dataset train length and removes label columns; the LODA adapter passes series.values directly, with no scaling or window construction. The generic config norm field is not consumed by this LODA adapter.'
+  output: 'detect_score returns a pair of identical flattened score arrays, one scalar per input row. Higher means more anomalous.'
+  device: 'CPU: the LODA path instantiates PyOD LODA and calls its NumPy/scikit-learn fit and decision_function; the benchmark script GPU argument does not make this model a CUDA implementation.'
+target:
+  class: 'Implement LODA as an EasyTSAD BaseMethod subclass.'
+  calls: 'train_valid_phase(tsTrain) fits on tsTrain.train; test_phase(tsData) scores tsData.test; anomaly_score() returns the stored one-dimensional numpy array. Validation and labels are not used by upstream fitting. BaseMethod also defines an optional train_valid_phase_all_in_one dictionary interface.'
+  supported_training: 'Per-series unsupervised fitting for naive UTS and mts MTS. The upstream benchmark does not establish pooled or cross-series transfer execution.'
+align:
+  arrays: 'Convert UTS (T,) to (T, 1); retain MTS (T, C) as (T, C). Preserve time and channel ordering; do not flatten MTS into one column. Fit on train rows only and score test rows using the same fitted model.'
+  normalization: 'No normalization is applied by the inspected upstream detection strategy or LODA wrapper. Preserve raw inputs and avoid independently fitting normalization on test data. If the surrounding dataset pipeline already transforms data, that is an external difference.'
+  temporal: 'No temporal windows or stride are applied in this LODA point detector. For every test index t from 0 to T_test-1, score[t] is decision_function(test[t:t+1])[0], corresponding to that test position and its associated timestamp. Output length is exactly T_test; initial positions are all scored, so no padding or truncation is needed. The generic primitive window_size and step_size only construct optional subsequence index metadata for point detectors, not LODA feature windows.'
+  aggregation: 'Each multichannel row is jointly scored by LODA; no adapter channel averaging or window aggregation is required.'
+  direction_and_evaluation: 'Return the PyOD decision_function unchanged: larger values indicate more anomalous observations. Keep threshold selection and metrics in the existing evaluator; do not use predict labels.'
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [UTS, MTS]
+  schemas: [naive, mts]
+  compute_device: cpu
+  required_modalities: [numeric]
+  reason: 'Official TAB scripts run LODA for both univariate and multivariate anomaly scoring, fitting on numeric training rows and scoring test rows. Pooled and zero-shot schemas are not established by the inspected official entrypoints.'
+evidence:
+  references:
+    - 'EasyTSAD/Methods/LODA/upstream/scripts/univariate/score/lodaski.sh:1 and EasyTSAD/Methods/LODA/upstream/scripts/multivariate/score/lodaski.sh:1: official UTS and MTS score invocations.'
+    - 'EasyTSAD/Methods/LODA/upstream/ts_benchmark/evaluation/strategy/anomaly_detect.py:46: fit then score; lines 194-214: train-length split and removal of label column.'
+    - 'EasyTSAD/Methods/LODA/upstream/ts_benchmark/baselines/tods/tods_models.py:59: LODASKI registration; lines 93-118: fit, scoring and flattening.'
+    - 'EasyTSAD/Methods/LODA/upstream/ts_benchmark/baselines/tods/third_party/tods/sk_interface/base.py:43: fit, predict_score, 2-D validation, and container conversion.'
+    - 'EasyTSAD/Methods/LODA/upstream/ts_benchmark/baselines/tods/third_party/tods/detection_algorithm/PyodLODA.py:69: PyOD LODA, score direction and construction.'
+    - 'EasyTSAD/Methods/LODA/upstream/ts_benchmark/baselines/tods/third_party/tods/detection_algorithm/UODBasePrimitive.py:87: index defaults; lines 259-273 fit raw selected columns; lines 341-399 invoke point decision_function.'
+    - 'EasyTSAD/Methods/__init__.py:20: BaseMethod interface and optional all-in-one method; EasyTSAD/DataFactory/TSData.py:23: data fields and split; lines 112-140: optional dataset normalization.'
+    - 'EasyTSAD/Methods/LODA/paper/paper.md:31: paper page 2 describes random projections and one-dimensional histograms; page 1 describes batch and online settings.'
+  unresolved:
+    - 'TAB uses an external PyOD dependency; exact version-dependent edge cases and random projection behavior require environment resolution. No experiment was run.'
+    - 'The paper discusses online updates and missing variables, but this inspected TAB entrypoint only establishes batch fit and scoring; do not infer online or missing-value support from the paper.'
+    - 'Transfer and pooled fitting could be engineered for compatible feature dimensions, but are not evidenced as official benchmark schemas.'

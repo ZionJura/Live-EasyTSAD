@@ -1,0 +1,43 @@
+source:
+  task: Unsupervised time series anomaly detection using HCFM trained on nominal windows, separately for each dataset or series.
+  entrypoints:
+    univariate: 'EasyTSAD/Methods/HCFM/upstream/src/run_univariate_ucr.py:52: run_one(dataset_id, seed, args, output_root) builds make_hcfm_v1_cfg(...) and invokes run_single_dataset_seed(cfg); train_data_hcfm(train_x_seq, cfg) and score_data_hcfm(model, x_all, batch_size, cfg, desc="") are the array-level model calls in hcfm_dataspace_v1.py:820,1014,1548.'
+    multivariate: 'EasyTSAD/Methods/HCFM/upstream/src/run_multivariate.py:22 is a script with CLI parsing at import and notebook-style top-level execution; train_data_hcfm(train_x_seq, cfg) at :2434 and score_data_hcfm(model, x_all, batch_size, cfg, desc, ...) at :2902 are its array-level calls. Extract or safely refactor the needed definitions; do not import the script as a library unchanged.'
+  inputs: 'Train and test arrays are time-major [T,C]; promote a univariate [T] to [T,1]. Window extraction returns float32 [N,W,C], transposed to torch [N,C,W]. Train only on training windows, independently per series. No labels are needed for training or scores. Multivariate C is inferred from retained features.'
+  preprocessing: 'UTS: channelwise training median and scale 1.4826*MAD+1e-6 applied to train and test. MTS: per-channel train nanmean/nanstd, floor 1e-3, replace nonfinite input with zero, and clip standardized train/test to [-10,10] by default. The MTS loader also drops configured timestamp columns and features flat in both train and test; preserve its feature selection behavior when dataset metadata permits.'
+  score: 'score_data_hcfm returns a dictionary of one scalar per window [N], including base_energy, compression_energy, residual_energy, and compression_div_abs. Use compression_div_abs as a concrete HCFM anomaly signal: mean over reverse-flow path of absolute Hutchinson compression divergence, already reduced over channel and window coordinates. Larger is more anomalous. Calibrate scores from sampled training windows, then mean-project across overlapping test windows. This is a component score, not the only score reported by upstream.'
+  compute_device: auto
+  device_evidence: 'EasyTSAD/Methods/HCFM/upstream/src/hcfm_dataspace_v1.py:1551 and EasyTSAD/Methods/HCFM/upstream/src/run_multivariate.py:638 select CUDA when available, otherwise CPU.'
+target:
+  method: 'Implement HCFM as an EasyTSAD BaseMethod subclass; BaseMethod contract is EasyTSAD/Methods/__init__.py:20.'
+  calls: 'train_valid_phase(self, tsTrain) reads tsTrain.train and retains fitted preprocessing, model and training calibration windows; test_phase(self, tsData) reads tsData.test and stores scores; anomaly_score(self) returns a one-dimensional numpy array. TSData/MTSData carry train, valid, test, labels and info (EasyTSAD/DataFactory/TSData.py:22 and EasyTSAD/DataFactory/MTSData.py:18). Validation and labels are not needed by the official fit/scoring path.'
+  schema: 'naive for independently trained UTS; mts for independently trained MTS. Official entrypoints train one dataset/seed at a time; no shared all-in-one or transfer training is established.'
+  evaluation: 'Return continuous scores only; existing EasyTSAD evaluator owns labels, thresholding and metrics.'
+align:
+  normalization: 'Use raw EasyTSAD arrays and apply the appropriate upstream preprocessing exactly once. Fit centers and scales using the training split only; keep statistics for test. For MTS, configured timestamp removal and joint train/test flat-feature screening occur before scaling, with the same retained channel mask for both splits. Check channel count and order.'
+  windows: 'For length T, width W and stride S, create starts s=0,S,... with s+W<=T, without concatenating train and test; each window contains x[s:s+W,:]. UTS uses make_windows; MTS uses an even W and centered extraction with center s+W/2, equivalent starts. Each model input is [batch,C,W], with C retained channels; windows aggregate all channels into one scalar.'
+  calibration: 'Sample without replacement from the training windows with seed: n=min(Ntrain,max(calibration_min,min(calibration_max,round(calibration_fraction*Ntrain)))). Score calibration windows with the trained HCFM. UTS uses (score-mean)/max(std,1e-6); MTS defaults to (score-median)/max(IQR,1e-3). Apply fitted calibration to test window scores before projection.'
+  temporal_projection: 'For every test index t in [0,T), return sum(q_s for s <= t < s+W)/max(1, count(s <= t < s+W)), where q_s is the calibrated score for the window starting at s. This is the official mean-overlap projection. Thus index 0 and the first W-1 positions are scored using the windows that cover them, not omitted or padded; all positions are covered for stride 1 and T>=W. For stride >1, any uncovered gaps or trailing positions get zero as in upstream. Return exactly T scores, in original test order; do not use centers as the only scored positions. T<W produces no complete windows and should be reported as unsupported for that input rather than silently inventing a score.'
+  direction: 'Larger calibrated compression_div_abs means more anomaly evidence; calibration has positive scale. Do not negate. No test label enters the scoring or aggregation.'
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [UTS, MTS]
+  schemas: [naive, mts]
+  compute_device: auto
+  reason: 'Official code trains HCFM on univariate and multivariate data independently and provides per-window anomaly scores. Its overlap aggregation yields per-timepoint scores. Shared or zero-shot training is not demonstrated by the entrypoints.'
+evidence:
+  source_paths:
+    - 'EasyTSAD/Methods/HCFM/upstream/src/hcfm_data_metrics_utils.py:11: array loading, train MAD scaling, windows, and labels.'
+    - 'EasyTSAD/Methods/HCFM/upstream/src/hcfm_data_metrics_utils.py:88: mean/max overlap projection; mean is default in metric_row.'
+    - 'EasyTSAD/Methods/HCFM/upstream/src/hcfm_dataspace_v1.py:1014: component scoring and per-window reductions; :1107 calibration; :1548 fit and seeded training-window calibration selection.'
+    - 'EasyTSAD/Methods/HCFM/upstream/src/run_multivariate.py:155: configuration; :794 feature screening; :1004 feature screening invocation; :1015 scaling; :1079 windows; :1204 tensor axes; :1223 calibration selection; :3312 score calibration; :3744 training; :3916 scoring.'
+    - 'EasyTSAD/Methods/__init__.py:27 and EasyTSAD/DataFactory/TSData.py:22: EasyTSAD method and data interfaces.'
+  paper:
+    - 'EasyTSAD/Methods/HCFM/paper/paper.md:87: page 3, multichannel overlapping windows.'
+    - 'EasyTSAD/Methods/HCFM/paper/paper.md:429: page 6, compression divergence interpretation.'
+    - 'EasyTSAD/Methods/HCFM/paper/paper.md:912: page 8, overlap aggregation and training-only channel standardization.'
+  unresolved:
+    - 'Upstream reports multiple component, signed-divergence and likelihood-style scores rather than specifying one universal returned score; compression_div_abs is the concrete default here, and selecting a different published score requires an explicit configuration decision without test-label tuning.'
+    - 'MTS feature screening examines both train and test to determine flatness; this differs from training-only scaling. Reproduce the official mask where feasible and record missing dataset-specific timestamp metadata rather than silently dropping arbitrary channels.'
+    - 'The multivariate script executes CLI and dataset processing at import, so implementation requires extracting/refactoring its official definitions while retaining the MTS scalar-potential variant. The UTS and MTS architectures and preprocessing are not interchangeable.'

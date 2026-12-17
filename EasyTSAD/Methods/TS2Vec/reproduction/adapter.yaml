@@ -1,0 +1,37 @@
+source:
+  entrypoint: EasyTSAD/Methods/TS2Vec/upstream/train.py
+  fit: "TS2Vec(input_dims, device, ...).fit(train_data, n_epochs=None, n_iters=None, verbose=False): numeric (N,T,C), NaNs for missing; returns epoch losses. Official anomaly loader pads multiple univariate training series to (N,Tmax,1)."
+  test: "eval_anomaly_detection(model, all_train_data, all_train_labels, all_train_timestamps, all_test_data, all_test_labels, all_test_timestamps, delay) encodes concatenated train/test twice; encode returns (N,T,representation_dims). It thresholds adjusted representation discrepancy and computes metrics."
+  preprocessing: "Official Yahoo and KPI preparation applies ADF-driven differencing and training-segment z-scores; KPI first normalizes with original train-file statistics. Missing values mask whole timestamps."
+  compute_device: auto
+  required_modalities: [numeric]
+  device_evidence: "The CLI defaults to a GPU integer; TS2Vec and init_dl_program also accept CPU devices."
+target:
+  class: "Implement a BaseMethod subclass TS2Vec. train_valid_phase(tsTrain) trains; train_valid_phase_all_in_one(tsTrains) supports shared training; test_phase(tsData) stores scores; anomaly_score() returns a one-dimensional NumPy array."
+  inputs: "TSData/MTSData expose train, valid, test, labels and info. Fit and scoring do not use labels or validation."
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [UTS, MTS]
+  schemas: [naive, mts, all_in_one, zero_shot, zero_shot_cross_ds]
+  compute_device: auto
+  required_modalities: [numeric]
+  reason: "The encoder and fit support multichannel and batched time series; official anomaly training batches univariate series and its FordA cold-start path transfers across datasets. The anomaly helper hardcodes one input channel, so multivariate scoring requires adapting that helper and is not an official reported MTS anomaly experiment. Transfer requires compatible input channel counts."
+align:
+  input: "Map UTS to (1,T,1) and MTS to (1,T,C); set input_dims=C. For shared training pad separate series with NaNs and stack (N,Tmax,C). Keep series separate."
+  normalization: "Fit per-series per-channel mean and standard deviation on training values only and reuse on test; shared training uses each series' own statistics. Transfer requires target training history or a separately resolved normalization policy. Avoid duplicate scaling. Upstream uses population standard deviation after dataset-specific differencing. Zero variance requires a policy."
+  score: "Concatenate train and test. Encode twice with causal=True, sliding_length=1, sliding_padding=200, batch_size=256, once mask='mask_last' and once without mask. For each t calculate e[t] as the sum over representation dimensions of absolute unmasked-minus-masked representations. The mask hides all input features at t. Set m[t]=mean(e[t-21:t]) and score[t]=(e[t]-m[t])/m[t]; larger means more anomalous. No window or channel aggregation is needed."
+  positions: "Return score[len(train)+i] for test[i], retaining the complete test length and labels. The encoder NaN-pads past context and emits a representation for every timestamp. The moving mean is undefined for global positions 0 through 20 and when its denominator is zero or nonfinite. At least 21 valid positive-error history points suffice for a defined first test score. Upstream emits NaN/Inf otherwise; finite-score handling is unresolved. Do not shift labels or invent normal scores. Timestamps are used by upstream metric reconstruction, not encoding."
+  evaluator: "Return continuous adjusted discrepancy before thresholding, delay suppression, timestamp reconstruction, range adjustment and metrics; existing EasyTSAD evaluator handles thresholding and metrics."
+evidence:
+  - "EasyTSAD/Methods/TS2Vec/upstream/train.py:77: anomaly and FordA cold-start loaders; lines 115-139 construct, fit and evaluate model."
+  - "EasyTSAD/Methods/TS2Vec/upstream/datautils.py:184: pickle inputs and NaN-padded univariate train data."
+  - "EasyTSAD/Methods/TS2Vec/upstream/ts2vec.py:13: device and input dimensions; line 60 fit; line 206 sliding encode."
+  - "EasyTSAD/Methods/TS2Vec/upstream/models/encoder.py:26: multichannel input and timestamp masking."
+  - "EasyTSAD/Methods/TS2Vec/upstream/tasks/anomaly_detection.py:83: representation discrepancy, shifted moving average, threshold and delay; line 152 cold start."
+  - "EasyTSAD/Methods/TS2Vec/upstream/datasets/preprocess_yahoo.py:63 and EasyTSAD/Methods/TS2Vec/upstream/datasets/preprocess_kpi.py:7: normalization and differencing."
+  - "EasyTSAD/Methods/TS2Vec/upstream/utils.py:77: CPU and CUDA device support."
+  - "EasyTSAD/Methods/__init__.py:20: BaseMethod calls and score return."
+  - "EasyTSAD/DataFactory/TSData.py:23 and EasyTSAD/DataFactory/MTSData.py:19: data fields and train-fitted normalization."
+  - "EasyTSAD/Methods/TS2Vec/paper/paper.md:586: paper pages 6-7 streaming anomaly detection; lines 719-764 transfer and moving-average settings."
+  - "Unresolved: official ADF differencing removes initial positions; exact preprocessing equivalence while preserving labels needs resolution. Official anomaly helper is univariate. Cold-start pretrained weights and target normalization depend on the controller plan."

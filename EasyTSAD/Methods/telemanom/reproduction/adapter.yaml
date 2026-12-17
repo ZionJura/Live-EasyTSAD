@@ -1,0 +1,132 @@
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [UTS, MTS]
+  schemas: [naive, mts]
+  mts_input_layout: time_channels
+  compute_device: auto
+  required_modalities: [numeric]
+  reason: >-
+    The official code trains an LSTM per target telemetry channel, with an
+    arbitrary number of numeric input features, and emits prediction errors.
+    An MTS adapter can retain all channels as inputs and train one official
+    single-target model per channel. It requires an explicit cross-channel
+    score reduction and boundary policy, neither provided by upstream. The
+    source does not establish pooled or transfer training schemas.
+source:
+  entrypoint: EasyTSAD/Methods/telemanom/upstream/example.py:8
+  callables:
+    - 'Detector(labels_path=None, result_path="results/", config_path="config.yaml"); Detector.run()'
+    - 'Channel(config, chan_id); Channel.shape_data(arr, train=True)'
+    - 'Model(config, run_id, channel); Model.train_new(channel); Model.batch_predict(channel)'
+    - 'Errors(channel, config, run_id): e_s is the continuous smoothed prediction error'
+  inputs: >-
+    Each channel file is a numeric [time, features] array; column 0 is the
+    target, remaining columns are optional covariates, with equal feature
+    counts in train and test. shape_data makes N=T-l_s-n_predictions windows,
+    X [N,l_s,features], y [N,n_predictions]; training windows are shuffled.
+    The model uses two LSTMs and a dense n_predictions output, fitting MSE
+    with early stopping and validation_split on the shuffled training windows.
+  preprocessing: >-
+    The code loads arrays directly without fitting a scaler. The README says
+    the published spacecraft telemetry was pre-scaled to [-1,1] using test
+    extrema, and contained encoded commands; neither is a required input
+    format for arbitrary data. Do not fit any transform on test values.
+  outputs: >-
+    batch_predict produces one aggregated prediction per test window, shape
+    [N]. Its default first aggregation takes the longest available horizon
+    from overlapping forecasts within each batch and restarts at every batch.
+    Errors computes absolute error versus y_test[:,0], EWMA, and replaces
+    its first l_s values by their first 2*l_s mean except for channel C-2.
+    Official anom_scores are thresholded sequence-level severity records,
+    not dense scores; use the upstream continuous e_s for evaluator input.
+  device: >-
+    Keras LSTM with TensorFlow backend has no explicit device requirement or
+    CUDA-only operation in the execution path; TensorFlow can select CPU or
+    available GPU. requirements.txt specifies tensorflow, not tensorflow-gpu.
+  evidence:
+    - 'EasyTSAD/Methods/telemanom/upstream/README.md:15'
+    - 'EasyTSAD/Methods/telemanom/upstream/README.md:83'
+    - 'EasyTSAD/Methods/telemanom/upstream/telemanom/channel.py:42'
+    - 'EasyTSAD/Methods/telemanom/upstream/telemanom/modeling.py:63'
+    - 'EasyTSAD/Methods/telemanom/upstream/telemanom/modeling.py:113'
+    - 'EasyTSAD/Methods/telemanom/upstream/telemanom/errors.py:38'
+    - 'EasyTSAD/Methods/telemanom/upstream/requirements.txt:5'
+target:
+  method_class: 'Implement telemanom as an EasyTSAD BaseMethod subclass.'
+  calls: >-
+    train_valid_phase(tsTrain) fits model(s) using TSData.train and a
+    validation split from training data; test_phase(tsData) computes and
+    stores scores from TSData.test; anomaly_score() returns a one-dimensional
+    numpy array of test-time scores. TSData.valid is itself split from the
+    training source when configured; upstream instead uses validation_split
+    after shuffling training windows, which should be preserved for parity.
+  schema: >-
+    naive is per-series training and test; mts is per multivariate series
+    training and test. No shared-model pooling or zero-shot support is
+    established. Exclude test labels from fitting, validation and scoring;
+    evaluation owns labels, thresholds and metrics.
+  evidence:
+    - 'EasyTSAD/Methods/__init__.py:20'
+    - 'EasyTSAD/Methods/__init__.py:60'
+    - 'EasyTSAD/DataFactory/TSData.py:23'
+    - 'EasyTSAD/DataFactory/TSData.py:94'
+align:
+  inputs: >-
+    For UTS convert [T] to [T,1]. For MTS preserve [T,C], infer C from
+    training shape, require the same C for validation and test, and for
+    each target c form [T,C] by moving c to column 0 while keeping all other
+    channels in a stable order. Fit one independent official model per c;
+    all C channels stay together in every model input. No text is required.
+  scaling: >-
+    Honor preprocessed numeric arrays; if normalization is selected, fit each
+    feature's scaling parameters on the training split only and reuse them
+    unchanged for validation and test. Do not use TSData's flattening scalar
+    helpers for MTS. Training-only scaling differs from the published dataset's
+    test-extrema scaling; do not reproduce that leakage.
+  validation: >-
+    Use upstream validation_split and early stopping on shuffled training
+    windows, never test. TSData.valid can be used for additional validation
+    only if it comes from the training split and without replacing the
+    official fitting procedure.
+  temporal_alignment: >-
+    Let L=l_s, P=n_predictions and N=T-L-P. For test window i in
+    0..N-1, X uses test[i:i+L], y[i,0] is test[i+L], and the
+    corresponding e_s[i] maps to test timestamp i+L. Reproduce official
+    within-batch first forecast aggregation, EWMA span int(batch_size *
+    window_size * smoothing_perc), and initial error replacement. For each
+    channel fill indices [0,L) with zero, assign e_s to [L,L+N), and fill
+    the last P indices [L+N,T) with the final finite e_s value. This explicit
+    boundary extension is an adapter policy, not an upstream prediction;
+    it keeps every test timestamp and does not invent a forecast. Reject
+    streams with N<=0 or too short for the upstream batch_predict behavior
+    instead of silently returning fabricated scores. Guard against invalid
+    EWMA span and non-finite inputs/scores with a clear error.
+  channel_aggregation: >-
+    Reduce the aligned per-channel smoothed absolute errors by arithmetic
+    mean at each timestamp to obtain a finite [T] anomaly score. This is an
+    adapter-level reduction; upstream reports channels separately and does
+    not prescribe a multichannel aggregate. Larger means more anomalous.
+  evaluation: >-
+    Feed continuous e_s rather than sequence-level anom_scores to EasyTSAD;
+    keep thresholding and metric computation in the existing evaluator. The
+    upstream initial EWMA replacement uses future errors and so is offline.
+evaluation:
+  mts_hparams: {}
+evidence:
+  paper:
+    - 'EasyTSAD/Methods/telemanom/paper/paper.md:102 (page 3: independent channel models and multivariate inputs)'
+    - 'EasyTSAD/Methods/telemanom/paper/paper.md:125 (page 4: absolute errors, EWMA and sequence scores)'
+  source:
+    - 'EasyTSAD/Methods/telemanom/upstream/telemanom/channel.py:54'
+    - 'EasyTSAD/Methods/telemanom/upstream/telemanom/modeling.py:125'
+    - 'EasyTSAD/Methods/telemanom/upstream/telemanom/modeling.py:155'
+    - 'EasyTSAD/Methods/telemanom/upstream/telemanom/errors.py:47'
+    - 'EasyTSAD/Methods/telemanom/upstream/telemanom/errors.py:162'
+    - 'EasyTSAD/Methods/telemanom/upstream/config.yaml:24'
+  unresolved:
+    - 'Cross-channel mean and edge filling are necessary adapter conventions, not verified upstream evaluation behavior; MTS is conditional on implementing and validating these conventions.'
+    - 'Upstream README reports test-set scaling; training-only normalization is a deliberate difference. Exact input scaling for other numeric datasets is not established.'
+    - 'Paper page 3 describes one-step forecasts, whereas released config uses n_predictions=10; preserve the released code/config.'
+    - 'The channel-specific C-2 initial-error exception relies on identity; preserve it only when the actual upstream channel identity is available, otherwise use the normal branch.'
+    - 'No dataset-specific MTS hyperparameters are provided by the official source; evaluation.mts_hparams remains empty pending controller selection.'

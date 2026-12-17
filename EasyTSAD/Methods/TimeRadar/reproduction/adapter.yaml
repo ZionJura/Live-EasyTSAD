@@ -1,0 +1,144 @@
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [UTS, MTS]
+  schemas: [naive, mts, zero_shot, zero_shot_cross_ds]
+  reason: >-
+    The official loader accepts one numeric univariate or multivariate series; the
+    model applies channel independence and averages channel scores, so both UTS and
+    MTS are supported. Naive per-series inference and pretrained zero-shot inference
+    are established. The paper and Monash pretraining path establish cross-dataset
+    zero-shot use; pooled all-in-one training is not established.
+  compute_device: auto
+  required_modalities: [numeric]
+source:
+  entrypoint: EasyTSAD/Methods/TimeRadar/upstream/run.py
+  experiment_entrypoint: EasyTSAD/Methods/TimeRadar/upstream/exp/exp_anomaly_detection_timeradar.py
+  callable: >-
+    Exp_Anomaly_Detection_TimeRadar(args) builds models.TimeRadar.Model(args).
+    Model.forward(x, norm=args.norm, mask_mode=args.mask_mode, copies=args.copies)
+    accepts x with shape [B, seq_len, C] and returns (representation,
+    reconstructed_copies), where reconstructed_copies has shape
+    [copies, B, seq_len, C]. Model.cal_anomaly_score(batch_x,
+    batch_out_copies, anomaly_criterion=MSELoss(), L=args.L) returns [B, seq_len].
+  fit_entrypoint: >-
+    run.py selects Exp_Anomaly_Detection_TimeRadar and, when training is enabled,
+    calls exp.train(); the experiment trains on window batches, validates, and
+    restores the minimum validation-loss checkpoint. Zero-shot evaluation disables
+    training and evaluates the initialized/pretrained TimeRadar model. The official
+    pretrained checkpoint is under upstream/TimeRadar/model.safetensors and the
+    Monash checkpoint path is selected by the training/evaluation setting.
+  test_entrypoint: >-
+    exp.test(setting, test=1 or 0) loads test and init loaders, runs model.eval()
+    under torch.no_grad(), computes scores for each test window, flattens them to a
+    one-dimensional array, and passes labels and scores to the upstream Evaluator.
+  inputs: >-
+    Numeric float32 windows [B, W, C], with W=args.seq_len (official scripts use
+    W=100), C=1 for UTS or the retained numeric channel count for MTS. Labels are
+    carried by the loader only for evaluation and are not used by model.forward or
+    cal_anomaly_score during inference.
+  preprocessing: >-
+    TrainSegLoader reads the official CSV layout, removes configured discrete
+    channels for MSL, SMAP, and SWAT, fits sklearn StandardScaler on train_data,
+    transforms train and test with that scaler, then uses an 80 percent training
+    segment and a 20 percent validation segment. Model.forward optionally applies
+    per-window instance normalization when norm=1. The adapter must not apply both
+    TSData normalization and the loader normalization.
+  scores: >-
+    With the official default L=1, cal_anomaly_score computes the variance across
+    masked reconstruction copies, averages over channels, and returns one
+    nonnegative score for each timepoint in every window; larger means more
+    anomalous. For L other than 1 it blends that copy-variance score with the mean
+    channel reconstruction MSE as L*variance + (1-L)*MSE. The official test code
+    flattens [number_of_windows, W] to one vector and leaves thresholding and
+    metrics to its Evaluator.
+target:
+  class: TimeRadar extends EasyTSAD.Methods.BaseMethod
+  methods: >-
+    Implement train_valid_phase(tsTrain: TSData), test_phase(tsData: TSData), and
+    anomaly_score() -> numpy.ndarray. train_valid_phase may fit or load the official
+    TimeRadar model; test_phase must set evaluation mode and store timepoint scores;
+    anomaly_score returns a one-dimensional array. Do not implement
+    train_valid_phase_all_in_one unless a separate pooled protocol is added.
+  supported_training: >-
+    A TSData contains numeric train, valid, and test arrays and corresponding labels.
+    Accept [T] UTS by reshaping it to [T, 1], and accept [T, C] MTS without forcing
+    C=1. Preserve channel order and count between train, valid, and test. The
+    naive schema uses one TSData per series; zero_shot uses the official pretrained
+    weights without fitting on the target series; zero_shot_cross_ds uses weights
+    pretrained on Monash_ADD and evaluates a different target dataset.
+  call_return: >-
+    Keep labels unchanged. The adapter's test_phase produces scores only;
+    thresholding, label handling, and metric computation remain in the existing
+    EasyTSAD evaluator.
+align:
+  arrays: >-
+    Convert TSData train, valid, and test from [T] to [T,1] for UTS and retain [T,C]
+    for MTS. Form contiguous windows x[t:t+W] with float32 dtype and model input
+    shape [B,W,C]. Use the same W, patch_len, mask_mode, copies, norm, and L as the
+    selected official configuration. Keep channel independence inside TimeRadar;
+    do not concatenate channels into time or emit one score per channel.
+  normalization: >-
+    Fit one StandardScaler per numeric channel on tsTrain.train only and reuse it
+    for validation and test, or use already prepared TSData values with exactly one
+    known normalization. This train-only scope is the EasyTSAD adaptation. The
+    official TrainSegLoader fits on its complete source train_data before its 80/20
+    train/validation split, while the official model's norm=1 then additionally
+    normalizes each individual window and denormalizes reconstruction outputs.
+  windowing: >-
+    Use W=args.seq_len and stride 1 for the timepoint adapter. A complete window
+    ending at test position t is test[t-W+1:t+1], for t=W-1,...,T-1. Its model
+    output is [W] and the value at local index j is assigned to global position
+    t-W+1+j; with stride 1, overlapping windows provide multiple values for most
+    positions, so aggregate them by arithmetic mean over all covering windows.
+    This preserves one scalar per timestamp and averages only temporal overlap;
+    channel aggregation is already performed by cal_anomaly_score.
+  timestamps_and_length: >-
+    Return exactly T scores. Positions 0,...,W-2 have no complete trailing window
+    and are the initial positions omitted by causal windowing; assign each the
+    first available window's local scores at the corresponding early positions
+    (equivalently, use the first window [0:W] as the boundary fill). For positions
+    W-1,...,T-1, assign and average all covering window-local scores. If T<W,
+    report an explicit insufficient-length error rather than fabricate a window.
+    The upstream scripts commonly use stride=W, flattening complete nonoverlapping
+    windows; that protocol can omit a trailing remainder and is therefore adapted
+    here to EasyTSAD's required length-T timepoint output.
+  direction: >-
+    Larger scores are more anomalous. Do not negate or threshold scores. With the
+    official L=1 setting, score is copy variance averaged over channels; with other
+    L values preserve the exact weighted expression in cal_anomaly_score.
+  evaluator: Keep threshold selection and metric computation in the existing EasyTSAD evaluator.
+evidence:
+  paths:
+    - 'EasyTSAD/Methods/TimeRadar/upstream/run.py:16-59'
+    - 'EasyTSAD/Methods/TimeRadar/upstream/exp/exp_anomaly_detection_timeradar.py:19-44, 68-70, 385-454'
+    - 'EasyTSAD/Methods/TimeRadar/upstream/models/TimeRadar.py:47-68, 101-129'
+    - 'EasyTSAD/Methods/TimeRadar/upstream/data_provider/data_factory.py:6-29, 48-85, 109-115'
+    - 'EasyTSAD/Methods/TimeRadar/upstream/data_provider/data_loader.py:13-23, 28-112, 117-140'
+    - 'EasyTSAD/Methods/TimeRadar/upstream/scripts/anomaly_detection/SMD.sh:12-48'
+    - 'EasyTSAD/Methods/TimeRadar/upstream/README.md:18-22, 62-74'
+    - 'EasyTSAD/Methods/TimeRadar/paper/paper.md:175-190, 196-209, 479-481 (PDF pages 3-4 and 9)'
+    - 'EasyTSAD/Methods/__init__.py:20-37, 42-55, 60-117'
+    - 'EasyTSAD/DataFactory/TSData.py:23-49, 52-110, 112-140'
+  unresolved_differences:
+    - >-
+      EasyTSAD has no existing TimeRadar method class; the target class and its
+      executable model loading/training adapter remain to be implemented by the
+      implementation worker.
+    - >-
+      Official inference uses stride supplied by each script (often W=100), then
+      flattens window scores and labels; it does not define overlap aggregation,
+      prefix scores, or a length-T projection. The stride-1 overlap mean and the
+      first-window boundary fill above are adapter conventions required by the
+      EasyTSAD timepoint interface.
+    - >-
+      The official loader's StandardScaler is fit before its internal 80/20 split,
+      whereas the adapter fits on TSData.train only to avoid using validation data.
+    - >-
+      The official run path defaults to use_gpu=True and its multi-GPU branch uses
+      CUDA, but Exp_Basic also has an explicit CPU path when use_gpu=False; the
+      adapter should select the available device without changing model behavior.
+    - >-
+      The upstream test path's init scores are collected for SPOT-related setup but
+      are not used in the shown evaluator call; EasyTSAD should pass only timepoint
+      anomaly scores to its existing evaluator.

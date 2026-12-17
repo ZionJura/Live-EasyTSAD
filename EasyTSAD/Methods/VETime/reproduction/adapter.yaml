@@ -1,0 +1,88 @@
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [UTS, MTS]
+  schemas: [zero_shot, zero_shot_cross_ds]
+  reason: >-
+    The pretrained detector scores unseen numeric univariate and multivariate series
+    without target-specific training. The official source training requires labeled
+    anomalies and normal reference series, so unsupervised naive, mts and all-in-one
+    fitting is not established. Zero-shot cross-dataset use depends on checkpoint provenance.
+  compute_device: auto
+  required_modalities: [numeric]
+source:
+  test_entrypoint: 'EasyTSAD/Methods/VETime/upstream/Test_TSB.py:86-134,136-203,349-391: dataloader_TSB(data, labels, data_setting, patch_size); TSB_test(model, args_test, data_setting=DATA_INIT_SETTING, device="cuda:0", dataset_setting=PASS_LIST, for_m=False).'
+  model_signature: 'EasyTSAD/Methods/VETime/upstream/model/VETime.py:14-17,52-80: VETIME(config_v, vision_model, config_t, ts_model, model_name=None, **kwargs); forward(hidden_states, time_series, att_mask=None, init_img_size=None, labels=None).'
+  fit_entrypoint: >-
+    EasyTSAD/Methods/VETime/upstream/train.py:30-70,90-132: main(args) trains on
+    AnomalyDataset pickle samples containing time_series (L,C), normal_time_series,
+    labels and metadata. It is supervised source pretraining rather than unlabeled
+    target fitting. Batch collation normalizes numeric inputs.
+  input: >-
+    Test takes numeric data (L,C), benchmark point labels (L,), and constructs the
+    image from the numeric data. It uses per-channel mean and standard deviation of
+    the full test input, then right pads to P=ceil(L/patch_size)*patch_size. Inputs
+    include time_series (1,P,C), attention mask (1,P), image (1,3,C,P), period and
+    padding values. Test labels are used for an ignored supervised loss, not logits.
+  output: >-
+    Model returns point embeddings (B,P,C,d_proj); anomaly_head returns logits
+    (B,P,C,2), averaged over C. Softmax class 1 gives (B,P), higher is more anomalous.
+    The official test saves padding without trimming.
+  device_and_weights: >-
+    CLI defaults to cuda:0 but accepts another device and moves model and tensors;
+    Accelerator chooses the training device. CPU and CUDA are supported paths, subject
+    to dependencies. Test loads a VETime checkpoint and the vision constructor loads
+    a separate backbone checkpoint; external checkpoint availability is unverified.
+target:
+  class: 'EasyTSAD/Methods/VETime/VETime.py: implement VETime inheriting BaseMethod.'
+  interface: >-
+    train_valid_phase(tsTrain), and train_valid_phase_all_in_one(tsTrains) if required
+    for the chosen transfer schema, initialize the pretrained model without fitting
+    target data. test_phase(tsData) scores tsData.test; anomaly_score() returns the
+    stored one-dimensional NumPy array. All-in-one receives a dictionary of data
+    objects. TSData and MTSData provide train, valid, test and corresponding labels.
+    Do not use test labels to calculate scores.
+  training_schema: >-
+    The detector supports zero-shot application of pretrained weights; source-domain
+    training is supervised and is not automatically equivalent to EasyTSAD unsupervised
+    training. Schema selection and source/target checkpoint provenance are controller decisions.
+align:
+  arrays: >-
+    Convert test values to float (L,C), adding C=1 for UTS and preserving all MTS
+    channels. Normalize each channel with mean and population standard deviation of
+    the complete test segment, denominator std+1e-8. Do not additionally apply
+    train-fitted scaling when reproducing this path. This normalization is transductive
+    and noncausal.
+  image: >-
+    Call ts2image_Test on normalized data with model patch_size; retain its per-channel
+    conversion, period calculation, gamma processing and (3,C,P) output. Fold each
+    chunk with vit_encoder.fold_image and the same period and image padding values,
+    using img_size=224 and T_sqrt=false. Set the official random seeds. Image unfolding
+    and temporal alignment occur inside the model.
+  temporal_alignment: >-
+    Right-pad the numeric time axis with zero to P, marking only indices below L
+    valid in the attention mask. If L exceeds MAX_L, use split_data with a dummy
+    shape-compatible label tensor to obtain balanced, contiguous, patch-aligned,
+    non-overlapping chunks; fold and score chunks in order. The vision default MAX_L
+    is 5000. Concatenate logits over time. Apply anomaly_head to local_embeddings1,
+    average its two logits over C, apply softmax and select class 1. Trim to first L
+    entries and return shape (L,), retaining shape even for L=1. Score[t] maps to
+    test[t] for every t from 0 to L-1. There is no initial window omission or overlap
+    aggregation; discard only right-padding positions L through P-1.
+  evaluator: 'Keep thresholding and metrics in the existing evaluator; do not alter labels.'
+evidence:
+  paths:
+    - 'EasyTSAD/Methods/VETime/upstream/Test_TSB.py:81-134,161-203,349-391: preprocessing, inference, scoring, device and checkpoint.'
+    - 'EasyTSAD/Methods/VETime/upstream/model/VETime.py:52-80,88-143: point embeddings and splitting.'
+    - 'EasyTSAD/Methods/VETime/upstream/model/TS_encoder/ts_model.py:42-48,124-144: binary head, feature-mean logits, label-dependent loss.'
+    - 'EasyTSAD/Methods/VETime/upstream/dataset/pre_image.py:22-80,83-250: image conversion and period.'
+    - 'EasyTSAD/Methods/VETime/upstream/model/Vision_encoder/V_encoder.py:17-33,54-126: vision checkpoint and image folding/unfolding.'
+    - 'EasyTSAD/Methods/VETime/upstream/dataset/dataloader.py:22-35,173-223; EasyTSAD/Methods/VETime/upstream/train.py:30-70,90-132: source training inputs.'
+    - 'EasyTSAD/Methods/__init__.py:20-37,60-117; EasyTSAD/DataFactory/TSData.py:23-50,70-79; EasyTSAD/DataFactory/MTSData.py:19-46,66-75: target interface and arrays.'
+    - 'EasyTSAD/Methods/VETime/paper/paper.md:33-38,264-284,2255-2262: paper pages 1, 4 and 14, zero-shot TSAD and multivariate support.'
+    - 'EasyTSAD/Methods/VETime/upstream/README.md:71-91; EasyTSAD/Methods/VETime/upstream/train.py:30-38: datasets, checkpoints and device selection.'
+  unresolved:
+    - 'Official inference saves padded positions and calculates an unused loss with true labels. Trimming and bypassing loss preserve useful logits while meeting the evaluator contract.'
+    - 'Paper page 14 specifies greatest common divisor of channel periods; released preprocessing uses maximum. Preserve the released execution path.'
+    - 'External checkpoints, their compatibility, provenance and unseen target coverage have not been verified.'
+    - 'Very short or degenerate inputs and multivariate checkpoint behavior have not been executed or validated. No experiments were launched.'

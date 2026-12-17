@@ -1,0 +1,75 @@
+{
+  "schema_version": 1,
+  "run_id": "20261112T105356Z",
+  "experiment": "harness_AutoTSAD_eval",
+  "method": "AutoTSAD",
+  "schema": "naive",
+  "dataset_type": "UTS",
+  "dataset": "NAB",
+  "status": "failed",
+  "started_at": "2026-11-12T10:55:14Z",
+  "finished_at": "2026-11-12T10:57:22Z",
+  "duration_s": 109.19,
+  "config_hash": "d69208b258f2b6c9",
+  "config": {
+    "method": "AutoTSAD",
+    "schema": "naive",
+    "dataset_type": "UTS",
+    "dataset": "NAB",
+    "curves": null,
+    "data_params": {
+      "preprocess": "raw",
+      "diff_order": 0
+    },
+    "hparams": {
+      "seed": 1,
+      "n_jobs": 1
+    },
+    "evals": [
+      "point_f1",
+      "event_f1",
+      "auprc"
+    ],
+    "margins": [
+      0,
+      0
+    ],
+    "seed": 2026,
+    "train_proportion": 1,
+    "valid_proportion": 0.2,
+    "transfer": null
+  },
+  "git": {
+    "commit": "686dc86eaf73e026a3bb9068283c2829a81f7abe",
+    "branch": "main",
+    "dirty": true
+  },
+  "env": {
+    "name": "autotsad",
+    "python": "3.9.25",
+    "uv_lock_sha256": "03681781ea933602421c8c739efaade2e12db245235f2ae733a522e0d46577ea",
+    "packages": {
+      "easytsad": "0.3.0.2",
+      "numpy": "1.23.5",
+      "scipy": "1.13.1",
+      "scikit-learn": "1.2.0",
+      "pandas": "1.5.3",
+      "stumpy": "1.13.0"
+    },
+    "host": "sp-1",
+    "cuda_visible_devices": "0"
+  },
+  "command": [
+    "/home/v-zzr25/workplace/Live-EasyTSAD/LiveLeaderBoard/pipeline/run.py",
+    "--spec",
+    "/home/v-zzr25/workplace/Live-EasyTSAD/EasyTSAD/Harness/tasks/AutoTSAD/runs/eval.toml",
+    "--method",
+    "AutoTSAD",
+    "--run-id",
+    "20261112T105356Z",
+    "--datasets",
+    "NAB",
+    "--force"
+  ],
+  "error": "ValueError: Found array with 0 sample(s) (shape=(0, 1)) while a minimum of 1 is required by MinMaxScaler.\nTraceback (most recent call last):\n  File \"/home/v-zzr25/workplace/Live-EasyTSAD/LiveLeaderBoard/pipeline/run.py\", line 270, in run_one\n    exp.do_exp(tsDatas=exp.load_data(), hparams=hparams)\n  File \"/home/v-zzr25/workplace/Live-EasyTSAD/EasyTSAD/TrainingSchema/Naive.py\", line 60, in do_exp\n    method.test_phase(curve)\n  File \"/home/v-zzr25/workplace/Live-EasyTSAD/EasyTSAD/Methods/AutoTSAD/AutoTSAD.py\", line 71, in test_phase\n    self.__anomaly_score = autotsad(\n  File \"/home/v-zzr25/workplace/Live-EasyTSAD/EasyTSAD/Methods/AutoTSAD/autotsad/system/main.py\", line 67, in autotsad\n    train_collection = generate_training_data(testdataset, use_gt_for_cleaning=use_gt_for_cleaning)\n  File \"/home/v-zzr25/workplace/Live-EasyTSAD/EasyTSAD/Methods/AutoTSAD/autotsad/system/data_gen/main.py\", line 202, in main\n    train_collection = generate_base_ts_collection(testdataset)\n  File \"/home/v-zzr25/workplace/Live-EasyTSAD/EasyTSAD/Methods/AutoTSAD/autotsad/system/data_gen/main.py\", line 99, in generate_base_ts_collection\n    filter_similar_timeseries(train_collection)\n  File \"/home/v-zzr25/workplace/Live-EasyTSAD/EasyTSAD/Methods/AutoTSAD/autotsad/system/data_gen/pruning.py\", line 84, in filter_similar_timeseries\n    data = MinMaxScaler().fit_transform(data.T).T  # FIXME: shouldn't we rather use StandardScaler?\n  File \"/home/v-zzr25/workplace/Live-EasyTSAD/envs/autotsad/venv/lib/python3.9/site-packages/sklearn/utils/_set_output.py\", line 142, in wrapped\n    data_to_wrap = f(self, X, *args, **kwargs)\n  File \"/home/v-zzr25/workplace/Live-EasyTSAD/envs/autotsad/venv/lib/python3.9/site-packages/sklearn/utils/_set_output.py\", line 142, in wrapped\n    data_to_wrap = f(self, X, *args, **kwargs)\n  File \"/home/v-zzr25/workplace/Live-EasyTSAD/envs/autotsad/venv/lib/python3.9/site-packages/sklearn/base.py\", line 848, in fit_transform\n    return self.fit(X, **fit_params).transform(X)\n  File \"/home/v-zzr25/workplace/Live-EasyTSAD/envs/autotsad/venv/lib/python3.9/site-packages/sklearn/preprocessing/_data.py\", line 427, in fit\n    return self.partial_fit(X, y)\n  File \"/home/v-zzr25/workplace/Live-EasyTSAD/envs/autotsad/venv/lib/python3.9/site-packages/sklearn/preprocessing/_data.py\", line 466, in partial_fit\n    X = self._validate_data(\n  File \"/home/v-zzr25/workplace/Live-EasyTSAD/envs/autotsad/venv/lib/python3.9/site-packages/sklearn/base.py\", line 535, in _validate_data\n    X = check_array(X, input_name=\"X\", **check_params)\n  File \"/home/v-zzr25/workplace/Live-EasyTSAD/envs/autotsad/venv/lib/python3.9/site-packages/sklearn/utils/validation.py\", line 929, in check_array\n    raise ValueError(\nValueError: Found array with 0 sample(s) (shape=(0, 1)) while a minimum of 1 is required by MinMaxScaler.\n"
+}

@@ -1,0 +1,109 @@
+source:
+  official_entrypoint:
+    path: EasyTSAD/Methods/PaAno/upstream/main.py
+    class: AnomalyDetection
+    signatures:
+      constructor: "AnomalyDetection(data_dir, output_dir=None, patch_size=64, num_iters=None, lr=1e-4, batch_size=512, random_seed=2000, device=None, see_loss=False, use_revin=False)"
+      run: "run()"
+    behavior: "run() loads one CSV split into train and test, normalizes from train statistics when use_revin is false, trains PatchEncoder on normal train patches, builds a memory bank, scores full train+test patches, and distributes patch scores to points."
+  data_contract:
+    input: "Numeric time series shaped (T,) for UTS or (T,C) for MTS; the patch pipeline converts each patch to model input (batch,C,patch_size)."
+    train_input: "train_data only; stride-1 patches of length patch_size."
+    test_input: "full_data = concatenate(train_data, test_data), so test windows have train-prefix context."
+    preprocessing: "With default use_revin=false, per-channel mean and standard deviation are computed on train_data and applied to both train and test; zero standard deviations become 1e-8. With use_revin=true, external z-normalization is skipped and PatchEncoder applies RevIN per patch."
+    model: "PatchEncoder(in_channels=C) is a 1D CNN. Its embedding output is (number_of_patches, 64)."
+    memory_bank: "create_memory_bank embeds train patches and, with num_cores=0.1, reduces them with MiniBatchKMeans (bounded to at least min(500, n-1) effective cores where possible)."
+    score: "calculate_anomaly_scores normalizes query and memory embeddings, takes the largest top_k=3 cosine similarities, converts them to distances 1-similarity, and averages the three distances. Output is one nonnegative scalar per full-data patch."
+    output_shape: "distribute_patch_scores_to_points returns float32 scores shaped (len(train)+len(test),), including one score for every point."
+
+target:
+  method_class: "EasyTSAD.Methods.PaAno.PaAno (adapter implementation target)"
+  base_contract:
+    path: EasyTSAD/Methods/__init__.py
+    train_valid_phase: "train_valid_phase(self, tsTrain: TSData); fit the encoder and memory bank from the supplied normal training series."
+    test_phase: "test_phase(self, tsData: TSData); score the supplied test series with training context and retain scores at test timestamps."
+    anomaly_score: "anomaly_score(self) -> np.ndarray; return one timepoint anomaly score per test point for evaluator consumption."
+  tsdata_contract:
+    path: EasyTSAD/DataFactory/TSData.py
+    fields: "TSData.train, TSData.valid, TSData.test are numpy arrays; labels remain owned by the evaluator."
+    supported_training_schema: "single-series train_valid_phase using TSData; validation is optional and is not used by the official source."
+  adapter_call_return: "fit receives TSData training values; test receives TSData and returns/stores a 1D score array of length len(tsData.test). Do not threshold or compute metrics in the adapter."
+
+align:
+  arrays:
+    training: "Use tsTrain.train as the normal reference sequence. If the framework supplies a validation split, do not use it for fitting unless the selected execution plan explicitly merges it into normal training."
+    scoring_context: "Construct context = concatenate(tsData.train, tsData.test) for independent test scoring, matching official full_data = train_data + test_data. Use the same channel count and column order in train and test."
+    dimensions: "Accept UTS (T,) or MTS (T,C); internally canonicalize UTS to (T,1), create patches as (Npatch,patch_size,C), then transpose to (Npatch,C,patch_size). Never collapse MTS to one channel; the official model infers C from a training batch."
+  windowing:
+    patch_size: "L=64 by default; stride s=1. For a sequence of length N, patch starts are 0..N-L and there are max(N-L+1,0) patches."
+    initial_positions: "The source creates no patch score for a window start before 0. After distribute_patch_scores_to_points, point 0 receives the score of patch start 0, so no initial test timestamp is omitted. The adapter must retain train context so the first test timestamp is scored with windows that begin in the train prefix."
+    point_mapping: "For point t in context coordinates, sum scores of all patches with starts i satisfying max(0,t-L+1) <= i <= min(t,N-L), and divide by the number of such patches. This is exactly the full convolution sums/counts implementation in evaluation.py; points near the tail use all valid covering patches."
+    test_slice: "After point distribution over context length len(train)+len(test), return positions [len(train):len(train)+len(test)] in original test order. Thus test index j maps to context point len(train)+j."
+  normalization:
+    scope: "Fit mean and standard deviation on training points only, independently per channel; replace zero std with 1e-8; transform train and test/context with those statistics."
+    revin: "If preserving the official use_revin option, skip external z-normalization and apply RevIN inside PatchEncoder to each patch; default source behavior is use_revin=false."
+  score_semantics:
+    direction: "Higher score means more anomalous: it is mean top-3 cosine distance from the query patch embedding to the normal memory bank."
+    aggregation: "Aggregate overlapping patch scores by uniform point coverage; do not aggregate channels separately after embedding because the model embeds all channels jointly."
+    output: "Return a finite 1D float array exactly as long as tsData.test; threshold selection and metric computation remain in the existing evaluator."
+  unsupported_or_unresolved:
+    - "The official script processes each CSV independently and has no train_valid_phase_all_in_one or cross-dataset memory-bank path; all_in_one, zero_shot, and zero_shot_cross_ds are not established as supported."
+    - "The official script's period/ACF value is used only by its own metric reporting and is not part of anomaly score generation; the EasyTSAD evaluator owns metrics."
+    - "The source defaults num_iters=None in the constructor but its CLI supplies 200; the adapter should take the repository hyperparameter artifact/controller-selected value rather than infer a new value here."
+
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types:
+    - UTS
+    - MTS
+  schemas:
+    - naive
+    - mts
+  reason: "Official code trains on one normal time series and supports one or multiple channels through in_channels=C; its run path does not implement all-in-one or cross-dataset training."
+  compute_device: auto
+  compute_device_evidence: "EasyTSAD/Methods/PaAno/upstream/main.py:31 selects cuda when torch.cuda.is_available() and cpu otherwise; model and tensors are moved to self.device, so both paths are supported."
+
+evidence:
+  repository:
+    - path: EasyTSAD/Methods/PaAno/upstream/main.py
+      lines: "21-31"
+      supports: "Entrypoint signature and automatic cuda/cpu device selection."
+    - path: EasyTSAD/Methods/PaAno/upstream/main.py
+      lines: "66-85"
+      supports: "Train/test loading, train-only normalization, and preservation of all channels for model input."
+    - path: EasyTSAD/Methods/PaAno/upstream/main.py
+      lines: "90-125"
+      supports: "Patch loaders, channel inference, train-only training, memory bank, full-sequence scoring, and point distribution."
+    - path: EasyTSAD/Methods/PaAno/upstream/utils/data_preprocess.py
+      lines: "62-75"
+      supports: "Patch tensor shapes and UTS/MTS channel transpose."
+    - path: EasyTSAD/Methods/PaAno/upstream/utils/data_preprocess.py
+      lines: "100-133"
+      supports: "Stride-1 patch starts and train/test loader construction."
+    - path: EasyTSAD/Methods/PaAno/upstream/utils/evaluation.py
+      lines: "7-32"
+      supports: "Top-3 cosine-distance anomaly scores and score direction."
+    - path: EasyTSAD/Methods/PaAno/upstream/utils/evaluation.py
+      lines: "35-50"
+      supports: "Uniform convolution-based patch-to-point alignment and output length."
+    - path: EasyTSAD/Methods/PaAno/upstream/utils/utils.py
+      lines: "12-68"
+      supports: "Normal training memory bank and KMeans core reduction."
+    - path: EasyTSAD/Methods/PaAno/upstream/model.py
+      lines: "7-69"
+      supports: "Multichannel PatchEncoder and 64-dimensional embedding."
+    - path: EasyTSAD/Methods/__init__.py
+      lines: "48-117"
+      supports: "BaseMethod train_valid_phase, test_phase, and anomaly_score interfaces."
+    - path: EasyTSAD/DataFactory/TSData.py
+      lines: "22-49"
+      supports: "TSData train/valid/test arrays and label ownership."
+  paper:
+    - path: EasyTSAD/Methods/PaAno/paper/paper.md
+      lines: "16-16"
+      supports: "Patch representation learning, train-normal memory comparison, time-step scoring, and UTS/MTS scope."
+    - path: EasyTSAD/Methods/PaAno/paper/paper.md
+      lines: "119-127"
+      supports: "Method description and stated univariate/multivariate anomaly-detection task."
+  unresolved: "No official EasyTSAD adapter class exists in the assigned method directory, so the target class name is an implementation target. The source does not define a validation or all-in-one protocol; those capabilities remain unsupported until an execution plan explicitly adds compatible behavior."

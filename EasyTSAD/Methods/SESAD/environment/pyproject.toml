@@ -1,0 +1,25 @@
+[project]
+name = "easytsad-sesad"
+version = "0.1.0"
+description = "Locked runtime proposal for the SESAD EasyTSAD method"
+requires-python = ">=3.9,<3.12"
+dependencies = [
+    "toml>=0.10.2",
+    "numpy>=1.21,<2.0",
+    "matplotlib>=3.5",
+    "tqdm>=4.60",
+    "scikit-learn>=0.23",
+    "pandas>=1.3",
+    "statsmodels",
+    "scipy>=1.7",
+    "tensorflow==2.15.1",
+    "torch==2.5.1+cu121",
+    "keras==2.15.0",
+    "cryptography>=42,<45",
+]
+
+[tool.uv]
+environments = ["sys_platform == 'linux' and platform_machine == 'x86_64' and python_version == '3.11'"]
+
+[tool.uv.sources]
+torch = { path = "/workspace/easytsad-orchestrator/agents/zzr2-gpu/cuda121-torch-cp311-staging/torch-2.5.1+cu121-cp311-cp311-linux_x86_64.whl" }

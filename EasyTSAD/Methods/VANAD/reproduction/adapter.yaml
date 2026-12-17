@@ -1,0 +1,39 @@
+source:
+  entrypoint: "EasyTSAD/Methods/VANAD/upstream/main.py:84 invokes VANAD_sovler(args); zero-test calls test(), nf-train calls nf_train() then nf_test(), and nf-test calls nf_test()."
+  callables: "VANAD_sovler.__init__(config), nf_train(), nf_test(), test(); VANAD.forward(x, flag='train') returns (reconstruction, log_probability) with flow enabled. The solver test methods evaluate internally and return no score, so the adapter must extract their pre-threshold loss arrays."
+  input: "float32 windows [batch, seq_len, channels]; UTS is channels=1; MTS retains all channels. num_vars, n_sensor and flow input_size must match the channel count. Training labels are unused."
+  preprocessing: "StandardScaler is fitted per channel on the full available training sequence before data_ratio sampling; apply the same statistics to train and test. PSM additionally nan_to_num's inputs and trains on the first 70% of the sampled training sequence; TAB trains on the complete sampled training sequence. Dataset-specific split details differ. The model computes per-window per-channel mean and standard deviation and applies its own reconstruction modulation; preserve the upstream implementation exactly."
+  windows: "Training stride 10, testing stride seq_len, ordered, drop_last false; datasets only yield complete windows. PSM validation is the final 30% of sampled training data; TAB validation uses the first 5000 test samples, but nf_train never calls nf_vali."
+  scores: "nf_test uses lambda_rec * mean_channels((reconstruction-input)^2) - lambda_nf * log_prob, shape [batch, seq_len]. In test mode flow receives the original standardized input; flow log_prob is reshaped and averaged over its final dimension, already [batch, seq_len], not a single window scalar. zero-test uses only channel-mean squared reconstruction error. Larger is more anomalous."
+  compute_device: auto
+  device_detail: "Non-distributed solver selects cuda:0 if available otherwise CPU; distributed mode requires CUDA/NCCL."
+target:
+  method_class: "Implement VANAD as an EasyTSAD BaseMethod subclass."
+  calls: "train_valid_phase(tsTrain) consumes TSData.train and, where applicable, valid; test_phase(tsData) consumes TSData.test and stores raw scores; anomaly_score() returns a one-dimensional numpy array. TSData also carries labels and info, which must not be modified or used in model scoring."
+  training_schemas: "Single-series naive for UTS and mts for MTS, plus reconstruction-only zero-shot via the upstream zero-test path; cross-dataset transfer and all-in-one training are not established by the entrypoint. Zero-shot here still fits a per-channel scaler on target training data and does not use a trained flow."
+  evaluator: "Leave thresholding, labels and metric computation to the existing evaluator."
+align:
+  arrays: "Convert [T] to [T,1]; retain [T,C] for MTS with consistent channel order and count. Apply the training-fitted per-channel standardization once, then form [B,L,C] windows, with L=seq_len; do not use TSData's flattening scalar normalizer for MTS. Use the configured model and official MAE weights, image transformation, complementary masking, reconstruction modulation, flow and loss."
+  fitting: "Fit scaling on available raw train before subsampling; training windows use stride 10 and the dataset-specific training split. nf_train uses weighted reconstruction and negative log probability, saves the final epoch, and does not actually use its validation/early-stopping helper. Avoid fitting any scaler to test values."
+  timestamps: "For test length T and L, upstream emits floor(T/L) complete consecutive windows: window k starts k*L, and its element j maps to test index k*L+j, including all initial positions 0 through L-1. Flatten [window,L] in chronological order. It discards the last T mod L positions, not initial positions."
+  full_length_mapping: "To expose one score per test point without modifying labels, keep every official complete-window score, then, if r=T mod L is nonzero and T>=L, run one extra last complete window test[T-L:T] and use only its final r scores for indices T-r through T-1. This extension changes window context for the otherwise unscored tail and is not upstream evaluation behavior; document it in implementation. For T<L the official model has no full test window and no defined score: report the unsupported input rather than inventing padding or scores. Return length T where T>=L."
+  aggregation: "No overlap averaging for official full windows; select only previously uncovered tail values from the extra window. The reconstruction term averages over C; the flow model averages its final log-probability dimension; combine per timestamp with configured weights. No direction inversion."
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [UTS, MTS]
+  schemas: [naive, mts, zero_shot]
+  reason: "Official TAB loader selects uni_ts and multi_ts, flow accepts one or multiple input features, and the solver has supervised-free per-dataset training and a reconstruction-only zero-test branch. Transfer of a trained detector across datasets and multi-series pooled training are not implemented by the evidenced entrypoint."
+  compute_device: auto
+evidence:
+  references:
+    - "EasyTSAD/Methods/VANAD/upstream/main.py:31-38,84-92,130-161: distributed CUDA and mode dispatch; argparse CLI choices do not include nf-train/nf-test although YAML can set nf-train when the CLI mode is omitted."
+    - "EasyTSAD/Methods/VANAD/upstream/solver/vanad_sovler.py:53-86,90-122,125-179,181-223: device, fit and scoring, per-position scores and internal threshold."
+    - "EasyTSAD/Methods/VANAD/upstream/data_factory/data_loader.py:3-107: loader dispatch, train/test strides and no shuffle or dropped batches."
+    - "EasyTSAD/Methods/VANAD/upstream/data_factory/psm_dataset.py:17-29,54-71 and EasyTSAD/Methods/VANAD/upstream/data_factory/TAB_dataset.py:22-58,66-83: channel selection, scaler scope, dataset splits and full windows."
+    - "EasyTSAD/Methods/VANAD/upstream/data_factory/msl_dataset.py:16-29: MSL source specifically selects its first channel; do not generalize that dataset-specific choice to MTS."
+    - "EasyTSAD/Methods/VANAD/upstream/vanad/vanad_model.py:21-45 and EasyTSAD/Methods/VANAD/upstream/vanad/NormalizingFlow.py:9-34: channel dimensions, input for flow at test, log-probability shape and single-feature branch."
+    - "EasyTSAD/Methods/VANAD/upstream/vanad/rec_model.py:37-60,72-75,113-115,174-186,269-275: MAE checkpoint, window statistics and multivariate image."
+    - "EasyTSAD/Methods/__init__.py:20-37,60-71,83-117 and EasyTSAD/DataFactory/TSData.py:22-49,80-97: EasyTSAD contract."
+    - "EasyTSAD/Methods/VANAD/paper/paper.md:275-279 (page 5), 494-549 (page 6): train-only standardization, multivariate windows and per-timepoint combined scores."
+  unresolved: "Official solver uses dataset-specific normalization and train/validation partition choices, and its tail truncation conflicts with full-length score alignment; the proposed final-window extension requires controller acceptance. zero-test is reconstruction-only and fits the target scaler, so it is not equivalent to a trained-flow transfer setting. Upstream nf_train requires use_nf=true; missing pretrained checkpoint and dataset-specific config may impede execution. No training or runtime verification was performed."

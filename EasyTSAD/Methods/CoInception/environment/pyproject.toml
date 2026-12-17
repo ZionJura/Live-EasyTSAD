@@ -13,6 +13,7 @@ dependencies = [
   "statsmodels==0.13.5",
   "matplotlib>=3.5,<3.8",
   "toml>=0.10.2,<1",
+  "PyYAML>=6,<7",
 ]
 
 [tool.uv.sources]

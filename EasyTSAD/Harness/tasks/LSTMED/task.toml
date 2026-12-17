@@ -1,0 +1,17 @@
+method = "LSTMED"
+created_at = "2026-11-29T00:58:07+00:00"
+code_url = "https://github.com/decisionintelligence/TAB"
+env_hint = "tsad_lstmed_73332ddb"
+family = "深度学习"
+
+[paper]
+title = "Merlion: A Machine Learning Library for Time Series"
+authors = ["Aadyot Bhatnagar", "Paul Kassianik", "Chenghao Liu", "Tian Lan", "Wenzhuo Yang", "Rowan Cassius", "Doyen Sahoo", "Devansh Arpit", "Sri Subramanian", "Gerald Woo", "Amrita Saha", "Arun Kumar Jagota", "Gokulakrishnan Gopalakrishnan", "Manpreet Singh", "K C Krithika", "Sukumar Maddineni", "Daeki Cho", "Bo Zong", "Yingbo Zhou", "Caiming Xiong", "Silvio Savarese", "Steven Hoi", "Huan Wang"]
+year = 2021
+venue = "arXiv"
+arxiv_id = "2109.09265"
+url = "https://arxiv.org/abs/2109.09265"
+pdf_url = "https://arxiv.org/pdf/2109.09265v1"
+abstract = "We introduce Merlion, an open-source machine learning library for time series. It features a unified interface for many commonly used models and datasets for anomaly detection and forecasting on both univariate and multivariate time series, along with standard pre/post-processing layers. It has several modules to improve ease-of-use, including visualization, anomaly score calibration to improve interpetability, AutoML for hyperparameter tuning and model selection, and model ensembling. Merlion also provides a unique evaluation framework that simulates the live deployment and re-training of a model in production. This library aims to provide engineers and researchers a one-stop solution to rapidly develop models for their specific time series needs and benchmark them across multiple time series datasets. In this technical report, we highlight Merlion's architecture and major functionalities, and we report benchmark numbers across different baseline models and ensembles."
+code_urls = []
+source = "arxiv"

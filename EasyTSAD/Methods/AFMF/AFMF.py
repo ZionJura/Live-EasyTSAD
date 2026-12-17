@@ -149,7 +149,7 @@ class AFMF(BaseMethod):
                 for group in optimizer.param_groups:
                     group['lr'] *= 0.5
             elif schedule == 'type2':
-                rates = {2: 5e-5, 4: 1e-5, 6: 5e-6, 8: 1e-6, 10: 1e-7, 15: 1e-8, 20: 5e-8}
+                rates = {2: 5e-5, 4: 1e-5, 6: 5e-6, 8: 1e-6, 10: 5e-7, 15: 1e-7, 20: 5e-8}
                 if epoch in rates:
                     for group in optimizer.param_groups:
                         group['lr'] = rates[epoch]

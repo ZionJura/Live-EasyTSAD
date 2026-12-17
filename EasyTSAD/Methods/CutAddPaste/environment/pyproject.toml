@@ -3,16 +3,22 @@ name = "cutaddpaste-environment"
 version = "0.1.0"
 requires-python = ">=3.10,<3.11"
 dependencies = [
-  "torch==1.13.1",
   "numpy==1.23.5",
   "pandas==1.5.3",
-  "scipy==1.9.3",
-  "scikit-learn==1.1.3",
-  "matplotlib==3.5.1",
-  "tqdm==4.62.3",
+  "scipy>=1.9,<1.13",
+  "scikit-learn>=1.0,<1.4",
+  "matplotlib>=3.5,<3.9",
+  "torch>=2.0,<2.3",
   "salesforce-merlion==1.1.1",
-  "requests",
-  "openpyxl==3.0.10",
+  "tqdm>=4.60",
+  "requests>=2",
   "toml>=0.10.2",
-  "statsmodels==0.14.0",
+  "statsmodels>=0.13,<0.15",
+  "tsaug>=0.2.1",
+  "openpyxl>=3.0",
+  "pyyaml>=6.0,<7",
+  "setuptools<82",
 ]
+
+[tool.uv]
+package = false

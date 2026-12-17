@@ -9,7 +9,7 @@ import torch
 from torch.utils.data import DataLoader, TensorDataset
 
 from .. import BaseMethod
-from ...Runtime.Progress import report_progress
+from ...Runtime.Progress import progress_iter, report_progress
 
 
 def _upstream():
@@ -66,14 +66,12 @@ class CoAD(BaseMethod):
         loader = DataLoader(TensorDataset(torch.from_numpy(windows)), batch_size=2 * self.batch, shuffle=False)
         probabilities, reconstructions = [], []
         self.model.eval()
-        report_progress(step, unit="batch", completed=0, total=len(loader))
         with torch.no_grad():
-            for batch_index, (batch,) in enumerate(loader, 1):
+            for (batch,) in progress_iter(loader, step, unit="batch", total=len(loader), device=self.device):
                 batch = batch.to(self.device)
                 score, recon = self.model.predict(batch)
                 probabilities.append(score.cpu().numpy())
                 reconstructions.append(recon.cpu().numpy())
-                report_progress(step, unit="batch", completed=batch_index, total=len(loader))
         probability = converter.windows_to_sequence(np.concatenate(probabilities))
         reconstruction = converter.windows_to_sequence(np.concatenate(reconstructions))
         return probability[extra:], reconstruction[extra:]
@@ -94,8 +92,6 @@ class CoAD(BaseMethod):
         self.scale[self.scale == 0] = 1.0
         train = (raw - self.minimum) / self.scale
         report_progress("estimate_period")
-        # The official TSB-AD loader uses these two estimators; training-only data
-        # avoids using future observations to choose the window size.
         try:
             period = min(self.utils.find_length_rank(raw[:, 0], rank=1), self.utils.find_period(raw[:, 0]))
             period = int(period)
@@ -119,10 +115,10 @@ class CoAD(BaseMethod):
         scheduler = torch.optim.lr_scheduler.StepLR(optimizer, step_size=1, gamma=0.99)
         scaler = torch.cuda.amp.GradScaler(enabled=self.device.type == "cuda")
         epochs = int(self.params.get("epochs", 300))
-        report_progress("fit", unit="batch", completed=0, total=epochs * len(loader), epoch=1, epochs=epochs)
-        for epoch in range(epochs):
+        report_progress("fit call started", unit="epoch", completed=0, total=epochs, device=self.device, epoch=0, epochs=epochs)
+        for epoch in range(1, epochs + 1):
             self.model.train()
-            for batch_index, (batch,) in enumerate(loader, 1):
+            for (batch,) in progress_iter(loader, "fit", unit="batch", total=len(loader), device=self.device, epoch=epoch, epochs=epochs):
                 batch = batch.to(self.device)
                 optimizer.zero_grad(set_to_none=True)
                 with torch.amp.autocast(device_type=self.device.type, enabled=self.device.type == "cuda", dtype=torch.float16):
@@ -130,18 +126,20 @@ class CoAD(BaseMethod):
                 scaler.scale(loss).backward()
                 scaler.step(optimizer)
                 scaler.update()
-                report_progress("fit", unit="batch", completed=epoch * len(loader) + batch_index,
-                                total=epochs * len(loader), epoch=epoch + 1, epochs=epochs)
             scheduler.step()
+            report_progress("fit call started", unit="epoch", completed=epoch, total=epochs, device=self.device, epoch=epoch, epochs=epochs)
+        report_progress("fit call completed", unit="epoch", completed=epochs, total=epochs, device=self.device, epoch=epochs, epochs=epochs)
         self.train_data = train
+        report_progress("calibration scoring started", device=self.device)
         self.train_probability, self.train_reconstruction = self._predict(train, "calibrate")
+        report_progress("calibration scoring completed", device=self.device)
 
     def test_phase(self, tsData):
         if self.model is None:
             raise RuntimeError("CoAD must be trained before inference")
         test = (_array(tsData.test) - self.minimum) / self.scale
+        report_progress("score call started", device=self.device)
         probability, reconstruction = self._predict(test, "predict")
-        # Match AnomalyScoreCalculator(mode='error', add_average=False).
         def score(train_diff, test_diff):
             centered = test_diff - train_diff.mean(axis=0)
             value = np.sqrt(np.mean(centered ** 2, axis=1))
@@ -152,6 +150,7 @@ class CoAD(BaseMethod):
         classification = score(np.abs(self.train_probability), np.abs(probability))
         reconstruction_score = score(np.abs(self.train_data - self.train_reconstruction), np.abs(test - reconstruction))
         self.score = (classification + reconstruction_score) / 2
+        report_progress("score call completed", device=self.device)
 
     def anomaly_score(self):
         return self.score

@@ -1,0 +1,17 @@
+method = "MTGFLOW"
+created_at = "2026-11-23T15:24:19+00:00"
+code_url = "https://github.com/zqhang/MTGFLOW"
+env_hint = "tsad_mtgflow_f9abc0d2"
+family = "深度学习"
+
+[paper]
+title = ""
+authors = []
+year = "None"
+venue = ""
+arxiv_id = ""
+url = "https://doi.org/10.1609/aaai.v37i4.25623"
+pdf_url = ""
+abstract = ""
+code_urls = []
+source = "url"

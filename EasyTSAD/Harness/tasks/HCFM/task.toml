@@ -1,0 +1,17 @@
+method = "HCFM"
+created_at = "2026-11-20T03:35:59+00:00"
+code_url = "https://github.com/TrustAIoT/HCFM__time-series-anomaly"
+env_hint = "tsad_hcfm_cd591cd2"
+family = "深度学习"
+
+[paper]
+title = "HCFM: Helmholtz Component Flow Matching for Time Series Anomaly Detection"
+authors = ["Shyam Sundar Saravanan", "Tie Luo", "Sanjay Madria"]
+year = 2026
+venue = "arXiv"
+arxiv_id = "2610.25059"
+url = "https://arxiv.org/abs/2610.25059"
+pdf_url = "https://arxiv.org/pdf/2610.25059v1"
+abstract = "Flow Matching (FM) is an efficient simulation-free approach for training flow-based generative models, making it a promising foundation for scalable time-series anomaly detection (TSAD). However, standard FM learns a monolithic vector field in which nominal transport and local density-changing behavior are entangled. This creates a central challenge for TSAD; local expansion and contraction carry crucial anomaly-sensitive information, yet isolating this signal requires expensive Jacobian-trace estimation over the entire field. We propose \\emph{Helmholtz Component Flow Matching} (HCFM), an unsupervised TSAD framework that parameterizes the vector field prediction network with separate transport, compression, and residual heads. The transport head is constrained to be divergence-free, so divergence estimation is restricted to the compression head, while a lightweight residual head absorbs the remaining mismatch. This structured parameterization improves scalability and detection performance by separating volume-preserving nominal transport from density-changing compression, yielding cleaner anomaly signals from distinct deviations of nominal behavior. Experiments on large-scale univariate and multivariate TSAD benchmarks show that HCFM consistently improves detection accuracy while maintaining efficient inference compared with 16 baselines. The code is available at https://github.com/TrustAIoT/HCFM__time-series-anomaly/"
+code_urls = ["https://github.com/TrustAIoT/HCFM__time-series-anomaly"]
+source = "arxiv"

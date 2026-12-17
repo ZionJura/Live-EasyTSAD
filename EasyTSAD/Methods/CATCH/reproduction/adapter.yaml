@@ -1,0 +1,90 @@
+source:
+  entrypoint: EasyTSAD/Methods/CATCH/upstream/ts_benchmark/baselines/catch/CATCH.py
+  constructor: 'CATCH(**kwargs)'
+  fit: 'detect_fit(train_data: pandas.DataFrame, test_data: pandas.DataFrame)'
+  score: 'detect_score(test: pandas.DataFrame) -> (test_energy, test_energy)'
+  inputs: >-
+    Numeric time-major data frames [time, channels] with fixed channel order. The
+    second fit argument is unused. Training is unsupervised. A regular DatetimeIndex
+    allows frequency inference; no timestamp features enter the network.
+  preprocessing: >-
+    Chronologically split the supplied train frame at floor(0.8*N), fit a per-channel
+    StandardScaler on the first 80%, and transform that segment, the final 20% and
+    test with it. The model also applies and reverses per-window RevIN. Training and
+    validation use stride-one windows of length seq_len.
+  model_io: >-
+    Float32 [batch, seq_len, channels] yields same-shaped temporal reconstruction,
+    complex frequency reconstruction and a contrastive loss. Training uses time MSE,
+    frequency auxiliary loss, contrastive loss, separate optimizers and early stopping.
+  score_output: >-
+    For each complete nonoverlapping test window, detect_score computes [batch, seq_len]
+    point scores, flattens them in time order and returns the same 1-D array twice.
+    The score is channel-mean squared temporal reconstruction error plus score_lambda
+    times channel-mean aligned frequency patch error; higher means more anomalous.
+  compute_device: 'auto: CUDA when available, CPU otherwise.'
+
+target:
+  method_class: 'Implement CATCH as a subclass of EasyTSAD.Methods.BaseMethod.'
+  training_schema: 'mts: one model per multivariate series with fixed channels.'
+  contract: >-
+    train_valid_phase(tsTrain) consumes numeric training values; test_phase(tsData)
+    computes and stores scores; anomaly_score() returns a one-dimensional numpy array
+    of point anomaly scores. MTSData exposes train, valid, test and labels. Use the
+    official internal chronological validation split. Thresholding and metrics stay
+    in the existing evaluator.
+
+align:
+  arrays: >-
+    Convert MTSData.train [N,C] and test [T,C] into numeric DataFrames with matching
+    columns, fixed order and regular indices; C >= 2. Pass the training frame and an
+    unused compatible second frame to detect_fit; do not use labels. Avoid extra
+    EasyTSAD normalization so the official scaler and RevIN operate exactly once.
+  frequency_aggregation: >-
+    frequency_criterion unfolds each window into temporal patches, computes the
+    configured frequency loss per patch and channel, scatters that loss to covered
+    positions, and averages nonzero covering losses; then score averages channels.
+    The default inference patch stride is one. Non-divisible window endings use the
+    official frequency padding branch. Keep the configured score_lambda and losses.
+  timestamps_and_length: >-
+    Let W=seq_len, T=test length, q=floor(T/W), r=T mod W. Official detect_score
+    returns q*W scores; index t maps to test[t], from window floor(t/W) and within-window
+    offset t mod W. Positions 0..W-2 are scored in the first window, not omitted.
+    There is no cross-window averaging. For T>=W and r>0, score one additional final
+    full window [T-W,T) with the same scaler, checkpoint, criteria and eval model,
+    then append its last r scores: offset W-r+k maps to test[q*W+k], 0<=k<r. Return
+    length T. This is an adapter extension for the otherwise unscored tail and uses
+    overlapping context. For T<W reject the input rather than invent padded scores.
+    Scores are retrospective and may use later points within each window.
+  constraints: >-
+    Train and validation segments must each contain at least W points and channels
+    must match at fit and test. In official training min(int(number of training
+    batches/10),100) is a modulo divisor and must be positive. Use valid configured
+    inference patch sizes and strides. Frequency averaging divides by the count of
+    nonzero losses, which can be zero; do not silently replace the official statistic.
+
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [MTS]
+  schemas: [mts]
+  reason: >-
+    Official CATCH detects anomalies in one numeric multivariate series. Its channel
+    contrastive regularizer divides by C*(C-1), so the unmodified implementation
+    cannot support a single-channel UTS. No official multi-series pooling or pretrained
+    transfer entrypoint is established. MTS requires at least two matching channels.
+  compute_device: auto
+  required_modalities: [numeric]
+
+evidence:
+  official_entrypoint: 'EasyTSAD/Methods/CATCH/upstream/ts_benchmark/baselines/catch/CATCH.py:75, :100, :142, :156, :192, :226, :237, :273, :288, :299, :319, :331'
+  windows: 'EasyTSAD/Methods/CATCH/upstream/ts_benchmark/baselines/utils.py:108, :261, :282, :297'
+  network: 'EasyTSAD/Methods/CATCH/upstream/ts_benchmark/baselines/catch/models/CATCH_model.py:24, :60, :101, :115'
+  channel_constraint: 'EasyTSAD/Methods/CATCH/upstream/ts_benchmark/baselines/catch/utils/ch_discover_loss.py:23, :35'
+  frequency: 'EasyTSAD/Methods/CATCH/upstream/ts_benchmark/baselines/catch/utils/fre_rec_loss.py:49, :77, :90, :100, :118, :123'
+  target_contract: 'EasyTSAD/Methods/__init__.py:20, :60, :83, :96, :106; EasyTSAD/DataFactory/MTSData.py:19, :39, :66; EasyTSAD/DataFactory/TSData.py:23'
+  paper: 'EasyTSAD/Methods/CATCH/paper/paper.md:449 (page 6), :454 (page 7), :506 (page 7), :514 (page 8)'
+  unresolved_differences:
+    - 'The official API drops incomplete test tails; full-length tail completion above is an adapter extension.'
+    - 'Official frequency averaging counts nonzero losses and can divide by zero; the paper describes averaging all covering patches.'
+    - 'The official split and scaler scope differ from using a separately supplied validation set. Without actual timestamps, alignment is positional.'
+    - 'Mask generation samples Gumbel noise even in eval mode, so scoring can vary with random state; see EasyTSAD/Methods/CATCH/upstream/ts_benchmark/baselines/catch/layers/channel_mask.py:22.'

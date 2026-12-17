@@ -1,0 +1,17 @@
+method = "Federated_Learning_for_Multivariate_Time_Series_Anomaly_"
+created_at = "2026-11-27T09:06:12+00:00"
+code_url = "https://github.com/JRC-ISIA/industrial-federated-learning"
+env_hint = "tsad_federated_learning_for_multivariate__9b6cb156"
+family = "深度学习"
+
+[paper]
+title = "Federated Learning for Multivariate Time Series Anomaly Detection in Industrial Automation"
+authors = ["Khayyam Nosrati", "Martin Uray", "Saverio Messineo", "Olaf Sassnick", "Stefan Huber"]
+year = 2026
+venue = "arXiv"
+arxiv_id = "2605.27486"
+url = "https://arxiv.org/abs/2605.27486"
+pdf_url = "https://arxiv.org/pdf/2605.27486v1"
+abstract = "Federated learning (FL) has broadened the horizon for multivariate time series anomaly detection (MTSAD). However, benchmarking such anomaly detection methods within FL paradigm poses data-centric challenges. The existing datasets do not counteract these challenges since they do not simultaneously provide sufficient scale, accurate labels, and freedom from common flaws. In addition, the role of cyclic process behavior, which is common in discrete industrial automation, remains underexplored for MTSAD for the current state of research. This paper aims to shed more light on the literature and address these gaps by introducing a dataset designed with cyclic dynamics arising from the repetitive nature of discrete automation processes and evaluates selected MTSAD methods on both the proposed dataset and a public benchmark dataset."
+code_urls = []
+source = "arxiv"

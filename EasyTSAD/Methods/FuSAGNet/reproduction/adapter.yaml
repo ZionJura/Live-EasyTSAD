@@ -1,0 +1,63 @@
+source:
+  entrypoint: EasyTSAD/Methods/FuSAGNet/upstream/main.py:26
+  task: Multivariate numeric time-series anomaly detection using graph forecasting and sparse autoencoder reconstruction.
+  callables:
+    - 'Main(train_config, env_config, debug=False); Main.run()'
+    - 'TimeDataset(raw_data, edge_index, mode, task, min_train, max_train, config)'
+    - 'FuSAGNet(edge_index_sets, node_num, dim, window_size, out_layer_num, out_layer_inter_dim, topk, process_dict); model(data, target, org_edge_index)'
+    - 'train(model, save_path, config, train_dataloader, val_dataloader, device, ...); test(model, dataloader, device, config)'
+  inputs: 'CSV numeric features in feature-map order; construct_data creates C feature rows followed by a label row. A window batch has shape [B,C,W] and next-step target [B,C]. SWaT/WADI entrypoint drops first 2160 training rows; this dataset-specific CSV convention should not be blindly applied to prepared TSData.'
+  preprocessing: 'Per-channel training min/max scaling; constant zero channels unchanged, constant nonzero channels divided by their constant, otherwise (x-min)/(max-min). Reuse training extrema for validation and test, without clipping. Training windows receive Gaussian noise; the target remains uncorrupted.'
+  training: 'Joint forecasting RMSE and reconstruction MSE plus beta-weighted sparse KL, combined using alpha; Adam and validation-loss checkpoint/early stopping. Official validation is a randomly located contiguous subset of training windows.'
+  outputs: 'test returns forecasting prediction/target [N,C] and reconstruction prediction/target [N,C,W], with replicated labels. Scoring yields [C,N] for each branch and weighted harmonic mean; evaluator aggregates top one channel per timestamp.'
+  compute_device: cuda
+  device_detail: 'The entry point chooses CUDA when available but unconditionally calls torch.cuda.set_device(self.device), which fails for its CPU fallback. CUDA is required by the unmodified entry point; CPU execution requires correcting this device setup. README also lists CUDA.'
+  required_modalities: [numeric]
+target:
+  method_class: 'Implement FuSAGNet as an EasyTSAD BaseMethod subclass; this artifact does not implement it.'
+  contract: 'train_valid_phase(tsTrain) fits from train and a validation split of training data; test_phase(tsData) computes and stores scores; anomaly_score() returns a one-dimensional numpy array. TSData exposes train, valid, test and labels. Keep labels out of fitting and scoring; evaluator owns labels, thresholds and metrics.'
+  training_schema: 'mts for joint multichannel training. No upstream multi-series pooled training or zero-shot transfer entrypoint is established.'
+align:
+  layout: 'Prepared arrays [T,C] remain joint; infer C from train.shape[1], verify test/validation channel counts and order. Transpose to upstream [C,T], append dummy zero labels, build graph for the same ordered C channels, and instantiate node_num=C. Never flatten or train independent channels.'
+  process_groups: 'FuSAGNet requires an ordered process_dict whose group sizes sum to C and topk <= C. Official groups exist only for HAI, SWaT, WADI; the source does not establish group membership for arbitrary prepared datasets. Map dataset channels to known process order only when verified; do not silently invent process group metadata. The forward pass uses squeeze on each process embedding, making singleton groups an unresolved shape risk.'
+  validation: 'Use held-out training data for validation, with min/max fitted on the fitting portion only; avoid test labels and test values for model fitting or validation. Official code fits min/max on all training rows before its window-level split; fitting only the training portion prevents validation leakage and is an explicit adapter difference. TSData.valid may alias train when no split is configured, so create a nonempty held-out training split if needed.'
+  timestamp_mapping: 'For test index i from W through T-1, upstream uses x=test[i-W:i,:], y=test[i,:]; both forecast and reconstruction window errors are assigned to timestamp i. The test stride is always one, regardless of training stride. There are T-W scored windows, with no complete window for indices 0 through W-1.'
+  boundary_policy: 'Return length T: prepend W finite zeros to the T-W upstream scores, following the zero-prefix policy in upstream util/data.py:14-16. The first three scored windows also receive zero from upstream smoothing. If T <= W no complete window exists: fail clearly rather than fabricate scores for the entire series. Preserve ordering and do not shift reconstruction scores to their constituent window timestamps.'
+  score_computation: 'For each channel separately and each branch, use upstream get_err_scores on test predictions and targets: signed residual median and IQR are computed on that same test branch, reconstruction median/IQR over all windows and window positions; reconstruction residual per window is max across W before centering. Take abs((residual-median)/(abs(IQR)+0.01)), then four-point trailing mean beginning at score index 3, with first three zeros. Despite accepting validation results, get_full_err_scores normalizes test and validation independently; do not substitute validation residual statistics without documenting an algorithm change. No test labels are used.'
+  aggregation: 'At each scored timestamp combine forecasting and reconstruction per channel with (f*r)/(alpha*r+(1-alpha)*f+0.01); take the maximum over C channels (top-1) as the scalar anomaly score. Larger scores mean more anomalous. Check finiteness and retain one score per test timestamp; threshold and metrics remain in EasyTSAD evaluator.'
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [MTS]
+  schemas: [mts]
+  mts_input_layout: time_channels
+  compute_device: cuda
+  required_modalities: [numeric]
+  reason: 'Official code jointly models multivariate numeric sensors and explicitly provides dataset-specific process groups. Applicability to a prepared dataset requires verified channel ordering, process groups and compatible topk; arbitrary datasets and univariate operation are not established.'
+evaluation:
+  mts_hparams:
+    hai:
+      process_dict: {P1: 38, P2: 22, P3: 7, P4: 12}
+    swat:
+      process_dict: {P1: 5, P2: 11, P3: 9, P4: 9, P5: 13, P6: 4}
+    wadi:
+      process_dict: {P1: 19, P2: 90, P3: 15, P4: 3}
+evidence:
+  repository:
+    - 'EasyTSAD/Methods/FuSAGNet/upstream/README.md:1 — official method and paper identification; lines 33-42 CUDA and datasets.'
+    - 'EasyTSAD/Methods/FuSAGNet/upstream/main.py:32 — CSV loading and SWaT/WADI truncation; 46-85 graph, training min/max, windows; 104-121 process groups and model construction; 161-183 validation split; 195-223 branch fusion and top-1.'
+    - 'EasyTSAD/Methods/FuSAGNet/upstream/main.py:49 — automatic device selection followed by unconditional CUDA device selection.'
+    - 'EasyTSAD/Methods/FuSAGNet/upstream/datasets/TimeDataset.py:23 — per-feature scaling; 62-86 window indices and target.'
+    - 'EasyTSAD/Methods/FuSAGNet/upstream/models/FuSAGNet.py:157 — process embeddings and channel-dependent model; 257-267 reconstruction shape; 284-303 process handling and topk; 324-346 outputs.'
+    - 'EasyTSAD/Methods/FuSAGNet/upstream/train.py:25 — optimization and losses; 85-101 validation and checkpointing.'
+    - 'EasyTSAD/Methods/FuSAGNet/upstream/test.py:30 — model inputs and output collection; 93-103 returned lists.'
+    - 'EasyTSAD/Methods/FuSAGNet/upstream/evaluate.py:7 — per-split per-channel residual scoring and smoothing; 49-56 top-channel aggregation.'
+    - 'EasyTSAD/Methods/FuSAGNet/upstream/util/data.py:13 — prefix zeros for omitted scores; 34-38 residual median/IQR.'
+    - 'EasyTSAD/Methods/FuSAGNet/upstream/util/preprocess.py:1 — feature ordering and label row.'
+    - 'EasyTSAD/Methods/__init__.py:20 — BaseMethod contract; EasyTSAD/DataFactory/TSData.py:23 — arrays and training/validation split.'
+  paper: 'No paper PDF was present in the assigned paper directory; page-level evidence unavailable. Repository README identifies the KDD 2022 paper.'
+  unresolved:
+    - 'Official process group sizes do not establish channel membership/order for other prepared datasets; confirm metadata before running MTS.'
+    - 'Upstream complete-window behavior requires T > W and enough fitting/validation windows; first W zeros are an explicit boundary convention, not model predictions.'
+    - 'Training-only validation scaler scope differs from upstream full-training scaling. Source test error normalization uses unlabeled test distribution, which is transductive.'
+    - 'No runtime verification, training, dataset-specific mapping verification, or CPU port was performed.'

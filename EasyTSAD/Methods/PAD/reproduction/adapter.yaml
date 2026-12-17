@@ -1,0 +1,41 @@
+source:
+  entrypoints: 'EasyTSAD/Methods/PAD/upstream/pad.py: get_dataset(args) line 36; train(args, optimizer, forecast_loss, train_dataloader, val_dataloader, test_dataloader) line 423; evaluate(args, mode, eval_dataloader, epoch) line 528; NeuralDE.forward(self, _coeffs, mode, adjoint=True, **kwargs) line 308; CLI line 622. parse2.py line 4 defines options.'
+  task: 'Present-window anomaly detection and next-window precursor detection; use present head.'
+  input: 'Numeric [T,C]; present [B,L,C], future [B,F,C], labels [B,L] and [B,F]. Default loads precomputed mixed training values with synthetic labels.'
+  preprocessing: 'Per-channel (x-min)/(max-min+1e-7) separately over entire train and test; test fit is transductive. Optional missingness masks present-window rows. Default cubic uses Hermite backward-difference coefficients; natural cubic is another option.'
+  training: 'Present BCEWithLogitsLoss uses any-positive present label. Second BCE takes thresholded future anomaly-head output as logits and thresholded precursor output as targets. Forecast MSE is logged but excluded from full_loss; reconstruction loss is excluded. Augmentation standardizes train and inserts resampled segments with synthetic labels.'
+  output: 'Evaluation returns present logit [B], reconstruction [B,L,C], precursor logit [B], forecast [B,F,C]. Present score is pred_y + mean(present - reconstruct over time and channels); larger is more anomalous; source thresholds at zero.'
+  device: 'Main selects cuda if available else cpu, but evaluation unconditionally calls .cuda(); complete official execution requires CUDA.'
+target:
+  method: 'PAD BaseMethod subclass: train_valid_phase(tsTrain), test_phase(tsData), anomaly_score() returning numpy.ndarray; BaseMethodMeta registers subclasses.'
+  data: 'TSData has train, valid, test and matching label arrays. Validation may be split from the training tail and defaults to train.'
+  schema: 'Per-series naive for UTS and mts for MTS; source has no multi-series pooling or transfer entrypoint.'
+  output: 'Return one-dimensional test-length continuous anomaly scores. Evaluator owns threshold and metrics. Do not consume test labels for scoring or change labels.'
+align:
+  arrays: 'Convert UTS [T] to [T,1]; retain all MTS channels [T,C] in order. Build windows within each split. Reproduce official synthetic augmentation and training labels; train_label is usable only when it represents official mixed data.'
+  normalization: 'Fit per-channel min/max independently on full augmented train and full test, epsilon 1e-7; normalize provided validation separately. TSData.min_max_norm flattens channels and cannot preserve MTS. Source validation uses the first half of test windows; supplied validation differs.'
+  windows: 'With L=win_size, F=forecast_window, S=step_size, T=split length, source starts a=k*S for k=0..N-1, N=max(0,int((T-L+S-F)/S)); present [a,a+L), future [a+L,a+L+F). Train uses both and labels; score uses present only, retaining source future-extent selection. Uniform interpolation indices 0..L-1 are used, not actual timestamps.'
+  score: 'For each k calculate q_k=pred_y[k]+mean(X[k,:,:]-reconstruct[k,:,:]) across L*C. Keep signed continuous scalar, larger means more anomalous; do not substitute precursor, threshold or absolute residual.'
+  timepoints: 'For each t return q_k with nearest present endpoint e_k=k*S+L-1; ties go to smaller k. Indices 0..L-2 receive q_0; after the last endpoint use q_(N-1); same rule fills gaps and overlaps. This adapter projection is not an official pointwise score and can use future observations. If N=0 report insufficient test length.'
+  evaluation: 'Labels remain unchanged. Original metrics use any-positive window labels, so projected pointwise metrics differ from reported window metrics.'
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [UTS, MTS]
+  schemas: [naive, mts]
+  compute_device: cuda
+  required_modalities: [numeric]
+  reason: 'PAD includes present anomaly detection and parameterizes numeric channel count. Per-series learning requires synthetic augmentation and window-to-timepoint projection. Full official execution requires CUDA.'
+evidence:
+  references:
+    - 'EasyTSAD/Methods/PAD/upstream/README.md:1-7; EasyTSAD/Methods/PAD/paper/paper.md:194-235,273-323: paper pages 4-5, window tasks and heads.'
+    - 'EasyTSAD/Methods/PAD/upstream/datasets/swat.py:84-118,142-181; EasyTSAD/Methods/PAD/upstream/datasets/msl.py:37-70: windows, normalization and labels.'
+    - 'EasyTSAD/Methods/PAD/upstream/time_dataset.py:6-11; EasyTSAD/Methods/PAD/upstream/data_augmentation.py:23-76,85-86: normalization and augmentation.'
+    - 'EasyTSAD/Methods/PAD/upstream/pad.py:101-165,308-380,415-418,436-499,545-573,592-601,637-654: coefficients, heads, losses, scores and device.'
+    - 'EasyTSAD/Methods/__init__.py:14-17,27-37,60-71,83-117; EasyTSAD/DataFactory/TSData.py:23-50,52-59,70-110,121-128: interface and data.'
+  unresolved:
+    - 'Augmentation has hard-coded paths and updates insertion offset before inserting labels; resampled segments can truncate. Verify value-label alignment; loaders expect prebuilt mixed files.'
+    - 'Entrypoint imports data_factory.data_loader absent from supplied tree; shell calls pad2.py rather than pad.py. Some dispatch branches reference absent modules.'
+    - 'Thresholded distillation is nondifferentiable as written; official training evaluates test each epoch. Preserve effective objective and leave test metrics to evaluator.'
+    - 'Future coefficients have F points but are integrated at present-window times, potentially extrapolating when F differs from L; confirm torchcde and device behavior.'
+    - 'Test normalization and endpoint projection are transductive/noncausal; paper and source do not specify a pointwise projection.'

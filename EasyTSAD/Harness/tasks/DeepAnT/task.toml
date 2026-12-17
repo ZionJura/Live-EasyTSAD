@@ -1,0 +1,17 @@
+method = "DeepAnT"
+created_at = "2026-11-25T17:49:19+00:00"
+code_url = "https://github.com/datacubeR/DeepAnt"
+env_hint = "tsad_deepant_b5b78a21"
+family = "深度学习"
+
+[paper]
+title = ""
+authors = []
+year = "None"
+venue = ""
+arxiv_id = ""
+url = "https://doi.org/10.1109/access.2018.2886457"
+pdf_url = ""
+abstract = ""
+code_urls = []
+source = "url"

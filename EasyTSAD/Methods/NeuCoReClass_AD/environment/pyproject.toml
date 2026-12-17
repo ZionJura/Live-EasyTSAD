@@ -1,0 +1,16 @@
+[project]
+name = "neucoreclass-ad-environment"
+version = "0.1.0"
+requires-python = ">=3.11,<3.12"
+dependencies = [
+  "torch>=2.1,<3",
+  "aeon>=1.0,<2",
+  "numpy>=1.24,<2",
+  "pandas>=1.5,<3",
+  "scikit-learn>=1.2,<2",
+  "scipy>=1.10,<2",
+  "matplotlib>=3.5",
+  "statsmodels",
+  "toml>=0.10.2",
+  "tqdm>=4.60",
+]

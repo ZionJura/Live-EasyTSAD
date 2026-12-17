@@ -13,6 +13,7 @@ dependencies = [
   "seaborn>=0.12,<0.14",
   "tqdm>=4.64,<5",
   "toml>=0.10.2,<1",
+  "PyYAML>=6,<7",
   "statsmodels>=0.13.5,<0.15",
   "SciencePlots>=2,<3",
   "xlrd==1.2.0",

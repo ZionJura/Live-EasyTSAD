@@ -1,0 +1,53 @@
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [UTS, MTS]
+  schemas: [naive, mts]
+  reason: 'The official unsupervised detector fits numeric rows from one training series and scores rows from its test series; any positive number of feature columns is supported. The official benchmark fits each series separately; pooled and transfer training are not established by its entrypoint.'
+  compute_device: cpu
+  required_modalities: [numeric]
+source:
+  entrypoint: 'EasyTSAD/Methods/HBOS/upstream/scripts/multivariate/score/hbosski.sh:1 invokes tods.hbosski with unfixed_detect_score and empty model hyperparameters.'
+  callable_signatures:
+    - 'TodsModelAdapter.detect_fit(series: pandas.DataFrame, label: pandas.DataFrame) -> fitted model; labels are ignored.'
+    - 'TodsModelAdapter.detect_score(train: pandas.DataFrame) -> (score, score), both flattened numpy arrays; despite the argument name the benchmark passes test data.'
+    - 'HBOSSKI(**hyperparams).fit(X) and predict_score(X); default system_num=1 accepts a 2-D numpy array.'
+  fit_inputs: 'Numeric train matrix (N_train, C), each row one observation and each column one feature. HBOS builds per-feature histograms using PyOD HBOS; no labels or validation inputs.'
+  test_inputs: 'Numeric test matrix (N_test, C), same feature count and order as fit.'
+  preprocessing: 'TAB wrapper passes DataFrame.values directly; BaseSKI wraps them in a D3M DataFrame, without explicit scaling or temporal windows. HBOS itself fits histogram densities on training rows. Defaults include n_bins=10, alpha=0.1, tol=0.1 and contamination=0.1; preserve configured official parameters.'
+  score_output: 'The PyOD decision_function gives one anomaly score per input row; BaseSKI returns a data-frame values array, and TAB flattens it to (N_test,). Larger means more anomalous.'
+target:
+  method_class: 'Implement class HBOS inheriting EasyTSAD.Methods.BaseMethod.'
+  training: 'train_valid_phase(tsTrain) fits on tsTrain.train, ignoring valid and labels. For MTS use the same hook with its multivariate data object; naive and mts are separate supported per-series schemas.'
+  testing: 'test_phase(tsData) scores tsData.test with the fitted model and stores the score; anomaly_score() returns a one-dimensional numpy array.'
+  evaluator: 'Leave thresholding, labels and metric computation to the existing evaluator.'
+align:
+  arrays: 'Convert UTS (T,) to (T, 1); preserve MTS (T, C) and feature order. Fit and test must have matching C. Do not flatten MTS across channels or time.'
+  normalization: 'No additional adapter normalization: pass prepared numeric values directly. Histogram bin edges and densities are fitted using only the selected training rows and reused on test rows; never fit them on test or validation data.'
+  channel_aggregation: 'Pass all C channels to a single HBOS model. Its per-feature histogram evidence is combined internally into one score per row; do not average separately fitted channel scores.'
+  temporal_alignment: 'No sliding-window embedding or context is used. For every index t from 0 through N_test-1, output[t] is the score of test[t, :] at that same test timestamp. Initial omitted positions: none. Output length exactly N_test; no padding or shift.'
+  score_direction: 'Keep decision_function scores unchanged: higher means more anomalous.'
+evidence:
+  upstream:
+    - 'EasyTSAD/Methods/HBOS/upstream/scripts/multivariate/score/hbosski.sh:1'
+    - 'EasyTSAD/Methods/HBOS/upstream/config/unfixed_detect_score_multi_config.json:3'
+    - 'EasyTSAD/Methods/HBOS/upstream/ts_benchmark/evaluation/strategy/anomaly_detect.py:48'
+    - 'EasyTSAD/Methods/HBOS/upstream/ts_benchmark/evaluation/strategy/anomaly_detect.py:194'
+    - 'EasyTSAD/Methods/HBOS/upstream/ts_benchmark/baselines/tods/tods_models.py:51'
+    - 'EasyTSAD/Methods/HBOS/upstream/ts_benchmark/baselines/tods/tods_models.py:93'
+    - 'EasyTSAD/Methods/HBOS/upstream/ts_benchmark/baselines/tods/third_party/tods/sk_interface/base.py:43'
+    - 'EasyTSAD/Methods/HBOS/upstream/ts_benchmark/baselines/tods/third_party/tods/sk_interface/base.py:88'
+    - 'EasyTSAD/Methods/HBOS/upstream/ts_benchmark/baselines/tods/third_party/tods/sk_interface/detection_algorithm/HBOS_skinterface.py:5'
+    - 'EasyTSAD/Methods/HBOS/upstream/ts_benchmark/baselines/tods/third_party/tods/detection_algorithm/PyodHBOS.py:38'
+    - 'EasyTSAD/Methods/HBOS/upstream/ts_benchmark/baselines/tods/third_party/tods/detection_algorithm/PyodHBOS.py:100'
+    - 'EasyTSAD/Methods/HBOS/upstream/ts_benchmark/baselines/tods/third_party/tods/detection_algorithm/UODBasePrimitive.py:259'
+    - 'EasyTSAD/Methods/HBOS/upstream/ts_benchmark/baselines/tods/third_party/tods/detection_algorithm/UODBasePrimitive.py:341'
+  easytsad:
+    - 'EasyTSAD/Methods/__init__.py:20'
+    - 'EasyTSAD/DataFactory/TSData.py:23'
+    - 'EasyTSAD/DataFactory/MTSData.py:19'
+  paper: 'EasyTSAD/Methods/HBOS/paper/paper.md:45, pages 3-4: feature histograms and sum of inverse-density log scores.'
+  compute_device: 'EasyTSAD/Methods/HBOS/upstream/ts_benchmark/baselines/tods/third_party/tods/detection_algorithm/PyodHBOS.py:37 delegates HBOS to PyOD, and UODBasePrimitive.py:271 and :379 pass CPU numpy arrays to fit and decision_function; no CUDA device path is exposed for this model. The launcher GPU flag does not make HBOS a GPU implementation.'
+  unresolved:
+    - 'The paper describes histogram normalization and static/dynamic alternatives; the selected official implementation delegates numerical details to the installed PyOD version. Preserve that implementation rather than substituting the paper formula.'
+    - 'Upstream exposes per-series fit and test, not an explicit pooled or cross-series transfer workflow; all_in_one and zero-shot compatibility is not established.'

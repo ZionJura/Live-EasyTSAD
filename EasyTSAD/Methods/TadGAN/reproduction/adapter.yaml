@@ -1,0 +1,101 @@
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [UTS]
+  schemas: [naive]
+  required_modalities: [numeric]
+  compute_device: auto
+  reason: >-
+    The verified pipeline detects anomalies in a numeric signal and selects one
+    target channel. Joint MTS and pooled or transfer training are not established
+    by its end-to-end implementation. TensorFlow does not force a device and a
+    separate GPU-oriented pipeline is supplied. Short and constant sequences
+    need the validation described below.
+source:
+  entrypoint: EasyTSAD/Methods/TadGAN/upstream/orion/pipelines/verified/tadgan/tadgan.json
+  fit: 'TadGAN.fit(X, y=None, **kwargs) -> None'
+  predict: 'TadGAN.predict(X, y=None) -> (y_hat, critic)'
+  score: 'score_anomalies(y, y_hat, critic, index, score_window=10, critic_smooth_window=None, error_smooth_window=None, smooth=True, rec_error_type="point", comb="mult", lambda_rec=0.5) -> (final_scores, true_index, true, predictions)'
+  shapes: >-
+    Univariate reconstruction windows X and y are float64 (K,W,1), with y equal
+    to input windows sliced to channel 0, not anomaly labels or the rolling
+    primitive's future target. Predict emits reconstructed windows (K,W,1) and
+    one critic value per window. Scoring expects stride 1 and emits K+W-1
+    timepoint scores; its returned index is the unchanged window-start index and
+    does not enumerate all score timestamps.
+  preprocessing: >-
+    The verified pipeline performs mean aggregation into 21600-unit timestamp
+    intervals, SimpleImputer, MinMaxScaler to [-1,1], rolling windows W=100 and
+    target_size=1, and channel-0 slicing. It chooses DTW reconstruction error;
+    the score primitive defaults to multiplicative combination. EasyTSAD arrays
+    are already on their evaluation grid, so preserve each array position.
+  scoring: >-
+    The code uses median overlapping reconstructions and KDE-mode overlapping
+    critic scores with median fallback. It standardizes the critic using an
+    interquartile mean and standard deviation, takes absolute value plus one,
+    and smooths. Reconstruction errors are standardized, clipped below zero,
+    incremented by one and multiplied by the critic score. Larger scores mean
+    more anomalous. DTW and centered smoothing use future observations.
+  device: >-
+    TensorFlow/Keras has no forced device placement. The ordinary pipeline and
+    a GPU-oriented variant provide evidence for CPU and available GPU paths.
+target:
+  class: 'Implement TadGAN as an EasyTSAD BaseMethod subclass.'
+  calls: >-
+    train_valid_phase(tsTrain) fits on tsTrain.train; test_phase(tsData) scores
+    tsData.test and stores a one-dimensional NumPy array; anomaly_score()
+    returns it. BaseMethod has an optional all-in-one method, but upstream does
+    not establish that training schema.
+  data: >-
+    TSData supplies train, valid and test arrays and separate labels. If used,
+    validation is on tsData.valid, split from or aliased to training. Never use
+    test labels in fitting, preprocessing or scoring.
+align:
+  shape: >-
+    Treat a UTS vector as (N,1). For each window start k form X[k] from
+    normalized samples k through k+W-1 and y=X[:,:,0:1]. Do not flatten multiple
+    channels into time. End-to-end joint MTS scoring is not verified: the
+    verified pipeline slices channel 0 and the generator emits one channel.
+  normalization: >-
+    Fit the imputer and [-1,1] scaler only on training values; reuse them for
+    validation and test. Avoid double normalization. The upstream scoring
+    function standardizes critic and reconstruction scores on the scored
+    sequence itself without labels.
+  timestamps: >-
+    For N >= W and stride one, form every complete reconstruction window with
+    starts 0 through N-W inclusive, K=N-W+1. Pass window starts as index, but
+    map positional score[i] to test timestamp i, for every i=0,...,N-1. The first
+    and last W-1 positions receive fewer overlapping windows but are covered,
+    so no initial padding is needed. This explicitly uses a final complete
+    reconstruction window without demanding an unused future target. Exact
+    terminal behavior of the external mlstars rolling primitive with target_size=1
+    is not established; this is an adapter boundary choice. Upstream DTW and
+    centered smoothing have edge behavior.
+  boundary_and_finiteness: >-
+    If N < W, no complete test window exists: report an insufficient-length
+    error instead of fabricating scores. The training loop needs at least
+    batch_size times iterations_critic windows for one update. For fewer than
+    100 windows its default smoothing width truncates to zero; constant critic
+    or reconstruction errors may also cause nonfinite scores. Validate output
+    length and finiteness and report a clear error on failure; no unverified
+    fallback is prescribed.
+  evaluation: >-
+    Return continuous scores only; existing evaluator owns thresholding and
+    metrics. Do not use labels when training or scoring.
+evidence:
+  paths:
+    - 'EasyTSAD/Methods/TadGAN/upstream/orion/pipelines/verified/tadgan/tadgan.json:2 pipeline, preprocessing, target slice, DTW and threshold.'
+    - 'EasyTSAD/Methods/TadGAN/upstream/orion/primitives/timeseries_preprocessing.py:5 target dimension slicing.'
+    - 'EasyTSAD/Methods/TadGAN/upstream/orion/primitives/tadgan.py:297 training; fit and predict at lines 339 and 363.'
+    - 'EasyTSAD/Methods/TadGAN/upstream/orion/primitives/tadgan.py:388 critic normalization; scoring and output at line 415.'
+    - 'EasyTSAD/Methods/TadGAN/upstream/orion/primitives/timeseries_errors.py:103 DTW; overlapping reconstruction and smoothing at line 150.'
+    - 'EasyTSAD/Methods/TadGAN/upstream/orion/primitives/jsons/orion.primitives.tadgan.TadGAN.json:118 model layer configuration.'
+    - 'EasyTSAD/Methods/TadGAN/upstream/orion/pipelines/verified/tadgan/tadgan_without_dropout_gpu.json:1 GPU-oriented variant.'
+    - 'EasyTSAD/Methods/TadGAN/upstream/docs/user_guides/primitives_pipelines/primitives/rolling_window_sequences.rst:16 window and index semantics.'
+    - 'EasyTSAD/Methods/__init__.py:20 BaseMethod contract and optional all-in-one entrypoint.'
+    - 'EasyTSAD/DataFactory/TSData.py:23 splits and labels; validation split at line 94.'
+    - 'EasyTSAD/Methods/TadGAN/paper/paper.md:43 page 1 task and GAN reconstruction; page 6 lines 527-555 windowing and median reconstruction.'
+  unresolved: >-
+    External mlstars terminal-window behavior, joint MTS, pooled training, and
+    finite scores on degenerate inputs require verification. No runtime
+    experiments were performed.

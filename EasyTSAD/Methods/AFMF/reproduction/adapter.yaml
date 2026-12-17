@@ -1,0 +1,45 @@
+source:
+  entrypoint: "EasyTSAD/Methods/AFMF/upstream/main.py:130; Exp_Model(args), train(setting), test(setting, load=True, load_anomaly=False), _process_one_batch(batch_x, drop=0)."
+  inputs: "Numeric windows [batch, input_len, variate], continuous channels first and discrete channels last. The first out_variate channels are predicted. UTS has one channel. The model returns forecast and target [batch, 1, out_variate]; MTAD_GAT also returns reconstruction."
+  preprocessing: "np.nan_to_num. With LIN, the model normalizes each predicted channel across each entire window including its final observed target, leaves discrete channels untouched, and masks continuous channels at the final position. Without LIN, source StandardScaler fits per channel on the original training series before its train/validation split."
+  training: "Adam and MSE on training windows, validation loss and early stopping; example loader splits original training data 80/20."
+  scoring: "Squared forecast error per output channel; MTAD_GAT adds squared reconstruction error. Mean over output channels yields the scalar, higher means more anomalous. Optional PAM conditionally substitutes errors from adjacent-masked forecasts. Official test returns metrics, so extract scores before evaluation."
+  device: "The official execution entrypoint unconditionally uses CUDA despite main.py checking availability."
+target:
+  method: "Implement AFMF as an EasyTSAD BaseMethod subclass; train_valid_phase(tsTrain) trains and validates, test_phase(tsData) stores scores, and anomaly_score() returns a numpy array."
+  data: "TSData and MTSData expose train, valid, test and associated labels. Support per-series UTS and joint multivariate training."
+  evaluator: "Leave final thresholding and metrics to the existing evaluator; exclude test labels from fitting and scoring, including PAM."
+align:
+  input: "Convert UTS [T] to [T,1]. Keep MTS [T,C] together and infer variate=C from train; require the same channel count at validation and test. For generic all-continuous data use out_variate=C. Preserve official continuous-first ordering and smaller out_variate only when reliable dataset metadata identifies discrete channels."
+  validation: "Use a chronological held-out training split for validation; MTSData defaults valid to the full train, so split explicitly. Respect a separate TSData.valid. With LIN disabled fit the scaler on training only and reuse it, avoiding the source loader's validation leakage."
+  time: "With W=input_len, official window x[i:i+W] scores timestamp i+W-1. Source omits the first W-1 timestamps and its drop_last loader also omits an incomplete final batch. Process every batch including its last partial batch. For a length-T score vector, prepend W-1 copies of the first test sample, create one W-point window ending at each test timestamp, and assign its scalar to that timestamp. This padding is an explicit adapter extension for initial positions; no future test values are used as context. Empty test gives an empty score vector."
+  aggregation: "Keep channel errors [N,out_variate], average across forecast channels after optional PAM; no temporal overlap averaging because each window scores its last point. Return one finite value per test timestamp in original order, shape [T]. Preserve batch and channel axes for singleton dimensions."
+  pam: "For drop>0 calculate original and each adjacent-masked error from fresh batch copies because models mutate inputs. Form the initial mean error and its 100-anomaly_ratio percentile on test scores; use the official anomaly_adjustment for candidate timestamps and mean its resulting channel errors. This internal percentile gates PAM and is separate from final evaluator thresholding; it makes scores depend on the test distribution. For drop=0 use original mean errors."
+  numeric: "RTNet replaces NaN/inf after LIN with zero, including constant windows; ensure returned scores are finite."
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [UTS, MTS]
+  schemas: [naive, mts]
+  mts_input_layout: time_channels
+  compute_device: cuda
+  required_modalities: [numeric]
+  reason: "Official numeric forecasting supports univariate and multivariate data and per-series model training. Pooled and transfer schemas are not established. The official execution path requires CUDA."
+evaluation:
+  mts_hparams:
+    SMD: {model: RTNet, input_len: 720, pyramid: 3, block_nums: 3, kernel: 3, dropout: 0.1, d_model: 128, batch_size: 128, variate: 37, out_variate: 37, anomaly_ratio: 0.5, drop: 4, thresh: 3, data_process: true, LIN: true}
+    MSL: {model: RTNet, input_len: 48, pyramid: 3, block_nums: 3, kernel: 3, dropout: 0.1, d_model: 128, batch_size: 128, variate: 34, out_variate: 1, anomaly_ratio: 1, drop: 4, thresh: 3, data_process: true, LIN: true}
+    SMAP: {model: RTNet, input_len: 24, pyramid: 1, block_nums: 1, kernel: 3, dropout: 0.1, d_model: 8, batch_size: 128, variate: 24, out_variate: 1, anomaly_ratio: 1, drop: 4, thresh: 3, data_process: true, LIN: true}
+    SWaT: {model: RTNet, input_len: 720, pyramid: 3, block_nums: 3, kernel: 3, dropout: 0.1, d_model: 128, batch_size: 128, variate: 40, out_variate: 25, anomaly_ratio: 0.5, drop: 4, thresh: 3, data_process: true, LIN: true}
+    PSM: {model: RTNet, input_len: 720, pyramid: 3, block_nums: 3, kernel: 3, dropout: 0.1, d_model: 128, batch_size: 128, variate: 25, out_variate: 25, anomaly_ratio: 1, drop: 4, thresh: 3, data_process: true, LIN: true}
+evidence:
+  paths:
+    - "EasyTSAD/Methods/AFMF/upstream/README.md:16 (LIN, LF, PAM); EasyTSAD/Methods/AFMF/upstream/README.md:232 (entrypoint)."
+    - "EasyTSAD/Methods/AFMF/upstream/main.py:130 (execution); EasyTSAD/Methods/AFMF/upstream/exp/exp_basic.py:16 (CUDA)."
+    - "EasyTSAD/Methods/AFMF/upstream/exp/exp_model.py:40 (models), EasyTSAD/Methods/AFMF/upstream/exp/exp_model.py:193 (loader), EasyTSAD/Methods/AFMF/upstream/exp/exp_model.py:251 (validation), EasyTSAD/Methods/AFMF/upstream/exp/exp_model.py:271 (training)."
+    - "EasyTSAD/Methods/AFMF/upstream/exp/exp_model.py:390 (errors), EasyTSAD/Methods/AFMF/upstream/exp/exp_model.py:475 (aggregation and PAM), EasyTSAD/Methods/AFMF/upstream/exp/exp_model.py:501 (timestamp alignment), EasyTSAD/Methods/AFMF/upstream/exp/exp_model.py:539 (model call)."
+    - "EasyTSAD/Methods/AFMF/upstream/models/RT/model.py:41 (RTNet dimensions, normalization, masking); EasyTSAD/Methods/AFMF/upstream/utils/tools.py:104 (PAM)."
+    - "EasyTSAD/Methods/AFMF/upstream/data/data_loader.py:33 (scaling and split), EasyTSAD/Methods/AFMF/upstream/data/data_loader.py:62 (windows), EasyTSAD/Methods/AFMF/upstream/scripts/RTNet.sh:1 (MTS parameters)."
+    - "EasyTSAD/Methods/__init__.py:20 (BaseMethod); EasyTSAD/DataFactory/TSData.py:43 and EasyTSAD/DataFactory/MTSData.py:39 (data fields)."
+  paper: "No paper pages available in the supplied paper directory."
+  unresolved: "Left padding and retaining final partial batches extend upstream boundary behavior. Dataset-specific data_process selects or reorders channels; prepared arrays may already differ, so do not blindly delete channels or assume source channel counts. Official dataset parameters require channel-layout verification. LIN includes the target in normalization, so scores are retrospective. PAM uses a test percentile internally."

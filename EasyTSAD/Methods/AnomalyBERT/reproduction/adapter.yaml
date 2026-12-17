@@ -1,0 +1,45 @@
+source:
+  training: 'EasyTSAD/Methods/AnomalyBERT/upstream/train.py:18 main(options), CLI :421. Loads float32 (T,C), samples random windows (B,W,C), W=n_features*patch_size. Requires train length > W. Synthetic degradation produces point labels for BCE; replacement source defaults to training data.'
+  scoring: 'EasyTSAD/Methods/AnomalyBERT/upstream/estimate.py:11 estimate(test_data, model, post_activation, out_dim, batch_size, window_sliding, divisions, check_count=None, device=cpu). BCE model outputs (B,W,1) logits; sigmoid and overlap averaging yield (T,1), higher means more anomalous. Reconstruction output (B,W,C) is deprecated and is not directly an anomaly score.'
+  model: 'EasyTSAD/Methods/AnomalyBERT/upstream/models/anomaly_transformer.py:53 get_anomaly_transformer(input_d_data, output_d_data, patch_size, d_embed, hidden_dim_rate, max_seq_len, positional_encoding, relative_position_embedding, transformer_n_layer, transformer_n_head, dropout); forward(x) :36.'
+  preprocessing: 'Entry point loads prepared arrays and removes dataset-specific ignored columns. Preparation fits separate per-channel min-max scalers on train and test for SMAP, MSL, SWaT, WADI; SWaT and WADI also clip to [0,1]. SMD is copied without scaling. Dataset-specific numerical and categorical column lists govern degradation.'
+  compute_device: cuda
+  required_modalities: [numeric]
+target:
+  method_class: 'AnomalyBERT(BaseMethod), to be implemented in EasyTSAD/Methods/AnomalyBERT.'
+  contract: 'train_valid_phase(tsTrain) fits from TSData.train and validates with TSData.valid; test_phase(tsData) scores TSData.test; anomaly_score() returns a one-dimensional numpy array. The optional all-in-one hook is not established by upstream.'
+  supported_training_schemas: [naive, mts]
+  evaluator: 'Keep thresholding and metrics in EasyTSAD. Exclude test labels from fitting, checkpoint selection and scoring. Upstream computes test-label F1 at summary steps; omit this diagnostic and use training-split validation.'
+align:
+  arrays: 'Convert UTS (T,) to (T,1); retain MTS (T,C), infer C from train.shape[1], instantiate input_d_data=C, and verify valid and test channel count and order match. Keep channels together in every window. Use numeric channels unless trusted feature metadata establishes the official categorical and ignored columns; do not blindly apply dataset indices to differently structured arrays.'
+  normalization: 'Fit per-channel min-max scaling on tsTrain.train only and transform train, valid and test with fixed parameters; handle constant channels finitely. Avoid TSData.min_max_norm for MTS because it flattens channels. This differs from upstream separate test-fitted scaling and unscaled SMD; avoid double scaling.'
+  validation: 'Use tsTrain.train for training windows and synthetic replacements, and tsTrain.valid for any validation or checkpoint decisions. Valid derives from the training split and may alias train when no validation fraction is configured. Never use test labels. Preserve official BCE degradation, architecture, optimizer and configured hyperparameters.'
+  windows: 'W=n_features*patch_size; S=window_sliding must divide W. For each independent test series of T>=W, use official estimate with divisions=[[0,T]]. Average sigmoid predictions at offset t-start from every selected complete window covering t, including the final window starting T-W. Initial positions 0 through W-2 are scored from the first and overlapping windows; no suffix offset or channel aggregation is needed. Full windows contain future context.'
+  incomplete_windows: 'For 0<T<W upstream has no complete windows and divides by zero. Adapter policy: right-pad by repeating the last row to W, score the single window, retain the first T outputs. This is an adapter extension. Reject empty test arrays. For T>=W the final complete window covers the incomplete stride tail without padding. Return one finite score per original test timestamp.'
+  output: 'Flatten BCE estimate (T,1) to (T,) in original temporal order; higher is more anomalous. Do not threshold or change labels.'
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [UTS, MTS]
+  schemas: [naive, mts]
+  mts_input_layout: time_channels
+  compute_device: cuda
+  required_modalities: [numeric]
+  reason: 'Numeric Transformer supports arbitrary input channel count including one and predicts one point score jointly from all channels. Independent UTS and MTS series can be trained and scored. Upstream does not establish pooled or transfer training schemas. Short tests require the documented padding extension.'
+evaluation:
+  mts_hparams: {}
+  note: 'Dataset defaults are serialized in upstream/data/default_options_*.pt and were not decoded here. Controller should place verified MTS parameters by dataset here without changing UTS defaults.'
+evidence:
+  paths:
+    - 'EasyTSAD/Methods/AnomalyBERT/upstream/train.py:18-69, :88-105, :185-191, :208-228, :242-320, :330-337, :359-389, :408-417, :421-469'
+    - 'EasyTSAD/Methods/AnomalyBERT/upstream/estimate.py:11-84, :87-120, :141-143'
+    - 'EasyTSAD/Methods/AnomalyBERT/upstream/models/anomaly_transformer.py:32-48, :53-91'
+    - 'EasyTSAD/Methods/AnomalyBERT/upstream/utils/data_preprocessing.py:25-51, :104-150'
+    - 'EasyTSAD/Methods/AnomalyBERT/upstream/utils/config.py:21-53, :71-75'
+    - 'EasyTSAD/Methods/__init__.py:20-37, :60-71, :83-117; EasyTSAD/DataFactory/TSData.py:23-50, :53-60, :94-110, :121-128'
+    - 'EasyTSAD/Methods/AnomalyBERT/paper/paper.md:124-132 and :156-169, paper page 3: multivariate windows, point scores, direction and synthetic degradation.'
+  unresolved:
+    - 'Per-dataset serialized default option values are not decoded; use the existing hyperparameter artifact and controller-selected profile.'
+    - 'Train-only scaling, training-split validation and edge padding for T<W differ from upstream benchmark workflow; quantitative effect is unverified.'
+    - 'Both official execution entrypoints explicitly select CUDA although estimate itself accepts CPU; compute_device records the entrypoint requirement.'
+    - 'Official categorical and ignored-column mappings depend on original feature order, which EasyTSAD curves may not preserve.'

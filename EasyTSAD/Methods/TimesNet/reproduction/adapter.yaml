@@ -1,0 +1,77 @@
+source:
+  algorithm: TimesNet anomaly detection head and the official reconstruction training
+    objective.
+  evidence:
+  - https://github.com/thuml/Time-Series-Library/blob/main/exp/exp_anomaly_detection.py#L158
+target:
+  entrypoints: train_valid_phase, test_phase, anomaly_score
+  input: Read [time, channels] arrays and initialize input, output and projection
+    widths from the channel count. Choose the checkpoint on EasyTSAD's validation
+    split.
+align:
+  layout: '[time]'
+  score_direction: larger is more anomalous
+  rule: Average squared reconstruction error across channels per timestamp. Discard
+    duplicate timestamps where the final full-length scoring window overlaps the preceding
+    block.
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types:
+  - UTS
+  - MTS
+  schemas:
+  - naive
+  - all_in_one
+  - zero_shot
+  - mts
+  mts_input_layout: time_channels
+  required_modalities:
+  - numeric
+  compute_device: auto
+  reason: Use the first official anomaly script configuration per dataset (including
+    SWAT). Use the training holdout for model selection and mean squared error across
+    channels. The final partial block is scored by an end-aligned full window with
+    duplicate timestamps dropped.
+evaluation:
+  mts_hparams:
+    MSL:
+      d_model: 8
+      d_ff: 16
+      e_layers: 1
+      top_k: 3
+      epochs: 1
+      mts_adapter: true
+      seq_len: 100
+    PSM:
+      d_model: 64
+      d_ff: 64
+      e_layers: 2
+      top_k: 3
+      epochs: 3
+      mts_adapter: true
+      seq_len: 100
+    SMAP:
+      d_model: 128
+      d_ff: 128
+      e_layers: 3
+      top_k: 3
+      epochs: 3
+      mts_adapter: true
+      seq_len: 100
+    SMD:
+      d_model: 64
+      d_ff: 64
+      e_layers: 2
+      top_k: 5
+      epochs: 10
+      mts_adapter: true
+      seq_len: 100
+    SWaT:
+      d_model: 8
+      d_ff: 8
+      e_layers: 3
+      top_k: 3
+      epochs: 3
+      mts_adapter: true
+      seq_len: 100

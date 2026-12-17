@@ -1,0 +1,17 @@
+method = "ProtoX_AD"
+created_at = "2026-11-26T20:54:23+00:00"
+code_url = "https://github.com/Aitorzan3/ProtoX-AD"
+env_hint = "tsad_protox_ad_caf3b54d"
+family = "深度学习"
+
+[paper]
+title = "ProtoX-AD: Self-Explainable Time Series Anomaly Detection and Characterization"
+authors = ["Aitor Sánchez-Ferrera", "Elisabeth Wetzer", "Kristoffer Wickstrøm", "Michael Kampffmeyer", "Robert Jenssen"]
+year = 2026
+venue = "arXiv"
+arxiv_id = "2606.13277"
+url = "https://arxiv.org/abs/2606.13277"
+pdf_url = "https://arxiv.org/pdf/2606.13277v1"
+abstract = "Recent advances in time series anomaly detection (TSAD) have highlighted the effectiveness of self-supervised classification-based approaches. These methods apply transformations to normal training samples, training a classifier to recognize transformation-specific patterns that help identify anomalies through increased classification errors. Despite their strong performance, a significant challenge is their lack of explainability, as they provide limited insight into the characteristics of flagged anomalies. To address this limitation, we propose ProtoX-AD, a prototype-based self-explainable framework for self-supervised TSAD. ProtoX-AD learns transformation-aware latent representations alongside interpretable prototypes, enabling both accurate anomaly detection and the identification of distinct anomalous profiles through prototype-based explanations. Additionally, it allows for systematic analysis of how transformation design impacts detection performance and explainability. Experimental results on synthetic and real-world datasets demonstrate that ProtoX-AD achieves detection performance comparable to its black-box counterparts while offering more consistent and semantically meaningful explanations than existing explainable baselines. Our code is publicly available at https://github.com/Aitorzan3/ProtoX-AD."
+code_urls = ["https://github.com/Aitorzan3/ProtoX-AD"]
+source = "arxiv"

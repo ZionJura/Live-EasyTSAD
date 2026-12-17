@@ -1,0 +1,45 @@
+source:
+  entrypoint: EasyTSAD/Methods/AxonAD/upstream/main.py
+  detector: EasyTSAD/Methods/AxonAD/upstream/TSB_AD/models/AxonAD.py
+  callables: 'run_AxonAD(data_train, data_test, win_size=100, d_model=64, num_heads=4, batch_size=128, epochs=50, lr=0.001, validation_size=0.2, kl_tail_k=5, forecast_steps=1); TCNTransformer(..., feats=channels).fit(data); decision_function(data) returns 1D scores.'
+  input: 'Numeric array [time, channels]; fitting and scoring use channels jointly. Root runner drops missing CSV rows, fits on a training prefix, scores the complete series including that prefix.'
+  preprocessing: 'ReconstructDataset independently computes per-channel mean and population standard deviation over each supplied segment, replacing zero standard deviations by 1e-8. Training prefix, validation suffix, calibration prefix and inference array are normalized separately; inference uses unlabeled test values. Sliding windows have stride 1 and shape [batch, win_size, channels].'
+  output: 'One scalar per complete window: robustly standardized reconstruction squared error summed over channels and averaged over time plus robustly standardized mean tail JEPA query cosine distance. Median and IQR are fitted on training windows. Higher means more anomalous. Edge padding yields one score per input position.'
+  compute_device: auto
+  required_modalities: [numeric]
+target:
+  method_class: 'AxonAD subclass of EasyTSAD.Methods.BaseMethod, to be implemented'
+  calls: 'train_valid_phase(tsTrain) constructs and fits the official detector; test_phase(tsData) scores tsData.test and stores the result; anomaly_score() returns a one-dimensional numpy array.'
+  data: 'TSData and MTSData expose train, valid, test and labels. Use training values for fitting and validation. Exclude test labels from fitting and scoring; the existing evaluator owns labels, thresholds and metrics.'
+  schemas: 'Per-series UTS naive and MTS training are supported; official code does not implement pooled or transfer training.'
+align:
+  arrays: 'Convert UTS [T] to [T,1]. Preserve MTS [T,C] and all channels together; infer feats=C from training and require the same C and channel order at test time. Do not flatten channels or train separate channel models.'
+  fit_and_validation: 'Pass tsTrain.train to fit. Official fit splits chronologically at floor((1-validation_size)*N); suffix is validation, prefix training and score calibration. If split index <= win_size, upstream uses all data for training and empty validation, but ReconstructDataset fails to stack zero windows. A validation suffix shorter than win_size fails similarly. Require at least win_size points in both internal segments and otherwise report a clear error. tsTrain.valid can alias train and should not be appended.'
+  normalization: 'Preserve official independent per-segment normalization; avoid additional EasyTSAD preprocessing that changes it. No labels enter normalization. Score robust statistics use training-prefix windows. Test-segment normalization is transductive, not training-fitted.'
+  timestamps: 'For test length N >= W=win_size, window j covers indices j through j+W-1 and gives s[j], j=0..N-W. Let L=ceil((W-1)/2), R=floor((W-1)/2). Test indices 0..L-1 repeat s[0], indices L..L+N-W receive s[0..N-W], and final R indices repeat s[N-W]. These edges extend scores from complete windows; they are not incomplete-window model outputs. If N<W upstream fails: reject clearly rather than invent a score. Return exactly N finite values and reject nonfinite inputs or outputs.'
+  score_direction: 'Higher is more anomalous. Preserve signed robust z scores. Do not threshold or use labels.'
+  difference: 'Root runner scores the complete series including training prefix, whereas EasyTSAD scores its separate test array. Inference normalization scope and context at the train/test boundary therefore differ.'
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [UTS, MTS]
+  schemas: [naive, mts]
+  mts_input_layout: time_channels
+  reason: 'The official numeric reconstruction and query-mismatch detector accepts one or multiple features and produces an edge-padded scalar time series, subject to complete-window length requirements.'
+  compute_device: auto
+  required_modalities: [numeric]
+evaluation:
+  mts_hparams: {}
+  mts_hparams_note: 'Upstream supplies a shared multivariate benchmark default, not dataset-specific values: win_size=100, d_model=128, num_heads=8, lr=0.0005, kl_tail_k=10, forecast_steps=1. Dataset-specific assignments are not established; preserve UTS defaults.'
+evidence:
+  - 'EasyTSAD/Methods/AxonAD/upstream/README.md:31-49 identifies the reproduction entrypoint and model; lines 110-116 describe U and M benchmarks.'
+  - 'EasyTSAD/Methods/AxonAD/upstream/main.py:318-352 loads features, splits training and scores the complete series.'
+  - 'EasyTSAD/Methods/AxonAD/upstream/TSB_AD/model_wrapper.py:430-450 constructs with feats=data_test.shape[1], fits and returns scores.'
+  - 'EasyTSAD/Methods/AxonAD/upstream/TSB_AD/models/AxonAD.py:145-164 embeds and reconstructs channels; lines 317-367 define the detector and device; lines 424-444 define JEPA tail aggregation.'
+  - 'EasyTSAD/Methods/AxonAD/upstream/TSB_AD/models/AxonAD.py:471-514 calibrates median and IQR; lines 518-530 and 573-609 train and validate; lines 613-657 score and pad.'
+  - 'EasyTSAD/Methods/AxonAD/upstream/TSB_AD/utils/dataset.py:6-32 defines segment-wise normalization and complete stride-one windows, including empty-stack failure.'
+  - 'EasyTSAD/Methods/AxonAD/upstream/TSB_AD/utils/torch_utility.py:193-215 selects CUDA, MPS or CPU.'
+  - 'EasyTSAD/Methods/AxonAD/upstream/TSB_AD/HP_list.py:170-182 contains multivariate benchmark parameters.'
+  - 'EasyTSAD/Methods/__init__.py:20-37 and :60-117 define the method contract; EasyTSAD/DataFactory/TSData.py:23-49, :94-108 and EasyTSAD/DataFactory/MTSData.py:19-45, :66-87 define split arrays and validation aliasing.'
+  - 'EasyTSAD/Methods/AxonAD/paper/meta.json contains metadata; no AxonAD paper PDF or page-level evidence was available in the assigned paper directory.'
+  - 'Unresolved: no upstream short-series score, dataset-specific MTS hyperparameters, or pooled/zero-shot training support established.'

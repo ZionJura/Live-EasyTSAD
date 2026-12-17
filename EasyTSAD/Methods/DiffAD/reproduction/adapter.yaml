@@ -1,0 +1,23 @@
+source:
+  status: 'Official upstream checkout unavailable; callable signatures, preprocessing, tensor shapes and exact score output unresolved.'
+  compute_device: cuda
+  required_modalities: [numeric]
+  evidence: 'EasyTSAD/Methods/DiffAD/reproduction/source.json:2-11 reports revision and CUDA entrypoint; direct verification is pending.'
+target:
+  contract: 'Implement a BaseMethod subclass with train_valid_phase(TSData), test_phase(TSData), and anomaly_score() returning a numpy array; see EasyTSAD/Methods/__init__.py:20-37,60-71,83-117.'
+  data: 'Use TSData train, valid and test arrays, preserving channels; EasyTSAD/DataFactory/TSData.py:23-50,94-102.'
+align:
+  mapping: 'Map train and valid to official fitting, test to inference. Preserve time and channel dimensions; exact layout and normalization fit scope require upstream inspection.'
+  scores: 'Paper equation 12 sums squared input-versus-estimate errors across channels; larger means more anomalous. See EasyTSAD/Methods/DiffAD/paper/paper.md:451-470, page 6. Verify official computation.'
+  positions: 'Intended output is one score per test timestamp, length len(test). Window coverage, overlap aggregation and initial or final omitted positions are unresolved; do not fabricate padding. The paper describes estimating originally observed points separately, paper.md:235, page 4.'
+  evaluation: 'Leave thresholds and metrics to the existing evaluator. Do not use test labels in score computation.'
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [MTS]
+  schemas: [mts]
+  reason: 'Numeric multivariate detection is established by paper.md:150-155 and the source record; other schemas and UTS are not established. Implementation readiness depends on obtaining official source.'
+  compute_device: cuda
+  required_modalities: [numeric]
+evidence:
+  unresolved: 'Official entrypoint and callees are absent locally. Verify callables, normalization, tensor layout, coverage, output shape, aggregation and device paths before implementation. TSData normalizers flatten channels, EasyTSAD/DataFactory/TSData.py:121-140.'

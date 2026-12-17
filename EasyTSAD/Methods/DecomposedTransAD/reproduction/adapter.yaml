@@ -1,0 +1,104 @@
+source:
+  repository: "EasyTSAD/Methods/DecomposedTransAD/upstream"
+  official_entrypoint: "No executable train/test entrypoint is present; the retrieved official implementation exposes FREQ_ATT in upstream/model.py."
+  callable:
+    class: "FREQ_ATT"
+    constructor: "FREQ_ATT(n_features, window_size, out_dim, kernel_size=3, gru_n_layers=1, forecast_n_layers=1, forecast_hid_dim=150, dropout=0.2)"
+    forward: "forward(x) where x has shape (batch, window_size, n_features); returns (predictions, dec)"
+  inputs:
+    fit: "The source provides no fit function, optimizer, dataloader, target construction, or validation procedure. The adapter must train FREQ_ATT on numeric training windows only."
+    test: "The source provides no test function. Supply sliding numeric windows with shape (batch, window_size, n_features), keeping all channels in each window."
+  preprocessing: "No preprocessing or normalization is implemented in upstream. Any normalization must be fit on the training split only and then applied unchanged to validation/test data."
+  outputs:
+    predictions: "FREQ_ATT.forward returns predictions from Forecasting_Model with shape (batch, out_dim); with out_dim=n_features this is one multivariate forecast per window."
+    dec: "FREQ_ATT.forward returns dec with shape (batch, window_size, out_dim), a reconstructed value at every position in each input window."
+    score: "The official source does not define an anomaly-score formula, reduction, or score direction. The adapter must expose finite timepoint anomaly scores derived from forecast/reconstruction error and retain larger-is-more-anomalous semantics."
+target:
+  easytsad_class: "DecomposedTransAD (to be implemented under EasyTSAD/Methods/DecomposedTransAD)"
+  base_contract:
+    base_class: "EasyTSAD.Methods.BaseMethod.BaseMethod"
+    train_valid_phase: "train_valid_phase(tsTrain: EasyTSAD.DataFactory.TSData); fit on tsTrain.train and use tsTrain.valid for validation without using test labels"
+    test_phase: "test_phase(tsData: EasyTSAD.DataFactory.TSData); score tsData.test without using tsData.test_label"
+    anomaly_score: "anomaly_score() -> numpy.ndarray of one-dimensional timepoint scores"
+  data_contract:
+    TSData_fields: "TSData supplies train, valid, test, train_label, valid_label, test_label, and info. Numeric arrays for this method must be time-by-channel, with a singleton channel allowed only as a degenerate case."
+    supported_training_schema: "mts"
+    all_in_one: "No official all-in-one or cross-dataset entrypoint exists; implement only the single-TSData MTS path unless a controller explicitly provides an equivalent training policy."
+  adapter_requirements:
+    model_dimensions: "Instantiate n_features from the training channel count and set out_dim=n_features; do not flatten channels into independent UTS runs."
+    return: "Store one score per test timestamp and return it through anomaly_score(); leave thresholding, labels, and metric computation to the existing evaluator."
+align:
+  input_layout:
+    compatibility_mts_input_layout: "time_channels"
+    window: "For a series X of length T and window length W, create X[i:i+W] with shape (W, C), for i=0..T-W."
+    channel_count: "Infer C from the second dimension of tsTrain.train (or normalize a one-dimensional array to (T,1)); pass the same C to n_features and out_dim."
+    channel_handling: "Channels remain together in each window. ConvLayer operates with C input/output channels, the embeddings consume the complete multivariate window, and the forecast/reconstruction retain C outputs."
+  normalization:
+    fit_scope: "If normalization is used, fit one scaler per channel on tsTrain.train only; apply those fitted parameters to train, valid, and test. Never fit on test values or labels."
+    source_status: "Unresolved in official code: no scaler is present. EasyTSAD TSData z_score_norm/min_max_norm methods are written for one-dimensional arrays, so an MTS adapter should perform explicit per-channel fitting rather than call them unchanged."
+  forecast_alignment:
+    proposed_mapping: "Treat each complete input window X[i:i+W] as forecasting the next point X[i+W] using predictions[i]. Assign the forecast error for window i to timestamp t=i+W."
+    output_length: "Forecast scores cover timestamps W..T-1 and have length T-W."
+    omitted_initial_positions: "Timestamps 0..W-1 have no preceding complete W-point forecast window and therefore receive no official forecast score. The adapter must record this boundary policy and pad those positions with a finite neutral value only if the evaluator requires length T; otherwise preserve the valid-score mask."
+    reconstruction_option: "dec[i] reconstructs all W positions in window i, but the official source gives no rule for converting these overlapping reconstructions into a timestamp score. Do not silently use reconstruction scores as the official method score; if used as an explicitly documented fallback, aggregate errors for timestamp t over all windows containing t and state the boundary coverage."
+    unresolved: "The repository does not establish whether the paper's score uses forecast error, reconstruction error, a weighted combination, or another reduction, nor whether its target is X[i+W] or a position inside the window. Confirm against the paper/official experiment code if later retrieved."
+  score_semantics:
+    direction: "larger error means more anomalous; return nonnegative scalar scores after aggregating channel errors (for example mean squared error across C)."
+    aggregation: "Required channel reduction is mean or another paper-supported scalar reduction across channels; the official source does not specify which. Preserve the chosen reduction in the implementation metadata."
+    timestamps: "Scores must be indexed by the original test timestamps, with no timestamp shifting beyond the explicit W-point initial omission."
+  validation: "Use only the training split for normalization and fitting; validation may guide the existing training procedure, while test labels remain excluded from fitting, normalization, score computation, thresholding, and metric selection."
+  compute_device: "auto"
+  device_basis: "The modules use ordinary PyTorch operators and contain a conditional CUDA tensor construction in upstream/transformer.py:329; no entrypoint requires CUDA. The adapter can run on CPU or CUDA and should select the available device."
+compatibility:
+  task_type: "time_series_anomaly_detection"
+  supported: true
+  dataset_types:
+    - MTS
+  schemas:
+    - mts
+  mts_input_layout: "time_channels"
+  required_modalities:
+    - numeric
+  reason: "The official FREQ_ATT architecture is explicitly multivariate: n_features is supplied to ConvLayer and both model outputs preserve out_dim channels. It can be mapped to EasyTSAD MTS numeric arrays with sliding windows and a forecast-score boundary policy. The repository lacks the official training/evaluation wrapper, normalization policy, and anomaly-score formula, so those details remain unresolved and must be made explicit by the executable adapter."
+  compute_device: "auto"
+evidence:
+  repository_paths:
+    - path: "EasyTSAD/Methods/DecomposedTransAD/upstream/model.py"
+      lines: "15-42"
+      supports: "FREQ_ATT constructor takes n_features, window_size, and out_dim; embeddings are configured for multivariate input."
+    - path: "EasyTSAD/Methods/DecomposedTransAD/upstream/model.py"
+      lines: "73-82"
+      supports: "forward documents x as (batch, window, number of features), applies convolution and sequence/feature embeddings."
+    - path: "EasyTSAD/Methods/DecomposedTransAD/upstream/model.py"
+      lines: "123-143"
+      supports: "The model produces dec from per-window reconstruction features and predictions from the forecasting model, returning both."
+    - path: "EasyTSAD/Methods/DecomposedTransAD/upstream/modules.py"
+      lines: "17-34"
+      supports: "ConvLayer permutes time/channel dimensions and preserves the n_features channel count."
+    - path: "EasyTSAD/Methods/DecomposedTransAD/upstream/modules.py"
+      lines: "63-88"
+      supports: "Forecasting_Model maps flattened window features to out_dim."
+    - path: "EasyTSAD/Methods/DecomposedTransAD/upstream/transformer.py"
+      lines: "8-65"
+      supports: "WaveNet embeddings accept sequence tensors and use causal left padding, preserving sequence length."
+    - path: "EasyTSAD/Methods/DecomposedTransAD/upstream/transformer.py"
+      lines: "396-427"
+      supports: "Frequency attention operates over the sequence dimension, consistent with complete multivariate windows."
+    - path: "EasyTSAD/Methods/__init__.py"
+      lines: "20-117"
+      supports: "BaseMethod train_valid_phase, test_phase, and anomaly_score interface."
+    - path: "EasyTSAD/DataFactory/TSData.py"
+      lines: "23-50"
+      supports: "TSData train/valid/test and label fields."
+    - path: "EasyTSAD/DataFactory/TSData.py"
+      lines: "112-140"
+      supports: "Built-in normalization fits training data, but implementations reshape as one-dimensional arrays and do not define MTS per-channel behavior."
+    - path: "EasyTSAD/Methods/DecomposedTransAD/upstream/README.md"
+      lines: "1-3"
+      supports: "Official repository identifies the implementation as Decomposed Transformer with Frequency Attention for Multivariate Time Series Anomaly Detection."
+    - path: "https://doi.org/10.1109/bigdata55660.2022.10021063"
+      supports: "Paper identity and title; page-level score/alignment evidence was not available in the repository snapshot."
+  unresolved:
+    - "No official training/testing script, target-window builder, optimizer, loss, normalization, or anomaly-score calculation is included under upstream."
+    - "The paper's exact forecast/reconstruction score combination and boundary convention require later verification from the paper or a complete official release."
+    - "No EasyTSAD DecomposedTransAD class exists in the assigned method directory yet; target names the class expected by the adapter contract."

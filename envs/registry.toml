@@ -7,7 +7,7 @@
 [envs.torch2]
 python = "3.11"
 description = "Default. PyTorch 2.6 + CUDA 12.4, lightning, transformers, sklearn."
-methods = ["AE", "AR", "AnomalyTransformer", "CrossAD", "DCdetector", "DIFR", "Diff", "Donut", "EncDecAD", "Example", "FCVAE", "FITS", "LOF", "LSTMADalpha", "LSTMADbeta", "OCSVM", "OFA", "SRCNN", "SubLOF", "SubOCSVM", "TFAD", "TimesNet", "TranAD"]
+methods = ["AE", "AR", "AnomalyTransformer", "CrossAD", "DCdetector", "DIFR", "Diff", "Donut", "EncDecAD", "Example", "FCVAE", "FITS", "LOF", "LSTMADalpha", "LSTMADbeta", "OCSVM", "SRCNN", "SubLOF", "SubOCSVM", "TFAD", "TimesNet", "TranAD"]
 
 [envs.legacy]
 python = "3.9"
@@ -42,7 +42,7 @@ methods = ["VANAD"]
 
 [envs.method_PaAno]
 project = "EasyTSAD/Methods/PaAno/environment"
-python = ">=3.11,<3.12"
+python = ">=3.11,<3.14"
 description = "Method-local UV environment for PaAno"
 methods = ["PaAno"]
 
@@ -54,7 +54,7 @@ methods = ["MindTS"]
 
 [envs.method_ICDiffAD]
 project = "EasyTSAD/Methods/ICDiffAD/environment"
-python = "==3.11.*"
+python = ">=3.9,<3.10"
 description = "Method-local UV environment for ICDiffAD"
 methods = ["ICDiffAD"]
 
@@ -78,13 +78,13 @@ methods = ["CutAddPaste"]
 
 [envs.method_CoAD]
 project = "EasyTSAD/Methods/CoAD/environment"
-python = ">=3.9"
+python = ">=3.11,<3.12"
 description = "Method-local UV environment for CoAD"
 methods = ["CoAD"]
 
 [envs.method_IMDiffusion]
 project = "EasyTSAD/Methods/IMDiffusion/environment"
-python = ">=3.9"
+python = ">=3.10,<3.12"
 description = "Method-local UV environment for IMDiffusion"
 methods = ["IMDiffusion"]
 
@@ -102,7 +102,7 @@ methods = ["DLinear"]
 
 [envs.method_KAN_AD]
 project = "EasyTSAD/Methods/KAN_AD/environment"
-python = ">=3.10"
+python = ">=3.10,<3.13"
 description = "Method-local UV environment for KAN_AD"
 methods = ["KAN_AD"]
 
@@ -126,7 +126,7 @@ methods = ["VAE"]
 
 [envs.method_HBOS]
 project = "EasyTSAD/Methods/HBOS/environment"
-python = ">=3.9,<3.10"
+python = ">=3.10,<3.12"
 description = "Method-local UV environment for HBOS"
 methods = ["HBOS"]
 
@@ -333,6 +333,132 @@ project = "EasyTSAD/Methods/Series2Graph/environment"
 python = ">=3.9,<3.13"
 description = "Method-local UV environment for Series2Graph"
 methods = ["Series2Graph"]
+
+[envs.method_AutoTSAD]
+project = "EasyTSAD/Methods/AutoTSAD/environment"
+python = ">=3.9,<3.10"
+description = "Method-local UV environment for AutoTSAD"
+methods = ["AutoTSAD"]
+
+[envs.method_OFA]
+project = "EasyTSAD/Methods/OFA/environment"
+python = ">=3.10,<3.11"
+description = "Method-local UV environment for OFA"
+methods = ["OFA"]
+
+[envs.method_DyEdgeGAT]
+project = "EasyTSAD/Methods/DyEdgeGAT/environment"
+python = ">=3.11,<3.12"
+description = "Method-local UV environment for DyEdgeGAT"
+methods = ["DyEdgeGAT"]
+
+[envs.method_CoInception]
+project = "EasyTSAD/Methods/CoInception/environment"
+python = ">=3.9,<3.10"
+description = "Method-local UV environment for CoInception"
+methods = ["CoInception"]
+
+[envs.method_STGAT_MAD]
+project = "EasyTSAD/Methods/STGAT_MAD/environment"
+python = ">=3.10,<3.13"
+description = "Method-local UV environment for STGAT_MAD"
+methods = ["STGAT_MAD"]
+
+[envs.method_MTAD_GAT]
+project = "EasyTSAD/Methods/MTAD_GAT/environment"
+python = ">=3.10,<3.11"
+description = "Method-local UV environment for MTAD_GAT"
+methods = ["MTAD_GAT"]
+
+[envs.method_USAD]
+project = "EasyTSAD/Methods/USAD/environment"
+python = ">=3.10,<3.11"
+description = "Method-local UV environment for USAD"
+methods = ["USAD"]
+
+[envs.method_PAI]
+project = "EasyTSAD/Methods/PAI/environment"
+python = ">=3.11,<3.12"
+description = "Method-local UV environment for PAI"
+methods = ["PAI"]
+
+[envs.method_GTA]
+project = "EasyTSAD/Methods/GTA/environment"
+python = ">=3.10,<3.11"
+description = "Method-local UV environment for GTA"
+methods = ["GTA"]
+
+[envs.method_CGAD]
+project = "EasyTSAD/Methods/CGAD/environment"
+python = ">=3.9,<3.10"
+description = "Method-local UV environment for CGAD"
+methods = ["CGAD"]
+
+[envs.method_SLMR]
+project = "EasyTSAD/Methods/SLMR/environment"
+python = ">=3.10,<3.12"
+description = "Method-local UV environment for SLMR"
+methods = ["SLMR"]
+
+[envs.method_telemanom]
+project = "EasyTSAD/Methods/telemanom/environment"
+python = ">=3.10,<3.11"
+description = "Method-local UV environment for telemanom"
+methods = ["telemanom"]
+
+[envs.method_NeuTraL_AD]
+project = "EasyTSAD/Methods/NeuTraL_AD/environment"
+python = ">=3.10,<3.11"
+description = "Method-local UV environment for NeuTraL_AD"
+methods = ["NeuTraL_AD"]
+
+[envs.method_DecomposedTransAD]
+project = "EasyTSAD/Methods/DecomposedTransAD/environment"
+python = "==3.11.*"
+description = "Method-local UV environment for DecomposedTransAD"
+methods = ["DecomposedTransAD"]
+
+[envs.method_DTAAD]
+project = "EasyTSAD/Methods/DTAAD/environment"
+python = ">=3.10,<3.11"
+description = "Method-local UV environment for DTAAD"
+methods = ["DTAAD"]
+
+[envs.method_VACE]
+project = "EasyTSAD/Methods/VACE/environment"
+python = ">=3.10,<3.13"
+description = "Method-local UV environment for VACE"
+methods = ["VACE"]
+
+[envs.method_AxonAD]
+project = "EasyTSAD/Methods/AxonAD/environment"
+python = ">=3.11,<3.12"
+description = "Method-local UV environment for AxonAD"
+methods = ["AxonAD"]
+
+[envs.method_CST_GL]
+project = "EasyTSAD/Methods/CST_GL/environment"
+python = ">=3.10,<3.11"
+description = "Method-local UV environment for CST_GL"
+methods = ["CST_GL"]
+
+[envs.method_ContrastAD]
+project = "EasyTSAD/Methods/ContrastAD/environment"
+python = ">=3.10,<3.11"
+description = "Method-local UV environment for ContrastAD"
+methods = ["ContrastAD"]
+
+[envs.method_AFMF]
+project = "EasyTSAD/Methods/AFMF/environment"
+python = ">=3.11,<3.12"
+description = "Method-local UV environment for AFMF"
+methods = ["AFMF"]
+
+[envs.method_MAD_GAN]
+project = "EasyTSAD/Methods/MAD_GAN/environment"
+python = ">=3.11,<3.12"
+description = "Method-local UV environment for MAD_GAN"
+methods = ["MAD_GAN"]
 [notes]
 FCVAE = "Broken upstream: SyntaxError at EasyTSAD/Methods/FCVAE/TSDataset.py:46."
 Example = "Template method, not a real baseline."
@@ -347,4 +473,4 @@ methods = []
 [envs.autotsad]
 python = "3.9"
 description = "AutoTSAD official deps (numpy<1.24, pandas<2, scikit-learn==1.2.0, optuna, timeeval, stumpy, pyod, pywavelets, pythresh, networkx, pynisher)."
-methods = ["AutoTSAD"]
+methods = []

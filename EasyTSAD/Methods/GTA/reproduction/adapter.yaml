@@ -1,0 +1,114 @@
+source:
+  entrypoint: EasyTSAD/Methods/GTA/upstream/main_gta_dad.py
+  task: Multivariate numeric time-series forecasting for anomaly detection.
+  callable_signatures: >-
+    The official entry point is a command-line experiment rather than a stable
+    fit/predict API. The experiment implements training, validation and testing
+    around the GTA model; exact callable signatures and BaseMethod signatures
+    remain unverified in this handoff and must be checked by IMPLEMENT.
+  inputs: >-
+    Sliding encoder windows contain seq_len time steps and all num_nodes numeric
+    channels. The decoder receives the last label_len observations followed by
+    pred_len zeros. Forecasts and corresponding observed values contain a
+    forecast-horizon dimension and a channel dimension, with a leading batch
+    dimension. The default seq_len, label_len and pred_len are 60, 30 and 24;
+    num_nodes must be inferred from the input channel count.
+  preprocessing: >-
+    Apply per-channel min-max normalization fitted only on the training split,
+    then apply the same transform to validation and test. The paper specifies
+    training-fitted scaling; the official loaders instead fit separately on test.
+    Use validation drawn from the training split for checkpoint selection.
+  output: >-
+    The upstream test writes window forecasts and corresponding observations;
+    it does not provide a timestamp anomaly-score vector. The paper defines a
+    score as the sum of squared forecast errors across channels. Higher is more
+    anomalous.
+  compute_device: auto
+  required_modalities: [numeric]
+target:
+  method_class: GTA
+  interface: >-
+    Implement the actual EasyTSAD BaseMethod training, test and anomaly-score
+    methods using its TSData contract. The precise signatures and schema dispatch
+    remain unverified in this handoff; IMPLEMENT must consult the actual interfaces
+    before coding. Return a one-dimensional finite numeric anomaly-score array
+    with one entry per test timestamp, ordered as test. Keep thresholding, labels
+    and metrics in the existing evaluator.
+  training_schema: >-
+    The mts schema corresponds to training on one multivariate series with all
+    channels together. Its EasyTSAD dispatch and the adapter implementation remain
+    to be verified. Validation must use only the training split; do not use test
+    labels, test-derived validation or test statistics for fit, checkpoint
+    selection, normalization or score computation.
+align:
+  layout: >-
+    Represent MTS arrays as [time, channels], preserving all channels together.
+    Set num_nodes from the channel dimension; batches of windows have shape
+    [batch, seq_len, channels] and forecasts [batch, pred_len, channels].
+    Do not flatten channels into independent univariate series.
+  timestamp_mapping: >-
+    For each forecast issued after a context window ending at time s-1, forecast
+    horizon h (zero based) predicts time s+h. Compute its squared residual for
+    each channel and sum over channels. If multiple forecast windows predict a
+    timestamp, take the arithmetic mean of their summed residuals. This overlap
+    aggregation is an adapter policy: the official test output does not specify it.
+  boundaries: >-
+    Prepend normalized training history to test for context so the first test
+    position has a forecast. If fewer than seq_len training observations exist,
+    left-pad the context by repeating the first training observation; an empty
+    training split is an error. Generate forecasts at each test context position,
+    including final positions whose full pred_len horizon extends beyond test;
+    retain only forecast positions that correspond to actual test timestamps.
+    Process incomplete final batches rather than dropping them. This explicit
+    adapter boundary policy yields a finite score for every test timestamp and
+    differs from the official loader's dropped incomplete batches. No test label
+    enters the model or score. Nonfinite numeric inputs and degenerate min-max
+    ranges require a deterministic train-fitted handling policy before evaluation.
+  normalization_fit_scope: Training split only, separately for each channel.
+  score_direction: Higher is more anomalous.
+  output_length: Exactly the number of test timestamps.
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [MTS]
+  schemas: [mts]
+  mts_input_layout: time_channels
+  required_modalities: [numeric]
+  compute_device: auto
+  reason: >-
+    Official GTA addresses multivariate numeric time-series anomaly detection
+    using joint multichannel training, corresponding to the mts schema; its
+    entrypoint and experiment support CPU and CUDA paths. EasyTSAD dispatch,
+    finite boundary handling and the executable adapter remain unverified.
+    The command-line GPU flag defaults to enabled and may need direct
+    configuration for CPU. This describes capability, not an evaluation plan.
+evaluation:
+  mts_hparams: {}
+evidence:
+  paths:
+    - EasyTSAD/Methods/GTA/upstream/README.md:22
+    - EasyTSAD/Methods/GTA/upstream/main_gta_dad.py:13
+    - EasyTSAD/Methods/GTA/upstream/main_gta_dad.py:16
+    - EasyTSAD/Methods/GTA/upstream/main_gta_dad.py:19
+    - EasyTSAD/Methods/GTA/upstream/exp/exp_basic.py
+    - EasyTSAD/Methods/GTA/upstream/exp/exp_gta_dad.py:68
+    - EasyTSAD/Methods/GTA/upstream/exp/exp_gta_dad.py:249
+    - EasyTSAD/Methods/GTA/upstream/data/data_loader_dad.py:79
+    - EasyTSAD/Methods/GTA/upstream/data/data_loader_dad.py:103
+    - EasyTSAD/Methods/GTA/upstream/data/data_loader_dad.py:137
+    - EasyTSAD/Methods/GTA/upstream/models/gta.py:95
+    - EasyTSAD/Methods/GTA/upstream/models/gta.py:114
+    - EasyTSAD/Methods/GTA/upstream/models/gta.py:144
+    - EasyTSAD/Methods/GTA/paper/paper.md:345
+    - EasyTSAD/Methods/GTA/paper/paper.md:425
+    - EasyTSAD/Methods/GTA/paper/paper.md:427
+  paper_pages: >-
+    Page numbers were not established in the existing evidence; paper.md lines
+    above locate the relevant scoring and normalization descriptions.
+  unresolved:
+    - Exact EasyTSAD BaseMethod and TSData callable signatures and mts schema dispatch are not established in this handoff.
+    - Official GraphTemporalEmbedding.forward references self.gc_modules[0] while initialization defines self.gc_module; IMPLEMENT must resolve the apparent upstream typo and verify execution.
+    - Official test yields overlapping forecasts and drops incomplete batches; temporal aggregation and boundary handling above are explicit adapter policies and require verification.
+    - Official validation uses the first quarter of test and source scaling can fit test; the training-only policy above intentionally avoids test leakage.
+    - The official loader has a defective NaN handling branch; finite-input handling must be resolved without fitting on test.
+    - CPU selection via the official argparse boolean flag may require direct configuration rather than a command-line false value.

@@ -1,0 +1,39 @@
+source:
+  entrypoint: "EasyTSAD/Methods/NormFAAE/upstream/main.py:174-199 invokes get_dataset(data_name, data_path, batch_size, win_size, step) and train_test(n_features, num_hiddens, num_epochs, lr1, lr2, weight_decay, patience, data_name, model_path, train_data, valid_data, test_data, mea_, std_, dis_, min_, con_, alpha, Lambda, device)."
+  input: "Numeric arrays (time, features), batched float32 windows (batch, window, features). Test labels are used only for upstream metric evaluation."
+  preprocessing: "Delete a feature if both train and test each have one unique value. Compute per-feature mean, standard deviation, minimum, range and indicator of more than three distinct values on the training array; replace zero standard deviation and range by one. AdapStand learns transforms of these statistics and combines standard and min-max branches with a rounded sigmoid gate. No external scaler is applied by the entrypoint; the README calls datasets preprocessed."
+  training: "Train windows of length 128 and stride 8 are randomly split 80/20; train loader shuffles and drops incomplete batches, validation loader does not. Alternating optimization trains autoencoder and normalizer, then filter. Select checkpoint using sum of validation batch reconstruction MSE divided by normalized input mean square. Statistics include the validation portion of the original training array. Lambda is passed but unused."
+  scoring: "Reload best encoder, decoder and normalizer. On non-overlapping complete test windows compute squared reconstruction error in normalized space, average over features, then flatten batch and time. Each covered timestamp has one nonnegative score; higher means more anomalous."
+  compute_device: cuda
+  device_evidence: "main.py:179-186 calls utils_.try_gpu; utils_.py:13-17 constructs a CUDA device without checking availability, so its nominal exception fallback does not reliably select CPU. train_test explicitly accepts a device and its PyTorch operations can be run on CPU with adapter-side selection."
+  required_modalities: [numeric]
+target:
+  method_class: "NormFAAE subclass of EasyTSAD.Methods.BaseMethod."
+  calls: "train_valid_phase(self, tsTrain) fits and retains best weights and statistics; test_phase(self, tsData) computes and stores scores; anomaly_score(self) returns a one-dimensional numpy array. BaseMethod registers subclasses and documents these methods in EasyTSAD/Methods/__init__.py:14-17,27-37,60-71,83-117."
+  data: "TSData exposes train, valid, test and their labels; buildfrom may split validation from training or alias validation to training (EasyTSAD/DataFactory/TSData.py:23-50,86-108). Never use test labels in fitting, checkpoint selection or scoring."
+  schemas: "Per-series fitting supports naive for UTS and mts for MTS. Official code does not establish pooled or zero-shot training."
+align:
+  input_layout: "Convert UTS (T,) to (T,1); preserve MTS (T,C) and keep channels together. Infer C after applying the same feature mask to train and test and initialize normalizer, GRU and filter dimensions accordingly. Reject inconsistent feature dimensions or zero retained features."
+  normalization_validation: "Reproduce upstream deletion using unlabeled train and test values, and compute statistics from training values only. Randomly split windows from the training split 80/20 for training and validation using a seeded RNG; upstream permits overlapping train and validation windows. Do not use test labels or test windows for validation. Do not apply TSData generic normalization, which flattens channels."
+  fit_test: "Separate the coupled upstream train_test procedure into fitting and inference while preserving its architecture, alternating losses and validation checkpoint rule. The filter is not used in inference."
+  temporal_positions: "For test length T and window length W, score complete disjoint windows [kW,(k+1)W) in order. Position kW+j gets its own feature-mean squared reconstruction error at offset j; there is no missing initial prefix and no window aggregation. For the final r=T mod W values, right-pad with copies of the final observed feature vector to W, score the padded window, and retain its first r scores. If 0<T<W use the same policy for the entire sequence. Return T finite scores, or an explicit numerical error; T=0 returns an empty array. Right-edge padding is an adapter boundary policy and changes the context compared with complete windows; upstream omits the tail."
+  evaluation: "Return continuous scores to the existing evaluator. Do not run upstream threshold sweeps, label adjustment or metrics."
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [UTS, MTS]
+  schemas: [naive, mts]
+  mts_input_layout: time_channels
+  reason: "The numeric GRU autoencoder accepts any positive feature count and produces a channel-mean reconstruction error for each position of a complete window. Explicit right-edge padding supplies incomplete tail scores. Per-series fitting is demonstrated; pooled and transfer schemes are not established."
+evaluation:
+  mts_hparams: {}
+  mts_hparams_note: "No dataset-specific MTS settings occur in the official entrypoint; shared defaults are in EasyTSAD/Methods/NormFAAE/upstream/main.py:192-194."
+evidence:
+  - "EasyTSAD/Methods/NormFAAE/upstream/README.md:1-10,15-27: task, numeric benchmarks and entrypoint."
+  - "EasyTSAD/Methods/NormFAAE/upstream/data_loader.py:8-24,27-40,43-88: windows, filtering, statistics, split and loaders."
+  - "EasyTSAD/Methods/NormFAAE/upstream/main.py:9-34,44-64,67-82,84-145,147-171,174-199: model, training, validation, scoring and defaults."
+  - "EasyTSAD/Methods/NormFAAE/upstream/filter.py:102-121: multivariate filter."
+  - "EasyTSAD/Methods/NormFAAE/upstream/utils_.py:13-17,64-92,95-122: device, checkpoints and evaluation thresholds."
+  - "EasyTSAD/Methods/__init__.py:20-37,60-71,83-117 and EasyTSAD/DataFactory/TSData.py:23-50,86-108,121-140: EasyTSAD contracts."
+  - "EasyTSAD/Methods/NormFAAE/paper/meta.json: no paper pages available in supplied paper directory."
+  - "Unresolved: Tail padding is an untested adapter extension. Upstream constant-feature filtering accesses unlabeled test values and can remove every channel in a constant UTS. Overlapping validation windows and whole-training statistics follow upstream but do not give independent validation. Too few training windows can leave no full training batch or validation window. CPU use requires bypassing the flawed CLI selection. No experiment was run."

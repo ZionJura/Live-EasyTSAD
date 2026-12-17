@@ -1,0 +1,68 @@
+source:
+  entrypoint: EasyTSAD/Methods/ATF_UAD/upstream/main.py
+  invocation: 'python main.py --model ATF_UAD --dataset DATASET --retrain (or --test for a checkpoint)'
+  callables:
+    - 'convert_to_windows(data, model) -> tensor [T, W, C]'
+    - 'load_model(modelname, dims) -> model, optimizer, scheduler, epoch, accuracy_list'
+    - 'ATF_UAD(feats); forward(current: [W, B, C]) -> (reconstruction [1, B, C], [frequency, time])'
+    - 'backprop(epoch, model, data, dataO, optimizer, scheduler, training=True) -> training loss and learning rate; training=False -> (squared error [T, C], reconstruction [T, C])'
+  inputs: 'Numeric time-major arrays [T,C]; UTS must be reshaped to [T,1]. Official model construction gets C from labels.shape[1], but the adapter must infer it from numeric training data.'
+  preprocessing: 'The entry point loads preprocessed arrays; preprocessing differs by dataset. SMAP and MBA fit channel-wise min/max on training and transform test with denominator max-min+0.0001; SMD is saved as provided. Some upstream datasets fit on train plus test or the whole series. Use the training-only channel-wise min/max option for prepared raw data, fitting solely on the training partition and applying unchanged to validation and test; do not flatten channels. Respect already-preprocessed inputs to avoid double scaling.'
+  training: 'Double precision, model.n_window=10, batch=128, AdamW with weight_decay=1e-5, StepLR(step_size=5, gamma=0.9); 10 epochs by default. Training minimizes reconstruction MSE minus sigma times frequency/time discrepancy alongside the discrepancy backward pass, with sigma=0.01. Upstream early stopping monitors training loss, not a separate validation set.'
+  output: 'Per-window per-channel last-element squared reconstruction error; official aggregate is channel mean, with larger values more anomalous. Thresholding and metrics are downstream.'
+  compute_device: cpu
+  required_modalities: [numeric]
+target:
+  method_class: 'ATF_UAD(BaseMethod)'
+  supported_training: 'One model trained on one numeric series, including its multivariate channels together; naive for UTS and mts for MTS.'
+  contract: 'train_valid_phase(tsTrain) fits from tsTrain.train and uses tsTrain.valid for validation without test leakage; test_phase(tsData) scores tsData.test and stores scores; anomaly_score() returns one-dimensional numpy array. Labels are not model inputs. Validation must be from the training split, never test labels or test data.'
+  data: 'TSData exposes train, valid, test and corresponding labels; valid can alias train when no validation split is configured.'
+align:
+  input_layout: 'For each split convert [T] to [T,1] and preserve [T,C] for MTS. Infer C from training values, enforce the same C at validation and test, and instantiate the official joint-channel model once. Never treat channels as separate curves.'
+  windows: 'For nonempty split x, build exactly T windows of length W=10: window i is x[i-W:i] when i>=W, otherwise repeat x[0] W-i times followed by x[0:i]. Convert [T,W,C] into batches [W,B,C]. Independent split windowing matches the entry point; no training history crosses into the test split.'
+  scoring: 'For each window i compute mean over C of (reconstruction - window[i,-1,:]) squared. Return a finite vector of length T in official row order, with score[i] assigned to test timestamp i, including the initial padded positions. At i=0 the reconstructed target is x[0]; at i>=1 it is x[i-1], so the upstream evaluation compares the preceding sample reconstruction to label i. Consequently x[T-1] is not reconstructed as a target in the T returned windows. Preserve this official one-step offset; it is not a contemporaneous reconstruction score. For T=1 use the padded first-value window. Reject empty or nonfinite inputs clearly rather than inventing scores.'
+  boundary_policy: 'Left-pad every incomplete initial window with the first test value exactly as upstream; no omitted prefix or incomplete trailing window occurs in the official T-window indexing. This is an offline boundary policy because x[0] is used to pad i=0.'
+  score_direction: 'Larger mean squared error indicates more anomalous.'
+  normalization_scope: 'For the selected raw-data normalization, fit channel-wise statistics on train only; transform train, validation and test with the same parameters. Do not use test labels in training or scoring.'
+  evaluation: 'Leave POT thresholding, labels and metric computation to the EasyTSAD evaluator.'
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [UTS, MTS]
+  schemas: [naive, mts]
+  mts_input_layout: time_channels
+  compute_device: cpu
+  required_modalities: [numeric]
+  reason: 'The official model accepts an arbitrary feature count, reconstructs channels jointly, and emits per-channel numeric reconstruction errors which the official evaluation averages to a timepoint score. The official entry point trains a separate model on one series; pooled and transfer schemas are not established.'
+evaluation:
+  mts_hparams:
+    SMD: {lr: 0.05, beta: 0.5}
+    SMAP: {lr: 0.05, beta: 0.5}
+    SWaT: {lr: 0.1, beta: 0.8}
+    WADI: {lr: 0.05, beta: 0.2}
+    MSDS: {lr: 0.001, beta: 0.5}
+    MBA: {lr: 0.05, beta: 0.4}
+    PSM: {lr: 0.05, beta: 0.5}
+evidence:
+  source_paths:
+    - 'EasyTSAD/Methods/ATF_UAD/upstream/README.md:20'
+    - 'EasyTSAD/Methods/ATF_UAD/upstream/main.py:18'
+    - 'EasyTSAD/Methods/ATF_UAD/upstream/main.py:72'
+    - 'EasyTSAD/Methods/ATF_UAD/upstream/main.py:327'
+    - 'EasyTSAD/Methods/ATF_UAD/upstream/main.py:378'
+    - 'EasyTSAD/Methods/ATF_UAD/upstream/src/models.py:528'
+    - 'EasyTSAD/Methods/ATF_UAD/upstream/src/AnomalyTransformer.py:94'
+    - 'EasyTSAD/Methods/ATF_UAD/upstream/src/constants.py:19'
+    - 'EasyTSAD/Methods/ATF_UAD/upstream/preprocess.py:37'
+    - 'EasyTSAD/Methods/ATF_UAD/upstream/preprocess.py:76'
+    - 'EasyTSAD/Methods/ATF_UAD/upstream/preprocess.py:116'
+    - 'EasyTSAD/Methods/ATF_UAD/upstream/preprocess.py:138'
+    - 'EasyTSAD/Methods/__init__.py:20'
+    - 'EasyTSAD/DataFactory/TSData.py:23'
+  paper: 'EasyTSAD/Methods/ATF_UAD/paper/meta.json:14 reports no identified paper PDF; no page evidence available.'
+  unresolved:
+    - 'MTS support and finite outputs are established by static source mapping, not runtime verification; implementation must verify model execution and finite full-length scores, including short and constant series.'
+    - 'Official early stopping uses training loss and saves the final model after stopping; using the training-derived validation split is an interface adaptation and should not silently substitute a different optimization or checkpoint rule.'
+    - 'Upstream preprocessing is dataset-specific and sometimes uses test values; train-only normalization changes those cases. The prepared data scaling and selected preprocessing need controller confirmation.'
+    - 'Official label-based inference of channel count must be replaced with input-based inference to exclude test labels.'
+    - 'The upstream CPU execution creates DoubleTensor inputs and directly calls numpy without device transfers; no CUDA execution path is enabled in its ATF-UAD entry point.'

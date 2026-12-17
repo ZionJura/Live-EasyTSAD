@@ -1,0 +1,40 @@
+source:
+  entrypoint: EasyTSAD/Methods/LSTMED/upstream/scripts/univariate/score/LSTMED.sh:1 and EasyTSAD/Methods/LSTMED/upstream/scripts/multivariate/score/LSTMED.sh:1
+  factory: 'EasyTSAD/Methods/LSTMED/upstream/ts_benchmark/baselines/merlion/merlion_models.py:130-175 dynamically exposes merlion.LSTMED with LSTMEDConfig and no required hyperparameters; both scripts pass {}.'
+  package: 'LSTMED and LSTMEDConfig are imported from merlion.models.anomaly.lstm_ed; salesforce-merlion is an unpinned external dependency, not vendored here (upstream/requirements.txt:22). Internal callable signatures, window size, normalization, device selection, reconstruction aggregation and score sign cannot be established from this checkout.'
+  fit: 'MerlionModelAdapter.detect_fit(self, series: pd.DataFrame, label: pd.DataFrame) converts both to Merlion TimeSeries, instantiates LSTMED(LSTMEDConfig(**model_args)), and calls model.train(series). The label is converted but not passed to train. The adapter creates StandardScaler but never applies it.'
+  test: 'MerlionModelAdapter.detect_score(self, train: pd.DataFrame) converts the provided test frame to TimeSeries, calls model.get_anomaly_score, converts to pandas, reindexes to input timestamps with fill_value=0, flattens, and returns the same array twice. Flatten gives length T only if Merlion returns one column.'
+  compute_device: auto
+  compute_device_evidence: 'The scripts request --gpus 0, but the actual model and its device handling live in the unpinned external Merlion dependency. auto is provisional; verify its CPU and CUDA branches in the installed package before implementation. A GPU selection in a benchmark script alone does not establish a CUDA requirement.'
+  required_modalities: [numeric]
+target:
+  class: 'Implement EasyTSAD.Methods.LSTMED.LSTMED as a BaseMethod subclass.'
+  methods: 'train_valid_phase(tsTrain: TSData) fits; test_phase(tsData: TSData) stores test scores; anomaly_score() returns a one-dimensional numpy array. BaseMethod defines an optional all-in-one hook, but the upstream method exposes single-series fitting only.'
+  arrays: 'TSData.train, valid and test are numpy arrays; labels are separate. TSData.buildfrom optionally splits validation from the tail of training; by default valid aliases train.'
+  validation: 'Fit exclusively from the training split. The checked-in wrapper exposes no validation argument or early-stopping hook; do not fit or tune on test or its labels. Any use of valid must be supported by the installed Merlion train API and must not implicitly refit preprocessing on it.'
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [UTS, MTS]
+  schemas: [naive, mts]
+  mts_input_layout: time_channels
+  reason: 'The paper explicitly identifies the LSTM encoder-decoder as supporting univariate and multivariate anomaly detection, and TAB supplies score scripts for both. The checked-in wrapper fits one multichannel series at a time; pooled and zero-shot schemas are not established. MTS execution and internal aggregation remain to be verified against the installed external dependency.'
+  compute_device: auto
+  required_modalities: [numeric]
+align:
+  input: 'Map UTS arrays (T,) to (T,1), and MTS arrays (T,C) to a DataFrame with C stable columns; retain all channels together. Infer C from train.shape[1], require matching test columns, and pass the entire frame to Merlion TimeSeries.from_pd. Do not flatten channels or use TSData z_score_norm/min_max_norm, which reshape to one channel.'
+  timestamps: 'Use consistent monotonically increasing equally spaced pandas datetime indexes, with the test index following training and preserving every row; retain the original test index for reindexing. The exact timestamp unit and Merlion resampling behavior are dependency-specific and require verification.'
+  preprocessing: 'The TAB wrapper does not use its StandardScaler. Preserve LSTMEDConfig defaults and Merlion internal transforms; fit any learned normalization using training only, then reuse it for validation and test. Internal transforms and handling of missing inputs are unresolved.'
+  scores: 'Use get_anomaly_score, never get_anomaly_label, then reindex by each test timestamp with fill_value=0, as TAB does. For each t with a returned score use that timestamp value; for missing timestamps including initial incomplete-window positions use zero. This applies equally to the tail and short series if the library returns a result. fill_value does not replace existing NaN or infinity: detect and report nonfinite results rather than silently changing them. Require exactly one finite scalar per test timestamp and output shape (T,).'
+  channel_aggregation: 'Merlion must produce one score column for the full multichannel series; retain its own channel/window aggregation and do not independently average or flatten C channels. Verify this and the behavior for series shorter than a complete window in the installed version before enabling MTS execution; failure must be reported, not replaced with an invented model score.'
+  direction: 'Merlion paper states magnitude of anomaly score correlates with severity. Convert to absolute value for EasyTSAD higher-is-more-anomalous scores unless the installed LSTMED implementation proves its scores are already nonnegative. This is an explicit adapter-level sign convention; TAB returns raw values without abs.'
+  evaluation: 'Leave thresholding and metrics to the existing evaluator. Never pass test labels into fit, transform or score.'
+evaluation:
+  mts_hparams: {}
+evidence:
+  official_wrapper: 'EasyTSAD/Methods/LSTMED/upstream/ts_benchmark/baselines/merlion/merlion_models.py:40-103,166-175,193-201'
+  upstream_splits: 'EasyTSAD/Methods/LSTMED/upstream/ts_benchmark/evaluation/strategy/anomaly_detect.py:48-65,194-214'
+  official_scripts: 'EasyTSAD/Methods/LSTMED/upstream/scripts/univariate/score/LSTMED.sh:1; EasyTSAD/Methods/LSTMED/upstream/scripts/multivariate/score/LSTMED.sh:1'
+  interfaces: 'EasyTSAD/Methods/__init__.py:20-37,60-71,83-117; EasyTSAD/DataFactory/TSData.py:23-50,70-108,121-140'
+  paper: 'EasyTSAD/Methods/LSTMED/paper/paper.md:181-191,284-294,485-493 (paper pages 4-5 and 9): generic TimeSeries, score API, LSTM encoder-decoder supports UTS/MTS, and anomaly severity follows score magnitude.'
+  unresolved: 'The Merlion implementation and version are absent from upstream. Exact window coverage, incomplete-window failures, internal channel aggregation, LSTMED-specific score sign, normalization, device support, input length requirements, and whether timestamps or the transform resample inputs are unverified. Script presence establishes intended MTS use, not a tested EasyTSAD MTS adapter. Validate the installed dependency and a finite one-score-per-timestamp contract before controller opts into MTS. No experiments were run.'

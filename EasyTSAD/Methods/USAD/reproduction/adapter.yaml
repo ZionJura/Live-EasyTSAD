@@ -1,0 +1,62 @@
+source:
+  entrypoint: EasyTSAD/Methods/USAD/upstream/USAD.ipynb
+  implementation: EasyTSAD/Methods/USAD/upstream/usad.py
+  task: Unsupervised numeric time-series anomaly detection using adversarially trained autoencoders.
+  signatures:
+    model: UsadModel(w_size, z_size)
+    train: training(epochs, model, train_loader, val_loader, opt_func=torch.optim.Adam)
+    validation: evaluate(model, val_loader, n)
+    test: testing(model, test_loader, alpha=0.5, beta=0.5)
+  inputs: Each loader yields one-element tuples of float tensors shaped [batch, window_length * channels]; flatten time-major and channel-minor. Input width is window_length times channels; latent width is window_length times hidden_size.
+  preprocessing: Notebook fits per-channel MinMaxScaler on the entire normal period and transforms attack data without clipping. It constructs stride-one windows and splits normal windows 80/20 chronologically, with raw timestamp overlap near the split.
+  scoring: testing returns a list of batch tensors with one scalar per window. Each score is alpha times mean squared error of decoder1(encoder(x)) plus beta times mean squared error of decoder2(encoder(decoder1(encoder(x)))); mean covers time and channels. Larger means more anomalous.
+  device: CUDA if available, otherwise CPU.
+  required_modalities: [numeric]
+target:
+  method_class: USAD subclass of EasyTSAD.Methods.BaseMethod, to be implemented.
+  contract: train_valid_phase(tsTrain) fits model and preprocessing; test_phase(tsData) stores scores from tsData.test; anomaly_score() returns a one-dimensional numpy array. Test labels are evaluator-only.
+  schemas: naive for a univariate curve; mts for a jointly modeled multivariate series. Cross-series and transfer training are not established upstream.
+  validation: Use tsTrain.valid when supplied as a distinct training-derived split; if it aliases train, create a chronological training-only validation split. Fit scaler on the optimization training split only, then transform validation and test. This avoids validation leakage compared with the notebook.
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [UTS, MTS]
+  schemas: [naive, mts]
+  mts_input_layout: time_channels
+  compute_device: auto
+  required_modalities: [numeric]
+  reason: USAD scores windows of jointly modeled numeric channels; its fully connected input also accepts one channel. Multi-series transfer and joint multi-curve training are not demonstrated upstream.
+align:
+  input: Convert UTS [T] to [T, 1]; retain MTS [T, C] with channels together. Infer C from training data and require validation and test to have the same C and ordering. Use float32 windows flattened in time-major channel-minor order to [batch, L*C]. Instantiate with w_size=L*C and z_size=L*hidden_size.
+  normalization: Fit per-channel MinMaxScaler on training split only, with sklearn handling constant channels; transform validation and test without clipping. Avoid TSData.min_max_norm for MTS because it flattens channels. Do not use labels in fitting, validation or scoring.
+  training_windows: Form chronological complete stride-one windows independently inside each train and validation split; do not cross split boundaries. Preserve upstream alternating two-optimizer training and per-epoch unsupervised validation. Require at least one full window in each split or report an actionable error.
+  test_windows: For T >= L form all T-L+1 complete stride-one windows x[i:i+L], including the final window ending at T-1, flatten and score using upstream testing in chronological order and concatenate batch outputs.
+  temporal_alignment: Assign complete-window score s[i] to endpoint t=i+L-1. Fill timestamps 0 through L-2 with s[0], the first complete-window score. Return [s[0] repeated L-1 times, s[0], s[1], ..., s[T-L]], exactly T finite scores. This initial fill is an adapter convention using future observations, not an upstream score for an incomplete window. For 0<T<L, left-pad the test sequence to L with its first observation, score this padded window, and repeat the finite score T times; this is also an adapter convention. For T=0 return an empty array. Reject nonfinite inputs or scores with a clear error.
+  aggregation: Upstream mean covers both window positions and channels; do not average independent per-channel models or reinterpret the scalar as an individual-position reconstruction error. No extra score normalization or direction reversal.
+  evaluator: Leave test labels, thresholding and metric computation to the existing evaluator.
+  upstream_difference: The notebook uses range(T-L), producing T-L windows and omitting the last otherwise complete window; the adapter includes that window to score the final timestamp. Padding and initial fill are integration policies.
+evaluation:
+  mts_hparams:
+    SWaT:
+      window_size: 12
+      hidden_size: 100
+      batch_size: 7919
+      epochs: 100
+      alpha: 0.5
+      beta: 0.5
+  note: Notebook SWaT example parameters only; settings for other datasets are not established here. This is not an evaluation plan.
+evidence:
+  references:
+    - 'EasyTSAD/Methods/USAD/upstream/README.md:17-24: notebook example, core implementation, CUDA optional.'
+    - 'EasyTSAD/Methods/USAD/upstream/USAD.ipynb:213-231,250-256,433,472: numeric channels, training-fitted per-feature scaling and attack labels.'
+    - 'EasyTSAD/Methods/USAD/upstream/USAD.ipynb:628-683,704-729,948-980: windows, SWaT configuration, split, loaders, testing and window labels.'
+    - 'EasyTSAD/Methods/USAD/upstream/usad.py:7-55,58-80,82-117: architecture, losses, validation, training and scalar reconstruction score.'
+    - 'EasyTSAD/Methods/USAD/upstream/utils.py:9-20: automatic CUDA or CPU device.'
+    - 'EasyTSAD/Methods/__init__.py:14-17,20-37,60-71,83-117: method registration and phase contract.'
+    - 'EasyTSAD/DataFactory/TSData.py:23-50,53-59,94-102,112-128: split fields, UTS/MTS, training-derived validation and flattening min-max helper.'
+    - 'EasyTSAD/Methods/USAD/paper/paper.md:103-114,131-145,204-216,297-302,395: paper pages 2-4, window formulation, reconstruction score and detection.'
+  unresolved:
+    - The notebook evaluates labels aggregated over windows, whereas EasyTSAD evaluates timepoints; endpoint attribution and boundary fill are adapter choices, so exact notebook metrics are not reproduced.
+    - No dataset-specific upstream settings beyond the SWaT example were established; evaluation selection belongs to the controller.
+    - The notebook fits normalization before its window-level validation split; the specified training-only fit and disjoint split avoid leakage and differ from the notebook.
+    - UTS and MTS capability follows model dimensions and the multivariate example; executable adapter and finite outputs remain to be implemented and verified.

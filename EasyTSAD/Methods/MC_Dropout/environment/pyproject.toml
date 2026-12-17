@@ -1,0 +1,16 @@
+[project]
+name = "mc-dropout-environment"
+version = "0.1.0"
+requires-python = ">=3.10,<3.12"
+dependencies = [
+    "torch==2.2.2",
+    "numpy>=1.23.5,<2",
+    "pandas>=1.5,<3",
+    "scikit-learn>=1.2,<2",
+    "matplotlib>=3.5,<4",
+    "holidays>=0.20,<1",
+    "plotly>=5,<7",
+    "toml>=0.10.2",
+    "tqdm>=4.60",
+    "statsmodels>=0.14,<1",
+]

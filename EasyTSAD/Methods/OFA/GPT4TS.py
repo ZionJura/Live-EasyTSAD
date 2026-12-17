@@ -1,4 +1,5 @@
 from typing import Optional
+from pathlib import Path
 import numpy as np
 import torch
 import torch.nn as nn
@@ -29,9 +30,18 @@ class Model(nn.Module):
         self.patch_num += 1
         self.enc_embedding = DataEmbedding(configs.enc_in * self.patch_size, configs.d_model, configs.embed, configs.freq,
                                            configs.dropout)
+        revision = getattr(configs, "model_revision", None)
+        checkpoint = configs.model_path
+        snapshot = Path(__file__).resolve().parent / "pretrained" / "gpt2"
+        # The bundled snapshot is the pinned openai-community/gpt2 revision.
+        use_snapshot = (checkpoint == "openai-community/gpt2"
+                        and revision == "607a30d783dfa663caf39e06633721c8d4cfcd7e"
+                        and (snapshot / "config.json").is_file()
+                        and (snapshot / "model.safetensors").is_file())
         self.gpt2 = GPT2Model.from_pretrained(
-            configs.model_path,
-            revision=getattr(configs, "model_revision", None),
+            str(snapshot) if use_snapshot else checkpoint,
+            revision=revision,
+            local_files_only=use_snapshot,
             output_attentions=True,
             output_hidden_states=True,
         )

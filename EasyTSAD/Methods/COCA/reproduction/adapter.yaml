@@ -1,0 +1,46 @@
+source:
+  entrypoint: EasyTSAD/Methods/COCA/upstream/coca.py
+  callables:
+    - 'data_generator1(train_data, test_data, train_labels, test_labels, configs) -> train_loader, val_loader, test_loader, test_anomaly_window_num'
+    - 'base_Model(configs, device); forward(x_in) -> project, rec_project'
+    - 'Trainer(model, model_optimizer, train_dl, val_dl, test_dl, device, config, idx) -> test_score_origin, test_affiliation, test_score, score_reasonable, predict'
+    - 'model_evaluate(model, test_dl, center, length, config, device, epoch) -> targets, window_scores, loss, projections'
+  input: 'Numeric series (time, channels); loader converts windows to (batch, channels, window_size). Labels are used for reporting, not loss. Official configs set input_channels=1; network accepts configured channel counts.'
+  preprocessing: 'data_generator1 fits Merlion MeanVarNormalize on the entire provided train series, applies its bias and scale to train and test, extracts complete windows with stride time_step, then takes the final 20% of training windows for validation without shuffling. Training uses scaling and jitter augmentations.'
+  scoring: 'One scalar per complete window: (1 - cosine(project, center)) + (1 - cosine(rec_project, center)). Higher means more anomalous. Official visualization repeats each window score time_step times.'
+  compute_device: auto
+  required_modalities: [numeric]
+target:
+  class: 'COCA subclass of EasyTSAD.Methods.BaseMethod'
+  methods: 'train_valid_phase(tsTrain) fits model and stores normalization, center and model state; test_phase(tsData) computes and stores scores; anomaly_score() returns a one-dimensional numpy array aligned to tsData.test.'
+  schema: 'naive per-series training; mts for one multivariate series. Upstream trains one model per dataset item and does not establish pooled or transfer training.'
+  data: 'TSData exposes train, valid, test and separate labels. Train and validation derive from the original training split; valid can alias train.'
+align:
+  arrays: 'For UTS reshape (T,) to (T,1). For MTS retain (T,C), infer C from train.shape[1], set configs.input_channels=C before model construction, and require identical channel order and count in validation and test. Windows retain all channels; transpose (N,W,C) to (N,C,W). The CNN jointly combines channels and emits one scalar per window.'
+  fit_scope: 'Fit upstream mean/variance normalization per channel only on training data, reuse on validation and test. Use tsTrain.valid for validation when it is a distinct training-derived split; if it aliases train, reproduce upstream chronological 80/20 window split. Official loader fits normalization before its internal split; an independently held-out validation split changes that scope. Do not fit using test values or test labels. Labels are unnecessary for the loss and scoring; dummy loader targets may replace them.'
+  windows: 'For W=window_size, S=time_step, and test length T >= W, complete window j starts at j*S and spans [j*S, j*S+W), for j=0..floor((T-W)/S). Preserve test order and retain every resulting scalar score.'
+  temporal_alignment: 'Match upstream plotting and label convention: repeat window j score over positions j*S through min((j+1)*S,T)-1. This is retrospective: the score for those first positions sees the full W-point window. No initial positions are omitted for T>=W. Upstream leaves the final W-S plus remainder points without plotted scores; extend the last complete-window score to all remaining test positions. For 0<T<W, right-pad test with its last value to W, score the single padded window, and assign its score to all T actual timestamps. These tail and short-series policies are adapter extensions, not upstream behavior. Return exactly T finite scores; reject empty or nonfinite input and fail clearly if numerical scoring is nonfinite.'
+  evaluator: 'Return continuous scores, higher means more anomalous; leave thresholding, labels and metrics to the existing evaluator.'
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [UTS, MTS]
+  schemas: [naive, mts]
+  mts_input_layout: time_channels
+  reason: 'The paper defines both univariate and multivariate series, and the official Conv1d and loader support a configured input channel count. Published configurations are univariate only; MTS requires inferring input_channels and applying the stated boundary policy, and dataset-specific upstream MTS hyperparameters are not supplied.'
+  compute_device: auto
+  required_modalities: [numeric]
+evaluation:
+  mts_hparams: {}
+evidence:
+  - 'EasyTSAD/Methods/COCA/upstream/coca.py:34-45: CPU default and explicit cpu/cuda device; lines 84-112: independent model and loaders per series.'
+  - 'EasyTSAD/Methods/COCA/upstream/dataloader/dataset.py:48-114: training-fitted normalization, complete window generation, label handling, chronological validation split, channel transpose and loader order.'
+  - 'EasyTSAD/Methods/COCA/upstream/utils/ad_utils.py:15-36: complete window start indices and truncation.'
+  - 'EasyTSAD/Methods/COCA/upstream/models/COCA/coca_network/model.py:5-22: configurable input channels; lines 74-99: projected representation and reconstruction.'
+  - 'EasyTSAD/Methods/COCA/upstream/models/COCA/coca_trainer/trainer.py:12-35: training, center, and validation; lines 73-103: labels do not enter loss; lines 108-159: evaluation and cosine-distance score.'
+  - 'EasyTSAD/Methods/COCA/upstream/coca.py:146-160: visualization repeats each window prediction or score by time_step.'
+  - 'EasyTSAD/Methods/COCA/upstream/conf/coca/UCR_Configs.py:4-17 and EasyTSAD/Methods/COCA/upstream/conf/coca/IOpsCompetition_Configs.py:4-17: published UTS channel, window and stride settings.'
+  - 'EasyTSAD/Methods/COCA/upstream/dataloader/augmentations.py:5-17: scaling and jitter.'
+  - 'EasyTSAD/Methods/__init__.py:20-37 and 60-117: BaseMethod interface; EasyTSAD/DataFactory/TSData.py:23-49 and 94-108: split and label contract.'
+  - 'EasyTSAD/Methods/COCA/paper/paper.md:64-72: invariance term as anomaly score, paper page 2; lines 98-103: multivariate definition and higher anomaly score, paper page 3.'
+  - 'Unresolved: No upstream MTS dataset configuration or measured MTS execution is supplied. Preserve Merlion constant-channel scale handling. Upstream computes test losses during training for reporting and uses test labels in postprocessing; adapter omits both, with evaluator-owned metrics. Full-length alignment and short-series padding are adapter conventions and have not been experimentally validated. S should not exceed W; extremely short training splits or insufficient batch size require a clear error.'

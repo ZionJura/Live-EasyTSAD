@@ -1,0 +1,97 @@
+source:
+  official_repository: EasyTSAD/Methods/InterFusion/upstream
+  entrypoints:
+    train: "algorithm/stack_train.py: main(exp, config)"
+    test: "algorithm/stack_predict.py: main(exp, test_config)"
+    data_loader: "algorithm/utils.py: get_data(dataset, max_train_size=None, max_test_size=None, print_log=True, do_preprocess=True, train_start=0, test_start=0, valid_portion=0.3, prefix='./data/processed')"
+  callable_behavior:
+    train_inputs: "data/processed/{dataset}_train.pkl, reshaped to (n_train, x_dim), plus zero time covariates u of shape (n_train, 1) by default; training windows are (batch, window_length, x_dim)."
+    test_inputs: "data/processed/{dataset}_test.pkl and optional {dataset}_test_label.pkl, reshaped to (n_test, x_dim); test labels are loaded only for evaluation. Test windows are (batch, window_length, x_dim)."
+    model: "MTSAD.get_score(x_embed, x_eval, u, n_z=None) returns per-window, per-time, per-channel log probability, then averages the latent sample axis when n_z is set."
+    score_output: "stack_predict builds full_recons_probs with shape (n_test-window_length+1, window_length, x_dim); get_score(..., preserve_feature_dim=False, score_avg_window_size=L) aggregates channel scores by sum and averages the last L window-end scores, producing length n_test-window_length+L."
+  preprocessing:
+    raw_shape: "numeric MTS arrays (time, channels); official datasets use x_dim 19 for omi, 38 for machine, 51 for SWaT, and 118 for WADI."
+    normalization: "utils.preprocess uses MinMaxScaler(feature_range=(0, 1)); the scaler is fit on the initial training segment before the valid_portion split, then transforms the remaining training/validation and test values. Transformed values are clipped to [-1, 2]."
+    covariates: "use_time_info=False by default, so u is zeros with one covariate; if enabled, time_generator creates a 91-dimensional day/hour/minute one-hot covariate and model.u_dim must match."
+    model_defaults: "ModelConfig.window_length=100, x_dim inferred from dataset, and output model is MTSAD for ordinary datasets or MTSAD_SWAT for SWaT/WADI."
+  official_score_semantics: "The native score is log p(x | z) from the learned reconstruction distribution (InterFusion.py:323-334). Higher native values indicate more normal observations; official get_best_f1 thresholds native scores with score < threshold."
+
+target:
+  method_class: "EasyTSAD.Methods.InterFusion.InterFusion (BaseMethod subclass to be supplied by IMPLEMENT)"
+  base_contract: "EasyTSAD/Methods/__init__.py:20-117"
+  supported_calls:
+    train_valid_phase: "train_valid_phase(self, tsTrain: TSData); consume tsTrain.train and tsTrain.valid as numeric arrays shaped (time, channels), fit only on training data, and do not read labels for fitting."
+    test_phase: "test_phase(self, tsData: TSData); consume tsData.test, produce timepoint scores, and do not use tsData.test_label for fitting or score calculation."
+    anomaly_score: "anomaly_score(self) -> np.ndarray; return a one-dimensional finite anomaly score for each aligned test timestamp."
+    optional_all_in_one: "The official implementation has one dataset/configuration per run and no cross-dataset training entrypoint; train_valid_phase_all_in_one is not supported by this mapping."
+  data_contract: "TSData exposes train, valid, test and labels as numpy arrays; labels remain evaluator inputs. EasyTSAD's evaluator owns thresholding and metric computation."
+  output: "Return higher-is-more-anomalous scores by negating the official summed reconstruction log probability after temporal/channel aggregation."
+
+align:
+  input_arrays:
+    layout: "time_channels"
+    mapping: "For an input array X with shape (T, C), set model.x_dim=C and construct windows X[t-W+1:t+1] for every t in [W-1, T-1], with W=window_length. Keep all C channels together in every window."
+    channel_aggregation: "The official get_score sums the per-channel log probabilities at the selected window end (or sums each retained channel when preserve_feature_dim=True). The EasyTSAD scalar score is the negative of that channel sum."
+  normalization:
+    fit_scope: "Fit MinMaxScaler independently for each channel on the training portion only; use the same fitted scaler for train, valid, and test. Match official preprocessing by fitting before the valid_portion split and clipping transformed values to [-1, 2], unless the prepared TSData has already been explicitly normalized by the controller. Never fit on test values or labels."
+    unresolved: "TSData itself provides UTS-oriented normalization helpers that reshape to one column; IMPLEMENT must preserve the official per-channel MTS semantics rather than applying those helpers blindly."
+  windows_and_timestamps:
+    window_length: 100
+    complete_windows: "There is one complete window ending at each test timestamp t >= W-1. The official data flow starts at index W-1, uses shuffle=False, and does not create a padded partial window."
+    default_latency: "With official anomaly_score_calculate_latency L=1, score[k] is the aggregate for the window X[k:k+W] and maps to original test timestamp t=k+W-1. Thus the first W-1 test positions have no native score and the returned score length is T-W+1."
+    general_latency: "For L in [1, W], get_score averages the last L window-end values for each output position. Output index r maps to timestamp t=(W-L)+r; the first W-L timestamps are omitted. For the common L=1 setting this reduces to t=W-1+r."
+    output_length: "Return exactly T-W+L scores when T >= W and L is the configured averaging length. If T < W, no complete-window score exists; record this as an unsupported short-test boundary rather than fabricating a padded window."
+    labels: "The evaluator must compare the returned scores with test_label[W-L:] (the official code does y_test = y_test[-len(test_score):]). Do not alter labels inside the method."
+    incomplete_windows: "The final data-flow batch may be smaller than batch_size, but every individual sample is a complete W-point window. There is no score for initial incomplete windows and no end padding."
+  score_direction: "Native official log probability is normality-oriented (larger is more normal). Emit anomaly_score = -sum_channels(average_last_L(native_log_probability)) so larger EasyTSAD scores are more anomalous; thresholding and metrics stay in the existing evaluator."
+  training_and_validation: "Use only tsTrain.train for fitting the scaler/model and tsTrain.valid for validation/early stopping. Exclude all test data and test labels. Preserve the official two-stage pretraining plus full-network training behavior and validation-smaller-is-better objective where implemented."
+  device: "The official requirements pin tensorflow-gpu==1.12.0 and the README documents execution on a GTX 1080 Ti/CUDA 9.0; use compute_device=cuda for the official execution path."
+
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [MTS]
+  schemas: [mts]
+  reason: "InterFusion is an unsupervised numeric multivariate time-series anomaly detector. Its official loader requires arrays shaped (time, feature_dim), models all channels jointly in shared windows, and emits one finite aggregate score per aligned test timestamp. It does not define UTS, naive, all_in_one, zero_shot, or zero_shot_cross_ds interfaces."
+  mts_input_layout: time_channels
+  mts_details: "The channel count is inferred from the prepared array/configuration as x_dim=C; channels remain together throughout each W-by-C window. Scores are channel-aggregated to one scalar per timestamp, with the initial W-L positions omitted and no padded incomplete windows."
+  required_modalities: [numeric]
+  compute_device: cuda
+
+evidence:
+  repository_paths:
+    - path: EasyTSAD/Methods/InterFusion/upstream/README.md
+      lines: "3-5, 40-63, 70-75"
+      supports: "Unsupervised multivariate anomaly detection, train/test entrypoints, dataset array shapes (train_length, feature_dim), and configurable model window."
+    - path: EasyTSAD/Methods/InterFusion/upstream/algorithm/utils.py
+      lines: "16-34"
+      supports: "Window indices begin at window_size-1 and each sample contains a complete trailing window."
+    - path: EasyTSAD/Methods/InterFusion/upstream/algorithm/utils.py
+      lines: "49-59, 62-102, 105-140"
+      supports: "Channel dimensions, pickle input shapes, train/test loading, and MinMax preprocessing/clip behavior."
+    - path: EasyTSAD/Methods/InterFusion/upstream/algorithm/InterFusion.py
+      lines: "28-53, 323-334"
+      supports: "Model defaults, window length, x_dim, and per-channel reconstruction log-probability output."
+    - path: EasyTSAD/Methods/InterFusion/upstream/algorithm/stack_predict.py
+      lines: "21-45, 353-381, 461-505, 565-585"
+      supports: "Latency aggregation setting, zero/default covariates, complete-window test flow, score generation, and official trailing label alignment."
+    - path: EasyTSAD/Methods/InterFusion/upstream/explib/eval_methods.py
+      lines: "24-50, 157-181"
+      supports: "Official native lower-is-more-anomalous thresholding and negation before anomaly-oriented composite metrics."
+    - path: EasyTSAD/Methods/__init__.py
+      lines: "20-117"
+      supports: "EasyTSAD BaseMethod train/test/anomaly_score contract."
+    - path: EasyTSAD/DataFactory/TSData.py
+      lines: "23-50, 86-110"
+      supports: "TSData arrays and train/validation/test split fields."
+    - path: EasyTSAD/Methods/InterFusion/upstream/requirements.txt
+      lines: "1-2"
+      supports: "TensorFlow GPU dependency."
+  paper:
+    citation: "Li et al., Multivariate Time Series Anomaly Detection and Interpretation using Hierarchical Inter-Metric and Temporal Embedding, KDD 2021, pp. 3220-3230, DOI 10.1145/3447548.3467075."
+    pages: "3220-3230"
+    supports: "The paper identifies InterFusion as multivariate time-series anomaly detection with hierarchical inter-metric and temporal modeling; code-level window and score alignment is established by the repository paths above."
+  unresolved:
+    - "The paper pagination available from the DOI was not needed to infer exact array alignment; the exact page for each implementation detail is not established here."
+    - "The official path depends on the legacy TensorFlow GPU stack; CPU execution was not established from the entrypoint, so the compatibility device is cuda."
+    - "For test sequences shorter than window_length, the official code has no complete window policy beyond producing no samples; the adapter should report that boundary as unsupported."

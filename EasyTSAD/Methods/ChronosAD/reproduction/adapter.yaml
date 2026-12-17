@@ -1,0 +1,49 @@
+source:
+  entrypoint: EasyTSAD/Methods/ChronosAD/upstream/main.py:147
+  callables:
+    embeddings: 'create_chronos_embeddings(data: pd.DataFrame, batch_size: int, device: torch.device="cpu") -> pd.DataFrame; one numeric sequence per row and feature column, plus class column; ChronosPipeline.embed receives a batch of 1-D sequences for each channel.'
+    fit: 'train_model(model, criterion, optimizer, train_X, train_Y, num_epochs, device, batch_size, wandb_run=None, name="") uses binary sequence labels and weighted BCEWithLogitsLoss; main supplies Adam and inverse class-frequency positive weight.'
+    model: 'ChronosLSTM(device, number_of_channels, num_heads=4, hidden_size=256, embed_dim=1024, dataset=...) and forward(data) -> tensor (batch, 1) of raw logits.'
+    test: 'evaluate_model(model, criterion, test_X, test_Y, device, batch_size, wandb_run=None, name="") collects logits but returns thresholded predictions after fitting a threshold on test labels. Adapter must call model in eval/no_grad directly and retain logits.'
+  inputs: 'Numeric univariate or multivariate windows. Official loaders generate nonoverlapping windows, usually discarding the final incomplete window; SWaT retains it. Class is the first label in each window, with SWaT first splitting into label-homogeneous runs. Upstream shuffles and stratifies windows from the combined source, rather than preserving a separate chronological test set.'
+  preprocessing: 'Frozen amazon/chronos-t5-large embeds channels separately. Chronos mean-absolute-scales each window/channel, masks NaNs, tokenizes and truncates to its configured context length; encoder embeddings are L2-normalized along dimension 1 and SELU activated before channel-specific BiLSTM and attention. Scale joins each channel representation before cross-channel fusion. SWaT loader additionally standardizes each source file independently, which uses test-file statistics; do not reproduce that leakage in EasyTSAD.'
+  output: 'One unbounded raw class-1 logit per complete input window; larger means more anomalous. Attention pools temporal embeddings; channel representations and scales are concatenated and the FCN produces one joint score, not separate channel scores.'
+  compute_device: auto
+  required_modalities: [numeric]
+target:
+  method_class: 'ChronosAD(BaseMethod), to be implemented'
+  contract: 'train_valid_phase(tsTrain) reads train and valid numeric arrays and training/validation labels; test_phase(tsData) reads test numeric values only and stores scores; anomaly_score() returns a 1-D numpy array. BaseMethod also provides optional train_valid_phase_all_in_one(dict), but official code establishes no pooled or transfer training protocol.'
+  data: 'TSData holds train, valid, test and corresponding labels. Its default valid aliases train unless a validation proportion is configured; request a held-out training split for validation. UTS shape (time,), MTS shape (time, channels). Preserve MTS axes; TSData built-in normalizers flatten arrays and should not be used for MTS.'
+  training_requirement: 'Supervised fitting requires usable binary anomaly labels in the training split, including both classes to compute the official positive weight. If labels are missing or contain only one class, report an explicit incompatibility for that dataset rather than invent labels or use test labels. Validation uses only the held-out training split; upstream has no validation-based selection, so do not silently introduce early stopping or tuning.'
+align:
+  arrays: 'Interpret UTS as (T,1), MTS as (T,C); infer C from training values and enforce the same ordered channels at validation/test. For each nonoverlapping length-L window, create a DataFrame row with C columns containing 1-D channel arrays in stable order; feed all channels jointly to one ChronosLSTM with number_of_channels=C. Windows do not cross split boundaries.'
+  labels: 'Build training and validation sequence labels as any(point label == 1) in the window, as specified by paper page 2; this differs from source helper first-label behavior for mixed windows. Never use labels to split test windows, normalize, score, select thresholds, or fit the model. Mixed-window labeling is a documented paper-based adaptation, since official SWaT segments using ground truth before windowing.'
+  normalization: 'Use raw numeric data and the official per-window/channel Chronos scaling; no fitting on test or validation labels. If external per-channel standardization is required for a dataset, fit statistics on training split only and reuse for validation/test; the official SWaT per-file normalization is not equivalent.'
+  timestamps: 'For each split start windows at index 0, with window k covering [k*L, min((k+1)*L,T)). Associate the raw model logit with every actual timestamp in that window. Thus the initial positions 0 through L-1 are scored by the first window; there is no unscored prefix. For the final incomplete window, right-pad numeric values with zeros to L as specified by paper page 2, score it once and copy its logit only to real positions; do the same when 0<T<L. No padded timestamps enter the returned score. This produces exactly T finite scores for finite inputs, subject to model numerical validity. This segment-level broadcast is an adapter mapping, not an upstream pointwise prediction, and is noncausal within each window.'
+  scoring: 'Return raw logits in original temporal order as a one-dimensional array; higher is more anomalous. Do not call upstream evaluate_model, whose return is binary and threshold uses test labels. Leave thresholding and metrics to EasyTSAD evaluator.'
+  boundary_difference: 'Upstream helper normally drops trailing remainders, while SWaT retains ragged windows without explicitly zero-padding; paper specifies right zero-padding. The adapter boundary policy follows the paper, so it differs from the runnable loader. Encoder list padding uses NaNs on the left and is not equivalent to zero right-padding.'
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [UTS, MTS]
+  schemas: [naive, mts]
+  mts_input_layout: time_channels
+  compute_device: auto
+  required_modalities: [numeric]
+  reason: 'Official supervised window anomaly classifier supports one or multiple numeric channels with joint fusion; per-timestamp output requires broadcasting window logits. Dataset-specific execution additionally requires both normal and anomalous labeled training windows. Official code does not establish all-in-one or cross-dataset transfer protocols.'
+evaluation:
+  mts_hparams:
+    SWaT:
+      paper_batch_size: 128
+      paper_learning_rate: 0.0001
+      paper_epochs: 1000
+      note: 'Paper page 4 reports these SWaT values; main.py uses global command-line defaults unless explicitly overridden. Context remains a configurable window length. This entry does not select an evaluation plan.'
+evidence:
+  official_entry_and_training: 'EasyTSAD/Methods/ChronosAD/upstream/main.py:35, EasyTSAD/Methods/ChronosAD/upstream/main.py:72, EasyTSAD/Methods/ChronosAD/upstream/main.py:198, EasyTSAD/Methods/ChronosAD/upstream/main.py:209'
+  official_scoring_and_device: 'EasyTSAD/Methods/ChronosAD/upstream/main.py:99, EasyTSAD/Methods/ChronosAD/upstream/main.py:126, EasyTSAD/Methods/ChronosAD/upstream/main.py:155'
+  architecture: 'EasyTSAD/Methods/ChronosAD/upstream/models/lstm_atn.py:79, EasyTSAD/Methods/ChronosAD/upstream/models/lstm_atn.py:111'
+  tokenizer: 'EasyTSAD/Methods/ChronosAD/upstream/src/chronos/chronos.py:135, EasyTSAD/Methods/ChronosAD/upstream/src/chronos/chronos.py:333'
+  windows_and_dataset: 'EasyTSAD/Methods/ChronosAD/upstream/utils/utils.py:8, EasyTSAD/Methods/ChronosAD/upstream/utils/swat_utils.py:9, EasyTSAD/Methods/ChronosAD/upstream/utils/swat_utils.py:23, EasyTSAD/Methods/ChronosAD/upstream/utils/swat_utils.py:60, EasyTSAD/Methods/ChronosAD/upstream/utils/fordA_utils.py:5'
+  easytsad: 'EasyTSAD/Methods/__init__.py:20, EasyTSAD/Methods/__init__.py:83, EasyTSAD/DataFactory/TSData.py:23, EasyTSAD/DataFactory/TSData.py:94, EasyTSAD/DataFactory/TSData.py:121'
+  paper: 'EasyTSAD/Methods/ChronosAD/paper/paper.md:91 (page 2, windowing, padding and labels); EasyTSAD/Methods/ChronosAD/paper/paper.md:159 (page 3, scaling); EasyTSAD/Methods/ChronosAD/paper/paper.md:263 (page 4, supervision and SWaT settings).'
+  unresolved: 'No official pointwise broadcast or validation routine exists; the specified mapping and held-out validation are interface adaptations. Available EasyTSAD training labels may lack anomalous windows. Per-file SWaT scaling and label-homogeneous segmentation cannot be reproduced without test leakage. Actual pretrained model availability and numerical finiteness have not been tested.'

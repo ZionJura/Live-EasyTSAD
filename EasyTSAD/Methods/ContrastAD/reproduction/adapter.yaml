@@ -1,0 +1,59 @@
+source:
+  entrypoint: EasyTSAD/Methods/ContrastAD/upstream/main.py:37
+  calls:
+    - "Experiment_runner(experiment_dir, config, gpu, verbose=False)"
+    - "train(train_set, true_anomaly_batch=None, existing_model=None) -> model or None"
+    - "predict(test_set, existing_model, win_label, true_anomaly_batch=None) -> (score Series, window-label Series, embeddings, details)"
+  inputs: "Numeric arrays [time, channels]. main infers input_size from x_train.shape[1]; UCR and ECG loaders reshape to [time, 1], NASA loaders retain all features. The default true_anomaly_batch is None. The optional win_label is only sliced after scoring."
+  preprocessing: "Dataset-specific: UCR and NASA loaders do not apply a scaler; the SWaT loader fits min/max on its training segment and transforms test with those values. Training and testing use consecutive non-overlapping complete windows."
+  training: "Randomly permute complete training windows, reserve int(val_percentage * number_of_windows) for validation, and use full batches only. Train with augmented windows and the official contrastive loss; validation uses the held-out training windows, not test data. Insufficient full batches or a zero validation split can break training."
+  output: "Official prediction returns one scalar per complete window retained in full batches, in chronological order; it can discard the final incomplete window and additional complete windows. Scores depend on other windows in the same batch via shared positive similarity. Higher is more anomalous."
+  compute_device: auto
+  required_modalities: [numeric]
+  device_evidence: "EasyTSAD/Methods/ContrastAD/upstream/model/experiment.py:16 chooses CUDA if available, otherwise CPU; configured CPC uses device-aware tensors in EasyTSAD/Methods/ContrastAD/upstream/model/utils/cpc/network.py:132."
+target:
+  method_class: "ContrastAD, a BaseMethod subclass to be implemented"
+  interfaces: "train_valid_phase(tsTrain) fits and validates; test_phase(tsData) stores scores; anomaly_score() returns a one-dimensional numpy array. BaseMethod also has an optional dictionary-based all-in-one method."
+  data: "TSData exposes train, valid, test and corresponding labels. The default valid may alias train; upstream validation is split internally from training windows."
+  evaluator: "Return continuous scores; leave thresholding, labels and metric calculation to EasyTSAD's existing evaluator."
+align:
+  arrays: "Convert UTS [T] to [T,1]; retain MTS [T,C], infer C from training data and require matching test channels. Set config input_size=C before constructing the official model. Windows and transformations retain all C channels together; encoder yields one joint embedding and one score per window, with no separate channel score or channel averaging."
+  normalization: "Preserve dataset-specific upstream behavior: no added normalization for UCR/NASA; for SWaT use featurewise training-fitted min/max on corresponding prepared data, with constant-feature handling. Reuse train-fitted statistics for test; never fit on test. Do not apply TSData's flattening normalizers to MTS. Exact preprocessing for other EasyTSAD datasets is unresolved and should be specified by the evaluation plan."
+  validation: "Use only tsTrain.train for the official seeded random train/validation window split, including upstream val_percentage and full-batch rules. Do not consume test labels for fit, validation, augmentations or scoring; implement prediction without requiring real win_label (a dummy array may satisfy the official signature)."
+  time_mapping: "Let W be window_size, B batch_size and T test length. Score consecutive windows [jW,(j+1)W), starting at index 0. For every real timestamp t, assign score of window floor(t/W); repeat each window score across its real timestamps. There are no omitted initial positions. This is a noncausal window-level score broadcast over time, not an independently computed point score."
+  boundary_policy: "To obtain a finite score for every test position, explicitly extend only the final incomplete window by repeating its last observed channel vector to length W; if fewer than B windows remain in the final batch, repeat the last window to fill B, run the original full-batch scoring, then discard scores of synthetic windows and padded timestamps. Apply the same rule when T<W or there are fewer than B total windows. T=0 has no scores. This adapter policy differs from upstream's dropping of incomplete windows and batches, and repeated windows affect batch-coupled scores. Reject nonfinite inputs or outputs with a clear error rather than fabricate scores."
+  scoring: "Use contrastive_loss_func_new(..., type='anomaly_score') with the configured positive and negative augmentations, model in eval mode, and keep its sign: higher is more anomalous. Retain upstream's configured batch grouping since the loss includes batch-wide positive terms. Return float numpy shape [T]."
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [UTS, MTS]
+  schemas: [naive, mts]
+  mts_input_layout: time_channels
+  reason: "Official runner fits and scores numeric univariate or multivariate windows jointly; main infers the channel count. Per-series training is established; pooled and cross-series transfer schemas are not established by the official entrypoint. Full timepoint coverage requires the documented adapter boundary policy."
+  compute_device: auto
+  required_modalities: [numeric]
+evaluation:
+  mts_hparams:
+    SMAP:
+      window_size: 100
+      hidden_dim: 80
+      num_layers: 3
+      dropout_rate: 0.2
+      direction: 2
+    MSL:
+      window_size: 50
+      hidden_dim: 80
+      num_layers: 3
+      dropout_rate: 0.2
+      direction: 2
+  note: "These are upstream dataset-specific settings; input_size is inferred. Shared model grid, including CPC encoder and batch sizes, is in the upstream config. SWaT config says 51 channels but its actual checked-in loader reads one column; do not infer a verified multivariate SWaT recipe from the config alone."
+evidence:
+  - "EasyTSAD/Methods/ContrastAD/upstream/main.py:37: runner calls, score and label handling; :106-127: dataset configuration and inferred input_size."
+  - "EasyTSAD/Methods/ContrastAD/upstream/model/experiment.py:113: non-overlapping training windows, validation split and dropped batches; :216-269: non-overlapping test windows, dropped batches and score extraction."
+  - "EasyTSAD/Methods/ContrastAD/upstream/model/contrastive_loss.py:69: contrastive scoring; :113-130: per-window scoring and shared batch components."
+  - "EasyTSAD/Methods/ContrastAD/upstream/model/evaluation.py:74: larger scores thresholded as anomalies; adapter must not use this evaluator."
+  - "EasyTSAD/Methods/ContrastAD/upstream/model/datasets.py:67: UCR reshaping; :90: SWaT scaling; :140 and :191: NASA arrays."
+  - "EasyTSAD/Methods/ContrastAD/upstream/model/contrastAD.py:5 and EasyTSAD/Methods/ContrastAD/upstream/model/encoder.py:134: configured channel-aware CPC encoder."
+  - "EasyTSAD/Methods/ContrastAD/upstream/configuration/config.json:1: dataset and shared settings; :41: CPC and augmentations."
+  - "EasyTSAD/Methods/__init__.py:20: BaseMethod API; EasyTSAD/DataFactory/TSData.py:23: arrays and labels; :94: validation split behavior."
+  - "Paper PDF and page references were not available in the assigned paper directory; mapping is based on source. Boundary padding, pointwise broadcast and use on additional datasets are adapter choices, not official experimental protocol. No training or runtime verification was performed."

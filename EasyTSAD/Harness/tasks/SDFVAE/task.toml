@@ -1,0 +1,17 @@
+method = "SDFVAE"
+created_at = "2026-11-26T14:09:39+00:00"
+code_url = "https://github.com/dlagul/SDFVAE"
+env_hint = "tsad_sdfvae_1b2a92f0"
+family = "深度学习"
+
+[paper]
+title = ""
+authors = []
+year = "None"
+venue = ""
+arxiv_id = ""
+url = "https://doi.org/10.1145/3442381.3450013"
+pdf_url = ""
+abstract = ""
+code_urls = []
+source = "url"

@@ -1,0 +1,55 @@
+source:
+  entrypoint: EasyTSAD/Methods/SLMR/upstream/train.py
+  task: Unsupervised multivariate time-series anomaly detection using masked forecasting and reconstruction.
+  calls:
+    - 'get_data(dataset, max_train_size=None, max_test_size=None, normalize=False, spec_res=False, train_start=0, test_start=0) returns ((train, None), (test, test_label)); entrypoint enables normalization by default.'
+    - 'SlidingWindowDataset(data, window, target_dim=None, horizon=1) emits (x, masked_x, y) shaped (W,C), (W,C), (1,C), with len(data)-W examples.'
+    - 'Res2NetBottleneck(inplanes, planes, out_dim, window, gru_hid_dim, gru_n_layers, fc_hid_dim, fc_n_layers, recon_hid_dim, recon_n_layers, downsample, dropout, stride=1, scales=4, groups=1, se=False, norm_layer=None); forward(x) returns forecast (B,D) and reconstruction (B,W,D).'
+    - 'Trainer.fit(train_loader, val_loader=None) trains on random geometric masked windows with forecast RMSE plus reconstruction RMSE; evaluate uses masked windows too.'
+    - 'Predictor.get_score(values) returns a dataframe of N-W scores, including A_Score_Global, with values supplied as a torch tensor (N,C).'
+  preprocessing: 'When enabled, replace nonfinite values as in normalize_data when NaNs occur, fit sklearn MinMaxScaler independently per channel on official training data, and transform train and test without clipping. The entrypoint constructs train windows and randomly splits window indices for validation; normalization precedes that split.'
+  output: 'Per target channel absolute forecast error plus gamma times absolute reconstruction error, optionally per-series median/IQR scaled, then mean over target channels. Optional EWM smoothing and spacecraft concatenation adjustment occur in predict_anomalies.'
+  compute_device: cuda
+  required_modalities: [numeric]
+target:
+  method_class: 'SLMR(BaseMethod), to be implemented under EasyTSAD/Methods/SLMR'
+  contract: 'train_valid_phase(tsTrain) consumes TSData training and validation arrays; test_phase(tsData) computes and stores scores; anomaly_score() returns a one-dimensional numpy array. BaseMethod also exposes an optional all-in-one method, which the official entrypoint does not establish.'
+  schemas: [mts]
+  labels: 'Use no test labels in normalization, fitting, validation, or scoring. Existing evaluator owns thresholding and metrics.'
+align:
+  arrays: 'MTS arrays are (time, channels); infer C from train.shape[1], require matching test and validation channels, and pass all channels together as inplanes. Set out_dim to C for SMD, SWAT, WADI, PSM and other all-channel inputs; SMAP/MSL upstream target_dims=[0] and out_dim=1 while retaining all inputs. Preserve channel order. Input is float32.'
+  restrictions: 'The selected enabled SE module uses channels // 16 as an intermediate convolution width, so C must be at least 16; C=1 is not executable unchanged. The two split branches are cross-added and therefore W must be even and at least 2. A CUDA device is required by hard-coded index and intermediate allocations even though Trainer advertises CPU fallback.'
+  normalization: 'Fit per-channel MinMaxScaler on training observations only and apply unchanged to validation and test; do not use TSData.min_max_norm for MTS because it flattens channels. To reproduce the official internal random-window validation, split windows from the training array and fit scaler before the split. If a distinct TSData.valid is used instead, validation is held out from scaler fit; this is a documented interface difference.'
+  training_validation: 'Train with the official masked window, model and losses; select validation windows only from the training split, never test. Official checkpoint condition compares the current loss with itself after appending, and consequently saves each epoch rather than the best epoch.'
+  temporal_positions: 'For test length N and W lookback, native score index j corresponds to timestamp t=j+W, for j=0..N-W-1: forecast from test[t-W:t], reconstruct from test[t-W+1:t+1], take the last reconstruction. Use observed test[t] and target-channel mean. All positions t>=W through N-1 get their native score. For t=0..W-1, fill with the first finite native score; this is an adapter boundary convention, not an official model score. Require N>W and a finite native score; fail clearly for shorter or nonfinite input rather than inventing a model score. Return length N and preserve timestamps in order.'
+  scoring: 'Higher is more anomalous. If scale_scores is enabled, official code computes median and IQR separately on each scored series and channel, not using a train-fitted score scaler. If use_mov_av is enabled, apply upstream EWM with span int(256*W*0.05) before prefix extension. Preserve the selected settings; do not use labels. Spacecraft post-adjustment relies on upstream segment metadata and can introduce nonfinite results for constant segments; do not silently manufacture segment boundaries.'
+  evaluator: 'Return continuous scores; keep upstream epsilon, POT, brute-force thresholds, label adjustment, and metric computation out of the adapter.'
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [MTS]
+  schemas: [mts]
+  mts_input_layout: time_channels
+  compute_device: cuda
+  required_modalities: [numeric]
+  reason: 'The official enabled multichannel model accepts time-by-channel numeric arrays and produces a channel-averaged timepoint score; execution requires CUDA, C >= 16, even lookback and sufficient windows. UTS cannot use its enabled SE layer without changing the architecture. The recorded initial-score extension is an adapter convention.'
+evaluation:
+  mts_hparams: {}
+evidence:
+  upstream:
+    - 'EasyTSAD/Methods/SLMR/upstream/README.md:5 describes the anomaly-detection task; lines 77-90 identify the cited paper. No paper PDF/pages are available in the assigned paper directory.'
+    - 'EasyTSAD/Methods/SLMR/upstream/train.py:39-103 selects datasets, infers channels, constructs windows and the enabled model; lines 125-148 train; lines 181-203 score and discard the first W labels.'
+    - 'EasyTSAD/Methods/SLMR/upstream/utils.py:15-26,50-69,121-128 define normalization and target dimensions; lines 233-251 define masking and next-step windows; lines 269-294 split training windows.'
+    - 'EasyTSAD/Methods/SLMR/upstream/training.py:60-77,106-125,145-154,195-218 define device choice, masked losses, validation and checkpoint behavior.'
+    - 'EasyTSAD/Methods/SLMR/upstream/prediction.py:37-95 defines alignment, per-channel errors, optional score scaling and aggregation; lines 120-136 apply segment adjustment and optional smoothing; lines 157-166 perform evaluation.'
+    - 'EasyTSAD/Methods/SLMR/upstream/utils.py:356-399 defines MSL/SMAP concatenated-channel adjustment.'
+    - 'EasyTSAD/Methods/SLMR/upstream/se_in_gru_zhiqian.py:7,60-69,80-86,218-228,230-238,292-320 establish CUDA allocations, SE width, channel count and branch alignment.'
+    - 'EasyTSAD/Methods/SLMR/upstream/args.py:19-23,45-59 supplies entrypoint defaults.'
+  easytsad:
+    - 'EasyTSAD/Methods/__init__.py:20-37,60-71,83-117 defines the method contract.'
+    - 'EasyTSAD/DataFactory/TSData.py:23-50,52-59,94-108,112-128 defines arrays, optional validation split and flattening normalization.'
+  unresolved:
+    - 'No runtime experiment has verified this mapping. All-in-one and transfer training are not established by the official entrypoint.'
+    - 'Upstream SMAP/MSL concatenation adjustment depends on original segment metadata and is not directly defined for independently prepared EasyTSAD series; avoid applying it without verified matching metadata. Constant segment min-max denominators may be zero.'
+    - 'Prefix replication and failure for N<=W are adapter boundary policies, not official behavior. Separate held-out TSData validation differs from official random window split and may change fit scope.'
+    - 'Predictor forces CUDA when available independently of trainer use_cuda; implement consistent device placement while retaining CUDA-required model execution. SEModule writes score.npy on every forward; this is an upstream side effect, not an anomaly-score interface.'

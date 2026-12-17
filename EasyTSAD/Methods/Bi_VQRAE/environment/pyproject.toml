@@ -1,0 +1,18 @@
+[project]
+name = "easytsad-bi-vqrae"
+version = "0.1.0"
+requires-python = ">=3.10,<3.11"
+dependencies = [
+  "numpy>=1.24,<2",
+  "torch>=2.1,<2.6",
+  "scipy>=1.10,<1.15",
+  "scikit-learn>=1.2,<1.6",
+  "scikit-image>=0.21,<0.25",
+  "pandas>=1.5,<2.3",
+  "matplotlib>=3.7,<3.10",
+  "toml>=0.10.2,<1",
+  "statsmodels>=0.14,<0.15",
+  "cupy-cuda12x>=12,<14",
+  "pynvrtc==9.2",
+  "setuptools<82",
+]

@@ -1,0 +1,17 @@
+method = "MindTS"
+created_at = "2026-11-20T03:33:59+00:00"
+code_url = "https://github.com/decisionintelligence/MindTS"
+env_hint = "tsad_mindts_da1d3620"
+family = "深度学习"
+
+[paper]
+title = "Towards Multimodal Time Series Anomaly Detection with Semantic Alignment and Condensed Interaction"
+authors = ["Shiyan Hu", "Jianxin Jin", "Yang Shu", "Peng Chen", "Bin Yang", "Chenjuan Guo"]
+year = 2026
+venue = "arXiv"
+arxiv_id = "2603.21612"
+url = "https://arxiv.org/abs/2603.21612"
+pdf_url = "https://arxiv.org/pdf/2603.21612v1"
+abstract = "Time series anomaly detection plays a critical role in many dynamic systems. Despite its importance, previous approaches have primarily relied on unimodal numerical data, overlooking the importance of complementary information from other modalities. In this paper, we propose a novel multimodal time series anomaly detection model (MindTS) that focuses on addressing two key challenges: (1) how to achieve semantically consistent alignment across heterogeneous multimodal data, and (2) how to filter out redundant modality information to enhance cross-modal interaction effectively. To address the first challenge, we propose Fine-grained Time-text Semantic Alignment. It integrates exogenous and endogenous text information through cross-view text fusion and a multimodal alignment mechanism, achieving semantically consistent alignment between time and text modalities. For the second challenge, we introduce Content Condenser Reconstruction, which filters redundant information within the aligned text modality and performs cross-modal reconstruction to enable interaction. Extensive experiments on six real-world multimodal datasets demonstrate that the proposed MindTS achieves competitive or superior results compared to existing methods. The code is available at: https://github.com/decisionintelligence/MindTS."
+code_urls = ["https://github.com/decisionintelligence/MindTS"]
+source = "arxiv"

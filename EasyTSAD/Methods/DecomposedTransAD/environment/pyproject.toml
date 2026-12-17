@@ -3,15 +3,17 @@ name = "easytsad-decomposed-transad"
 version = "0.1.0"
 requires-python = "==3.11.*"
 dependencies = [
-  "easytsad",
-  "numpy<2",
-  "torch==2.6.0",
-  "matplotlib>=3.5",
-  "tqdm>=4.60",
-  "scikit-learn>=0.23",
-  "pandas>=1.3,<3",
-  "statsmodels",
-  "scipy",
+    "easytsad",
+    "numpy<2",
+    "torch==2.6.0",
+    "matplotlib>=3.5",
+    "tqdm>=4.60",
+    "scikit-learn>=0.23",
+    "pandas>=1.3,<3",
+    "statsmodels",
+    "scipy",
+    "toml>=0.10.2",
+    "PyYAML>=6",
 ]
 
 [tool.uv]

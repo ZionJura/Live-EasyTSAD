@@ -1,30 +1,6 @@
 """EasyTSAD adapter for MAD-GAN (Li et al., 2019)."""
 from __future__ import annotations
 
-import ctypes
-from pathlib import Path
-import sysconfig
-
-# TensorFlow 2.15 uses cuDNN 8; Torch in this method environment uses cuDNN 9.
-# Load the method-local CUDA libraries before TensorFlow discovers GPU devices.
-_CUDA_LIBRARIES = []
-_nvidia = Path(sysconfig.get_paths()["purelib"]) / "nvidia"
-_cuda_dependencies = (
-    ("cuda_runtime", "libcudart.so.12"), ("cuda_nvrtc", "libnvrtc.so.12"),
-    ("cublas", "libcublasLt.so.12"), ("cublas", "libcublas.so.12"),
-    ("cufft", "libcufft.so.11"), ("curand", "libcurand.so.10"),
-    ("nvjitlink", "libnvJitLink.so.12"), ("cusparse", "libcusparse.so.12"),
-    ("cusolver", "libcusolver.so.11"),
-)
-_cudnn = Path(__file__).resolve().parent / "environment" / "cudnn8" / "lib"
-if _cudnn.is_dir():
-    for _directory, _name in _cuda_dependencies:
-        _CUDA_LIBRARIES.append(ctypes.CDLL(str(_nvidia / _directory / "lib" / _name), mode=ctypes.RTLD_GLOBAL))
-    for _name in ("libcudnn.so.8", "libcudnn_ops_infer.so.8", "libcudnn_ops_train.so.8",
-                  "libcudnn_cnn_infer.so.8", "libcudnn_cnn_train.so.8",
-                  "libcudnn_adv_infer.so.8", "libcudnn_adv_train.so.8"):
-        _CUDA_LIBRARIES.append(ctypes.CDLL(str(_cudnn / _name), mode=ctypes.RTLD_GLOBAL))
-
 import numpy as np
 import tensorflow as tf
 from sklearn.decomposition import PCA
@@ -73,6 +49,7 @@ class MAD_GAN(BaseMethod):
         return np.stack([values[i*self.seq_step:i*self.seq_step+self.seq_length] for i in range(count)]).astype(np.float32)
 
     def _make_models(self):
+        # Boundary without a progress callback: TensorFlow model construction.
         zi = tf.keras.Input((self.seq_length, self.latent_dim))
         zg = tf.keras.layers.LSTM(self.hidden_g, return_sequences=True, name="generator_lstm")(zi)
         self.generator = tf.keras.Model(zi, tf.keras.layers.Dense(self.n_features, activation="tanh", name="generator_output")(zg), name="generator")
@@ -83,13 +60,9 @@ class MAD_GAN(BaseMethod):
         self.g_optimizer = tf.keras.optimizers.Adam()
 
     def _train_batch(self, real):
-        if self.device == "GPU":
-            import torch
-            # Share the actual training batch with TensorFlow without a GPU-to-host copy.
-            batch = torch.as_tensor(real, dtype=torch.float32, device="cuda").contiguous()
-            real = tf.experimental.dlpack.from_dlpack(torch.utils.dlpack.to_dlpack(batch))
-        else:
-            real = tf.convert_to_tensor(real, tf.float32)
+        # Boundary without a separate callback: discriminator/generator rounds
+        # and their TensorFlow forward, gradient, and optimizer operations.
+        real = tf.convert_to_tensor(real, tf.float32)
         for _ in range(self.d_rounds):
             noise = tf.random.normal((len(real), self.seq_length, self.latent_dim))
             with tf.GradientTape() as tape:
@@ -110,6 +83,7 @@ class MAD_GAN(BaseMethod):
         maxima = np.max(np.abs(train), axis=0); self.scaler_max = np.where(maxima > 0, maxima, 1).astype(np.float32)
         components = self.params.get("pca_components")
         if components is not None and int(components) < self.input_features:
+            # Boundary without a progress callback: PCA.fit over training data.
             self.pca = PCA(n_components=int(components), svd_solver="full").fit(2.0 * train / self.scaler_max - 1.0)
         train = self._fit_transform(train); self.n_features = train.shape[1]
         windows = self._windows(train); self._make_models()
@@ -129,10 +103,13 @@ class MAD_GAN(BaseMethod):
             z = tf.Variable(tf.random.normal((len(target), self.seq_length, self.latent_dim)))
             opt = tf.keras.optimizers.Adam(learning_rate=self.inversion_learning_rate)
             for _ in progress_iter(range(self.inversion_iterations), "invert", unit="iteration", total=self.inversion_iterations, device=self.device):
+                # Boundary within each reported iteration: TensorFlow inversion
+                # forward, gradient, and optimizer operations.
                 with tf.GradientTape() as tape:
                     generated = self.generator(z, training=False); residual = tf.reduce_mean(tf.abs(generated-target), axis=(1,2))
                     loss = tf.reduce_mean(residual)
                 opt.apply_gradients([(tape.gradient(loss, z), z)])
+            # Boundary without a progress callback: final inference forwards.
             generated = self.generator(z, training=False); residual = tf.reduce_mean(tf.abs(generated-target), axis=2)
             probability = self.discriminator(target, training=False)[:, :, 0]
             scores[start:start+len(target)] = tf.reduce_mean((1-rw)*residual + rw*(1-probability), axis=1).numpy()
@@ -143,6 +120,8 @@ class MAD_GAN(BaseMethod):
         if self.generator is None: raise RuntimeError("MAD_GAN must be trained before scoring")
         values = self._fit_transform(tsData.test); windows = self._windows(values)
         window_scores = self._invert_and_score(windows); total = len(values)
+        # Boundary without a progress callback: NumPy overlap aggregation and
+        # final tail fill. The completed timestamp unit is reported afterward.
         sums = np.zeros(total, np.float64); counts = np.zeros(total, np.int64)
         for i, value in enumerate(window_scores):
             left = i*self.seq_step; sums[left:left+self.seq_length] += value; counts[left:left+self.seq_length] += 1

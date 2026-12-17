@@ -1,0 +1,51 @@
+source:
+  task: Joint numeric multivariate KPI anomaly detection with a static/dynamic factorized VAE.
+  entrypoints:
+    preprocess: 'EasyTSAD/Methods/SDFVAE/upstream/data_preprocess/data_preprocess.py:11: data_preprocess(raw_data_file, label_file, train_data_path, test_data_path, test_time, win_size=36, l=10, T=20, fr=(-1,1))'
+    train: 'EasyTSAD/Methods/SDFVAE/upstream/sdfvae/trainer.py:14: Trainer(model, train, trainloader, ...), train_model(); :118: main()'
+    test: 'EasyTSAD/Methods/SDFVAE/upstream/sdfvae/tester.py:13: Tester(model, device, test, testloader, ...), model_test(), forward_test(data), loglikelihood_last_timestamp(x, recon_x_mu, recon_x_logsigma); :120: main()'
+    model: 'EasyTSAD/Methods/SDFVAE/upstream/sdfvae/model.py:30: SDFVAE(s_dim, d_dim, conv_dim, hidden_dim, T, w, n, enc_dec, nonlinearity, device); :333: forward(x)'
+  shapes: 'Numeric input is time by KPI before preprocessing. A sample has T KPI-by-w windows with adjacent starts l timestamps apart. Model input and reconstructed mean and log standard deviation have shape [batch,T,1,n,w]. Tester logs the last timestamp likelihood summed across n KPIs, one scalar per batch, default batch size 1.'
+  preprocessing: 'Official preprocessing fits per-KPI MinMaxScaler(-1,1) to all input before the timestamp split, including test. Adapter fits only training data and applies the fitted scaler to validation and test without clipping.'
+  restrictions: 'CNN accepts n in [16,24,38,48] and w in [36,144,288]; other encoder/decoder choices are rejected. T must be at least 2 because encode_s indexes timestep 1.'
+  compute_device: auto
+  required_modalities: [numeric]
+  device_evidence: 'EasyTSAD/Methods/SDFVAE/upstream/sdfvae/trainer.py:150 and EasyTSAD/Methods/SDFVAE/upstream/sdfvae/tester.py:152 select CUDA when available and requested, otherwise CPU.'
+target:
+  method_class: SDFVAE subclass of EasyTSAD BaseMethod
+  calls: 'train_valid_phase(tsTrain) uses TSData train and valid; test_phase(tsData) consumes test; anomaly_score() returns a one-dimensional NumPy array ordered by test timestamp.'
+  validation: 'Use the training-derived tsTrain.valid for validation without gradient updates or scaler fitting. Upstream trains for fixed epochs and does not implement validation model selection; preserve fixed-epoch semantics.'
+  evaluator: 'Return continuous scores; the existing evaluator handles thresholds and metrics. Exclude test labels from fitting, scoring, and boundary construction.'
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [MTS]
+  schemas: [mts]
+  mts_input_layout: time_channels
+  reason: 'Official CNN jointly models KPI channels and requires exactly 16, 24, 38, or 48. Single-channel and arbitrary channel counts are rejected. Upstream trains one model per multivariate series and provides no all-in-one or transfer workflow.'
+  compute_device: auto
+  required_modalities: [numeric]
+align:
+  channels: 'Interpret splits as [time,n]; infer n from train.shape[1], verify valid and test have the same n, and reject n outside [16,24,38,48]. Keep all channels together and in order. Fit per-channel MinMaxScaler(-1,1) on train only.'
+  windows: 'Let H=w+(T-1)*l. For a sequence ending at index e, form window k as X[e-H+1+k*l:e-H+1+k*l+w,:].T for k=0,...,T-1. Stack as [T,1,n,w] and batch as [B,T,1,n,w].'
+  fit: 'Train on complete windows wholly within train using the original likelihood plus static and dynamic KL losses, Adam and configured fixed epochs. Validate without updates on validation windows, using earlier training history as context when needed.'
+  boundary: 'For each test index t create a causal sequence ending exactly at t. Prepend trailing train and validation history in chronological order when available for the same series. If fewer than H-1 preceding observations exist, left-pad with the earliest available observation, without looking ahead. This adapter extension provides scores even for t=0 and short tests; never right-pad. Reject empty inputs and nonfinite outputs.'
+  upstream_boundary_difference: 'Official preprocessing forms offset groups j=0..l-1 with starts i+j, i in range(0,N-w,l), then samples rectangle_samples[j][data_id-T:data_id] for data_id in range(T,len(rectangle_samples[j])). Earliest complete sample ends at H-1; the final rectangle of each offset group is skipped, and saved samples are grouped by offset rather than ordered by time. Restore chronological order and score omitted boundary positions with the stated causal extension.'
+  score: 'For every test position use the final T window and final w index. Compute 0.5 * sum_channels(((x-mu)/exp(logsigma))^2 + 2*logsigma + log(2*pi)), the negative Gaussian log likelihood. Higher means more anomalous. Use eval and no_grad; upstream uses posterior means in eval. Score every batch element or use batch size 1. Return one finite score per timestamp, length len(test).'
+  caveats: 'Left padding and full-length scores extend upstream complete-window behavior; train-only normalization changes upstream full-series scaling. Avoid a second external normalization.'
+evaluation:
+  mts_hparams:
+    machine-1-1: {n: 38}
+    machine-1-5: {n: 38}
+  note: 'Upstream named MTS examples. Infer n from actual input and retain the separately managed hyperparameter defaults.'
+evidence:
+  - 'EasyTSAD/Methods/SDFVAE/upstream/README.md:1-2,32-35,48-58,72: task, score direction, KPI format and timestamps.'
+  - 'EasyTSAD/Methods/SDFVAE/upstream/data_preprocess/data_preprocess.py:11-20,31-46,57-75: scaling, windows, sample shape and timestamp split.'
+  - 'EasyTSAD/Methods/SDFVAE/upstream/sdfvae/util.py:6-23: sample reader and return order.'
+  - 'EasyTSAD/Methods/SDFVAE/upstream/sdfvae/model.py:87-123,233-260,266-282,313-345: constraints, shapes, sampling and forward.'
+  - 'EasyTSAD/Methods/SDFVAE/upstream/sdfvae/trainer.py:56-95,118-154,181-209: objective, training and device.'
+  - 'EasyTSAD/Methods/SDFVAE/upstream/sdfvae/tester.py:44-78,105-117,120-156,187-211: inference, annotation labels, likelihood, batching and device.'
+  - 'EasyTSAD/Methods/SDFVAE/upstream/sdfvae/sdfvae_scripts.txt:13-20: examples use n=38.'
+  - 'EasyTSAD/Methods/__init__.py:20-37,60-71,83-117 and EasyTSAD/DataFactory/TSData.py:23-50,70-108: target contract and validation split.'
+  - 'EasyTSAD/Methods/SDFVAE/paper/meta.json:1-16: paper PDF inaccessible due to HTTP 403; paper page evidence unavailable.'
+  - 'Unresolved: no execution or dataset-specific verification performed. Full coverage and finite scores require implementation verification, especially for short series and extreme values.'

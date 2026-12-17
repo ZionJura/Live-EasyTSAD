@@ -1,0 +1,37 @@
+source:
+  entrypoint: EasyTSAD/Methods/NeuCoReClass_AD/upstream/main.py:3
+  callable: 'run_experiment(hyperparams), NeuCoReClassAD.py:8; Experiment(input_dims, train_data, val_data, test_data, n_transforms=12, temperature=0.1, measure="cosine", batch_size=32), train_model(max_epochs=1000, verbose=False), compute_scores(val_loader=None), models.py:283,316,349'
+  task: Detect anomalous complete time series in a collection, with one score per sequence. Paper page 1 explicitly distinguishes this task from point or subsequence detection within a series.
+  inputs: 'get_dataset(dataset, normal, reverse=False) loads equal-length, complete classification samples in [samples, channels, time], transposes to [samples, time, channels], and selects normal-class training samples using sequence class labels. Input dimensionality is train_data[0].shape[1].'
+  preprocessing: 'A separate StandardScaler per channel is fit to train_data[:, :, channel], treating each temporal position as a feature and fitting over normal training samples, before the random 90/10 training-validation split. The fitted scalers transform test samples. This is position-specific normalization, not a single statistic per channel over time.'
+  validation: 'run_experiment randomly splits the normalized normal training samples 90/10; train_model monitors mean validation sequence loss for its scheduler and early stopping.'
+  score: 'compute_scores returns a Python list of length number of test sequences, one scalar per sequence. The score is the learned automatic weighted sum of mean reconstruction MSE, contrastive loss and transformation classification cross-entropy. Encoded features are averaged over time for the latter two terms. Larger is more anomalous; upstream metrics invert the normal=1 labels before evaluating scores.'
+  compute_device: auto
+  required_modalities: [numeric]
+target:
+  method_class: 'NeuCoReClass_AD subclass of EasyTSAD.Methods.BaseMethod, if a compatible adaptation is separately established'
+  contract: 'train_valid_phase(tsTrain), test_phase(tsData), anomaly_score() returning a numpy array; optional train_valid_phase_all_in_one accepts a dictionary of TSData. TSData provides train, valid, test and corresponding labels. EasyTSAD evaluation requires anomaly scores aligned to individual test timestamps.'
+  schemas: 'No EasyTSAD training schema is established for the official complete-series task. In particular, the upstream random split of independent sequences does not establish all-in-one or transfer support.'
+align:
+  array_mapping: 'There is no official mapping from one continuous TSData train/test series to the collection of independent, equal-length time series required by the source. The official model can consume multiple channels together in [sample, time, channels] form; that alone does not establish a timepoint MTS adapter.'
+  normalization_scope: 'The official per-channel, per-relative-position scalers are fit on normal training sequences before the upstream split. A prospective adaptation must fit preprocessing exclusively on the training split, transform validation and test without refitting, and disclose the difference from upstream split ordering.'
+  temporal_positions: 'Upstream emits a single scalar for the entire input sample and supplies no timestamp attribution, sliding window construction, window length, overlap aggregation or incomplete-window policy. Consequently no score is defined for any individual test position, including initial or final boundary positions. Broadcasting a sequence score, or introducing and aligning windows, would add an unevidenced detection protocol and cannot be presented as the official pointwise algorithm.'
+  score_direction: 'Higher weighted loss indicates more anomalous. Do not invert scores; do not use test labels during fitting or scoring.'
+  output_length: 'Official length is the number of independent test sequences, not the number of timestamps in one test sequence. A compatible adapter would need one finite value per timestamp, which is not specified by upstream.'
+  evaluation: 'Leave thresholding and metrics to the existing evaluator; no test labels are passed to the model.'
+compatibility:
+  task_type: time_series_collection_anomaly_detection
+  supported: false
+  dataset_types: []
+  schemas: []
+  reason: 'The official method detects anomalous complete time series in a collection, while the requested interface requires timepoint scores for a continuous series. Neither source nor paper defines pointwise attribution or a window and boundary policy. Numeric UTS/MTS inputs alone do not resolve this task mismatch.'
+  compute_device: auto
+  required_modalities: [numeric]
+evidence:
+  - 'EasyTSAD/Methods/NeuCoReClass_AD/paper/paper.md:29 (paper page 1): explicitly selects anomalies among complete time series, not point/subsequence detection.'
+  - 'EasyTSAD/Methods/NeuCoReClass_AD/upstream/main.py:3 and EasyTSAD/Methods/NeuCoReClass_AD/upstream/NeuCoReClassAD.py:6: official entrypoint, device selection and train/score flow.'
+  - 'EasyTSAD/Methods/NeuCoReClass_AD/upstream/datasets.py:25: classification dataset loading, train-label selection, shape conversion and position-specific scaling.'
+  - 'EasyTSAD/Methods/NeuCoReClass_AD/upstream/models.py:200: channel input and temporal encoder; :272: time pooling; :283: data loaders; :306: combined objective; :316: validation and training; :349: scalar per sample.'
+  - 'EasyTSAD/Methods/NeuCoReClass_AD/upstream/utils.py:87: learned loss weighting; :110: label inversion and evaluation; :12: automatic device.'
+  - 'EasyTSAD/Methods/__init__.py:20: BaseMethod interface; EasyTSAD/DataFactory/TSData.py:23: split arrays and labels; :94: validation may alias training unless configured.'
+  - 'Unresolved: no official pointwise window length, aggregation, boundary policy, or training-only split normalization protocol is provided. Paper and source do not establish a valid EasyTSAD pointwise evaluation schema.'

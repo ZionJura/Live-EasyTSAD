@@ -1,0 +1,42 @@
+source:
+  entrypoints: 'EasyTSAD/Methods/SCVAE/upstream/scripts/SCVAE_train.py:196 and EasyTSAD/Methods/SCVAE/upstream/scripts/SCVAE_eval.py:228'
+  signatures: 'SCVAE(x_dim, label_dim, h_dim, z_dim, input_dim, bias=False, device=None, is_prior=False); forward(X,Y); reconstruct(X,Y,SMC_iter=1,is_prior=False,is_predict=False) returns mu, std, score.'
+  inputs: 'Irradiation and ambient temperature condition reconstruction of measured power. Each numeric series is reshaped to (N,12,6); X is stacked to (N,12,6,2), Y to (N,12,6,1), then permuted to (12,N,2,6) and (12,N,1,6). The six entries are consecutive time samples, not six sensors. Y is measured power, not an anomaly label.'
+  preprocessing: 'CSV values are already scaled; README asks for time-axis z-score. The original fit scope is unspecified. Training randomly splits normal sequences for validation.'
+  score: 'reconstruct returns mean, standard deviation and negative Gaussian density, each (12,N,6), higher density score being more anomalous. The official evaluator instead reports per-sequence maximum absolute reconstruction error divided by the observed power range plus 0.1.'
+  compute_device: auto
+  required_modalities: [numeric]
+  device_evidence: 'Scripts accept cpu or cuda and default to cuda:0; the model defaults to CPU and moves recurrent states to its selected device.'
+target:
+  method_class: 'SCVAE(BaseMethod), to be implemented'
+  methods: 'train_valid_phase(tsTrain) fits on train and validates on a training-derived split; test_phase(tsData) scores test; anomaly_score() returns a one-dimensional NumPy array. The optional all-in-one method accepts a dictionary of series. Existing evaluator handles thresholds and metrics.'
+  data: 'TSData exposes train, valid, test, labels and info; MTSData stores features on axis 1. Validation defaults to train unless a separate training-derived split is constructed. Anomaly labels must not enter fitting or scoring.'
+align:
+  input_roles: 'A faithful mapping requires explicit identification of synchronized irradiation, temperature and power. Put irradiation and temperature in X and observed power in Y; do not substitute anomaly labels. Arbitrary generic channels or duplicated univariate input would change the task. x_dim=2 and label_dim=1 denote sensor roles, not an inferred arbitrary channel count.'
+  normalization: 'If valid role-mapped data are supplied, fit one z-score per physical channel on training values only, apply fixed statistics to validation and test, handle constant channels, and avoid duplicate normalization. Training-only scope is an adapter choice; upstream fit scope is unspecified.'
+  temporal_mapping: 'For complete non-overlapping 72-point sequence b, output [b,k,j] after transpose corresponds to test timestamp 72*b+6*k+j, including timestamp zero. Flattening (N,12,6) in this order yields a pointwise negative-density score for each timestamp; conditioning channels have no output score. This is not the official reported sequence-level max relative error and must not silently be described as that detector.'
+  incomplete_windows: 'Upstream reshape requires complete 72-point sequences and defines no padding or scores for a trailing remainder or sequences shorter than 72. There are no omitted initial positions in a complete first sequence. Boundary policy and the choice of pointwise detector remain unresolved, so no dataset type is opted in.'
+  output: 'Desired adapter output is one finite higher-is-more-anomalous score per original test timestamp in order, length len(test). Arbitrary-length coverage is not yet established.'
+  validation_and_labels: 'Fit normalization and weights only on training data and select using held-out training-derived validation. Exclude test labels from fitting, reconstruction, scaling and scoring.'
+compatibility:
+  task_type: conditioned_photovoltaic_time_series_anomaly_detection
+  supported: false
+  dataset_types: []
+  schemas: []
+  reason: 'The official detector requires separately identified irradiation, temperature and power. Their mapping from prepared generic numeric arrays is not established. Its reported score is per complete 72-point sequence and no official boundary policy or reported timepoint detector is defined. An alternative pointwise density is exposed by the model, but selecting it changes the reported detector and requires resolution.'
+  compute_device: auto
+  required_modalities: [numeric]
+evidence:
+  - 'EasyTSAD/Methods/SCVAE/upstream/README.md:9: required physical columns and z-score instruction.'
+  - 'EasyTSAD/Methods/SCVAE/upstream/scripts/read_data.py:12: columns loaded without scaling.'
+  - 'EasyTSAD/Methods/SCVAE/upstream/scripts/SCVAE_train.py:86: training losses and optimizer.'
+  - 'EasyTSAD/Methods/SCVAE/upstream/scripts/SCVAE_train.py:113: validation and checkpoint condition; best_test_loss starts at zero, which can prevent saving when losses are positive.'
+  - 'EasyTSAD/Methods/SCVAE/upstream/scripts/SCVAE_train.py:202: device, shape, split, stacking and model construction.'
+  - 'EasyTSAD/Methods/SCVAE/upstream/model/SCVAE_model.py:282: reconstruction and pointwise negative density.'
+  - 'EasyTSAD/Methods/SCVAE/upstream/scripts/SCVAE_eval.py:36: sequence-level local relative error.'
+  - 'EasyTSAD/Methods/SCVAE/upstream/scripts/SCVAE_eval.py:300: reshape, stacking, inference and reported score.'
+  - 'EasyTSAD/Methods/__init__.py:20: BaseMethod interface.'
+  - 'EasyTSAD/DataFactory/TSData.py:43: data fields and validation split.'
+  - 'EasyTSAD/DataFactory/MTSData.py:77: MTS validation and feature axis.'
+  - 'EasyTSAD/Methods/SCVAE/paper/meta.json: no paper PDF is present, so page evidence is unavailable.'
+  - 'Unresolved: physical channel identities in prepared datasets, faithful pointwise scoring, incomplete-sequence boundary policy, and upstream scaler fit scope.'

@@ -1,0 +1,39 @@
+source:
+  task: Unsupervised multivariate time-series fault and anomaly detection by graph reconstruction.
+  entrypoints: 'upstream/src/dataset/loader.py:8 load_data_and_create_dataloader(); upstream/src/model/dyedgegat.py:427 DyEdgeGAT constructor and :619 forward(self, batch, return_graph=False). The training entrypoint, src/config, src/utils/init, optimizer loop and att_scaled implementation are absent from the snapshot.'
+  input: 'Numeric X has shape (windows, W, channels); get_graph_sequences transposes each window to graph.x (nodes, W), and separates control columns into graph.c when augmentation is enabled. Initial graph contains all directed non-self edges.'
+  preprocessing: 'Continuous loader fits a per-feature scaler to the first training partition, applying it when normalize is enabled. Toy disables scaling; PRONTO enables standard scaling and its discontinuous loader fits first timesteps of selected training windows.'
+  output: 'forward returns reconstruction (batch_nodes, W, feat_target_node), optionally with edge_index and edge attributes; flip_output restores temporal order. Paper section III-H specifies the mean over window and measurement nodes of absolute reconstruction error divided by weighted in-degree plus out-degree. Higher scores indicate anomalies. Exact att_scaled implementation and numerical stabilization are unavailable.'
+  compute_device: auto
+  device_evidence: 'Both official configs set device: auto; model creates tensors on cfg.device. Actual device-selection code is missing.'
+  required_modalities: [numeric]
+target:
+  method_class: 'Implement DyEdgeGAT as an EasyTSAD BaseMethod subclass.'
+  methods: 'train_valid_phase(tsTrain) fits on training data and validates using a training-derived split; test_phase(tsData) stores test scores; anomaly_score() returns a one-dimensional numpy array. Multi-series and transfer training are not established by upstream.'
+  data: 'TSData and MTSData expose train, valid, test and labels. MTSData aliases validation to train, so carve out validation from train when needed. Never use test labels for fitting, scoring, window selection or calibration.'
+align:
+  arrays: 'For MTS (T,C), keep channels jointly. Identify control and measurement columns from dataset metadata, put controls first, and retain all measurement columns as graph nodes. Set cfg.dataset.ocvar_dim to the number of controls and cfg.dataset.n_nodes to measurement count before construction; build all directed non-self edges. Apply the same mapping to all splits. Published main configurations use control augmentation: do not invent control identities or silently substitute the no-control ablation.'
+  normalization: 'Split the training segment chronologically into training and validation. Fit configured channel-wise scaling on training only and reuse it for validation and test. Never flatten MTS or fit on test.'
+  windows: 'A stride-one graph ending at t contains samples t-W+1 through t. After flip_output, reconstruction corresponds to the same timestamps. Upstream get_sequences also requires horizon future samples, emitting t=W-1 through T-horizon-1, and takes the maximum window label. For reconstruction inference forward does not use graph.y: provide a shape-compatible placeholder and build complete windows through T-1 without future observations or labels.'
+  timestamps: 'Assign the paper window score to its ending timestamp t for t >= W-1. Fill timestamps 0 through W-2 with the first complete-window score. If 0 < T < W, left-pad using the first observation to W, score that window and repeat its score across all T positions. These are adapter boundary policies, not upstream claims. Return T finite scores in original order.'
+  aggregation: 'Use paper topology-normalized absolute error averaged over measurement nodes and W positions. Preserve graph weights from return_graph=True. Verify the missing official att_scaled details before claiming exact code reproduction. Zero or nonfinite weighted degree requires an explicit failure or a verified upstream stabilization rule.'
+  evaluation: 'Keep thresholding and metrics in the evaluator; preserve labels unchanged.'
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [MTS]
+  schemas: [mts]
+  mts_input_layout: time_channels
+  reason: 'Official model jointly handles multivariate measurement nodes per system. This capability is conditional on available control-column identities and recovery of missing training and scoring code; a runnable adapter is not verified. UTS is not established because a single-node non-self graph has zero degree. Multi-series and transfer protocols are not established.'
+  compute_device: auto
+  required_modalities: [numeric]
+evaluation:
+  mts_hparams: {}
+evidence:
+  - 'EasyTSAD/Methods/DyEdgeGAT/paper/paper.md:133, page 4: measurement and control windows; line 723, page 7: topology-based score.'
+  - 'EasyTSAD/Methods/DyEdgeGAT/upstream/src/dataset/dataset.py:21: graph shapes and control separation; :129 graph construction; :152 training-only scaler and windows; :264 discontinuous scaling; :411 loaders.'
+  - 'EasyTSAD/Methods/DyEdgeGAT/upstream/src/dataset/helper.py:51: window offsets and labels; :81 label-dependent discontinuous filtering, which must not be used for test scoring.'
+  - 'EasyTSAD/Methods/DyEdgeGAT/upstream/src/model/dyedgegat.py:427: model; :475 control encoder; :570 reconstruction; :619 forward and graph output.'
+  - 'EasyTSAD/Methods/DyEdgeGAT/upstream/run/configs/toy/dyedgegat.yaml:1 and EasyTSAD/Methods/DyEdgeGAT/upstream/run/configs/pronto/dyedgegat.yaml:1: device and algorithm configurations.'
+  - 'EasyTSAD/Methods/__init__.py:20: method interface; EasyTSAD/DataFactory/TSData.py:23 and EasyTSAD/DataFactory/MTSData.py:19: data fields; MTSData.py:77: validation alias.'
+  - 'Unresolved: missing runtime and cfg defaults, training loop, att_scaled scoring and finite-degree handling; dataset-specific control identities and MTS hyperparameters; boundary and last-window behavior are adapter decisions. No experiments were run.'

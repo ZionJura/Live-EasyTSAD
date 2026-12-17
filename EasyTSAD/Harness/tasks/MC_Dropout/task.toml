@@ -1,0 +1,17 @@
+method = "MC_Dropout"
+created_at = "2026-11-27T09:34:55+00:00"
+code_url = "https://github.com/DreamweaverU/SatAnomalyDetection"
+env_hint = "tsad_mc_dropout_9c48090d"
+family = "深度学习"
+
+[paper]
+title = ""
+authors = []
+year = "None"
+venue = ""
+arxiv_id = ""
+url = "https://doi.org/10.1109/taes.2022.3206257"
+pdf_url = ""
+abstract = ""
+code_urls = []
+source = "url"

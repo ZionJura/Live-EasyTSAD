@@ -1,0 +1,121 @@
+source:
+  entrypoints: >-
+    EasyTSAD/Methods/MMPAD/upstream/Run_MMPAD_U.py and Run_MMPAD_M.py call
+    run_submission_batch, which calls run_MMPAD(data, periodicity=1, n_dim=None,
+    n_neighbor=1, sorting_place='pre', mode='discord', post_processing=2,
+    n_job=1, use_train_reference=False, flat_mode='eps', budget_mode='downsample',
+    time_budget=1.142528e13, backend='cpu', ...). run_MMPAD constructs MMPAD,
+    calls fit(data), and returns decision_scores_.ravel().
+  input: >-
+    One complete numeric series (time,) or (time, channels). The submission CSV
+    loader drops rows with missing values and separates feature columns from
+    Label; labels are used only in evaluation. Submission fit is unsupervised
+    and transductive, computing a self-join on the same complete series scored.
+  alternative_api: >-
+    MMPAD.fit(x, y=None) stores decision_scores_ and a detector;
+    decision_function(x) scores another series with self-join by default, or
+    with stored training reference if enabled and channels match. It inherits
+    the fitted window and downsample factor, unlike independent run_MMPAD(test).
+  preprocessing: >-
+    Infer subsequence length from autocorrelation of the working series' first
+    channel, clamp to at least 64 and at most series length; length <= 1 gives 1.
+    Budget mode repeatedly keeps every other row and re-infers the length until
+    the cost proxy meets the budget. Z-score each channel over the entire
+    working series. Pairwise comparisons also use subsequence z-normalization.
+    Whole-series normalization is transductive, not train-fitted.
+  output: >-
+    A finite float score per input timestamp, larger meaning more anomalous,
+    after profile reduction, min-max normalization and moving-average smoothing;
+    linearly interpolate back to input length when downsampling occurs.
+  compute_device: cpu
+  required_modalities: [numeric]
+target:
+  class: MMPAD subclassing EasyTSAD.Methods.BaseMethod
+  contract: >-
+    Implement train_valid_phase(tsTrain), test_phase(tsData), anomaly_score()
+    returning a one-dimensional numpy array. TSData and MTSData supply train,
+    valid and test arrays and labels. The submission needs no learned weights or
+    supervised fit. Validate inputs and configuration using the training split;
+    if validation scoring is desired, independently self-score valid data from
+    the training split. Exclude test labels from fitting, selection and scoring.
+  schemas: >-
+    naive for UTS and mts for MTS, independently self-scoring each curve.
+    Upstream does not establish pooled or transfer training schemas.
+align:
+  arrays: >-
+    Pass tsData.test to run_MMPAD, reshaping (T,) to (T,1) if necessary. Keep
+    MTS (T,C) intact, infer C from shape[1], and check consistent channel counts
+    across splits, numeric finite data and nonempty lengths. Never flatten or
+    independently score channels, or drop timestamps. Prepared missing data
+    must be handled upstream; official CSV dropna would alter alignment.
+  training_and_scope: >-
+    train_valid_phase validates training data and configuration; do not replace
+    the official per-series run with fit(train).decision_function(test), which
+    changes window and downsampling inference. Test self-normalization, window
+    inference, profile fitting and score scaling use test values without labels.
+  dimensions: >-
+    All C channels participate in each comparison. Pre-sort dimensionwise
+    comparisons before exclusion-zone-aware kNN; profile shape is
+    (N-m+1,C,k). Select d=ceil(n_dim*C) for fractional n_dim, clamped to [1,C],
+    or all C for None. Select the d-th ordered profile dimension and k-th
+    neighbor, falling back to earlier finite dimension/neighbor values; negate
+    and min-max scale. Remaining nonfinite scores, including an entirely
+    nonfinite profile, become zero.
+  time_alignment: >-
+    For working length N and window m, subsequence score s[j] covers working
+    timestamps j through j+m-1, j=0,...,N-m. For default post_processing=2,
+    y[t] is mean(s[j]) for max(0,t-m+1) <= j <= min(t,N-m), for every
+    t=0,...,N-1. Initial and final partial coverage averages available complete
+    windows; no timestamps are discarded and no partial windows are run. For
+    downsampling, upstream uses np.interp at linspace(0,N-1,T) against working
+    indices arange(N), including both endpoints. Return T finite scores. Other
+    post_processing settings use trailing zero padding (0) or centered zero
+    padding (1); the submission setting is 2.
+  evaluation: >-
+    Return continuous scores in timestamp order; leave thresholding, labels and
+    metrics to the existing evaluator.
+  boundary_policy: >-
+    For nonempty series with valid complete windows use upstream coverage
+    averaging and fallback. Very short or degenerate series may fail within
+    autocorrelation or neighbor retrieval despite window clamping; surface a
+    clear error rather than invent scores or alter window or neighbor settings.
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [UTS, MTS]
+  schemas: [naive, mts]
+  mts_input_layout: time_channels
+  compute_device: cpu
+  required_modalities: [numeric]
+  reason: >-
+    The configured backend is CPU. train_valid_phase only validates inputs and
+    requires no CUDA execution; test_phase performs the transductive self-join.
+    The upstream implementation also supports an optional GPU backend. Support
+    assumes nonempty finite input and valid window and neighbor operations.
+evaluation:
+  mts_hparams:
+    default:
+      n_dim: 0.7
+      n_neighbor: 15
+      post_processing: 2
+  mts_hparams_note: >-
+    Official hp_version=0 is common across the MTS track, not dataset-specific;
+    default applies to each MTS dataset unless an evidenced override is supplied.
+    Version 1 uses n_dim=0.5, n_neighbor=15, post_processing=2. Do not overwrite
+    UTS defaults.
+evidence:
+  - 'EasyTSAD/Methods/MMPAD/upstream/Run_MMPAD_U.py:12 and EasyTSAD/Methods/MMPAD/upstream/Run_MMPAD_M.py:12: UTS/MTS entrypoints, CPU/GPU choices, hp_version default 0.'
+  - 'EasyTSAD/Methods/MMPAD/upstream/mmpad_submission/submission_runner.py:33: CSV features, labels and dropna; lines 69-80 score before metrics.'
+  - 'EasyTSAD/Methods/MMPAD/upstream/mmpad_submission/wrapper_mmp_ad.py:16: defaults and U/M hyperparameters; lines 124-189 fit and decision_function; lines 192-222 submission call.'
+  - 'EasyTSAD/Methods/MMPAD/upstream/mmpad_submission/util.py:14: input shapes and finite score validation; lines 45-58 dimensions; lines 100-109 window; lines 121-174 downsampling and interpolation.'
+  - 'EasyTSAD/Methods/MMPAD/upstream/mmpad_submission/mmp_ad.py:20: backends; lines 65-100 self-join and tensor selection; lines 102-155 fallback, score direction, scaling and smoothing.'
+  - 'EasyTSAD/Methods/__init__.py:20: BaseMethod interface; EasyTSAD/DataFactory/TSData.py:23 and EasyTSAD/DataFactory/MTSData.py:19: array and split contracts.'
+  - 'EasyTSAD/Methods/MMPAD/paper/paper.md:65: paper p. 3 self-join and profile; lines 222-233, paper p. 5, reduction, coverage mean and downsampling.'
+  - 'EasyTSAD/Methods/MMPAD/upstream/README.md:20: numeric dependencies and CUDA for GPU; lines 69-97 hyperparameters; lines 118-129 backends.'
+  - >-
+    Unresolved: no experiments were run. Minimum feasible length and neighbor
+    availability depend on autocorrelation and exclusion behavior; no universal
+    minimum is established. MTS settings are track-wide, not dataset-specific.
+    TSData may alias valid to train by default, and MTSData does so unconditionally;
+    validation is not necessarily held out. Train-fitted normalization would
+    change the official transductive implementation.

@@ -1,0 +1,54 @@
+source:
+  entrypoint: EasyTSAD/Methods/ASTER/upstream/scripts/ASTER.sh runs scripts/run_benchmark.py with LLM.ASTERModel and llm_adapter.
+  callables:
+    - 'LLMAdapter(model_name, model_class, **kwargs); detect_fit(train_data, test_data, dataset_name, test_label, evaluator); detect_score(test) -> (test_energy, test_energy)'
+    - 'ASTERModel(config); forward(x_enc) -> (logits, pseudo_targets, auxiliary_loss)'
+  inputs: 'Numeric pandas DataFrames with shape (time, channels); float32 sliding windows have shape (batch, seq_len, channels). Channel count is inferred from training columns as c_out/enc_in/dec_in and passed to ASTER as signal_num.'
+  fit: 'Chronologically split training data 80/20; fit StandardScaler per channel on the first 80% only and transform both splits. Train and validate on complete stride-one windows. SGD minimizes BCEWithLogitsLoss plus auxiliary loss; validation loss selects the early-stopping checkpoint.'
+  score: 'Transform test using the fitted scaler. Test loader yields complete windows in order, stride 1. Forward generates B real and B pseudo examples; retain first B classifier logits and flatten. For T >= L the result has T-L+1 scores. Larger logits mean more anomalous. Channels are projected jointly, yielding one score per window.'
+  required_modalities: [numeric]
+  compute_device: auto
+  checkpoint: 'The enabled LLM uses pretrained GPT-2 from Hugging Face with ./pretrained cache and LoRA; it does not require text as a dataset input.'
+target:
+  class: 'Implement ASTER as an EasyTSAD BaseMethod subclass.'
+  interface: 'train_valid_phase(tsTrain) fits and validates; test_phase(tsData) computes and stores scores from tsData.test; anomaly_score() returns a one-dimensional numpy array. Shared-series training is optional in BaseMethod but is not established in official ASTER.'
+  data: 'TSData and MTSData expose train, valid, test and labels. Convert UTS to (T,1); preserve MTS as (T,C). Ignore labels in fitting, validation and scoring.'
+  schemas: 'Per-series training maps to naive for UTS and mts for MTS.'
+align:
+  normalization: 'Use training observations only, split at floor(0.8*N), matching upstream. Fit StandardScaler on the prefix and transform prefix, held-out suffix and test with that scaler. Avoid double normalization. MTSData may alias valid to train; do not use that alias as a separate validation set.'
+  channels: 'Infer C from training shape, require identical test C and channel order, keep all channels together in each (L,C) window. Add a channel dimension for UTS. Do not average independent per-channel models.'
+  temporal: 'For T >= L, window i is test[i:i+L], 0 <= i <= T-L; assign its real-example logit to timestamp i+L-1. For positions 0 through L-2 repeat the first complete-window logit. For 0 < T < L, left-pad the test series by repeating its first observation to L, score that window once and repeat the logit for all T positions. For T=0 return an empty array. These finite boundary policies are adapter extensions, not upstream predictions.'
+  output: 'Return exactly T finite scores in original test order, higher meaning more anomalous. Fail explicitly on nonfinite scores. No sigmoid is needed for rank order. Exclude pseudo-anomaly logits, thresholding, test labels and metrics.'
+  caveat: 'The first L-1 scores use future context. The paper defines scores only for complete past windows. Upstream periodic test evaluation pads missing values at the end; endpoint alignment follows the paper instead.'
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [UTS, MTS]
+  schemas: [naive, mts]
+  mts_input_layout: time_channels
+  required_modalities: [numeric]
+  compute_device: auto
+  reason: 'Official ASTER detects anomalies from numeric multichannel windows; D=1 is supported by the same channel projection. Per-series fit and score provide naive and mts mappings. Full timestamp coverage requires the documented boundary extension.'
+evaluation:
+  mts_hparams:
+    PSM:
+      horizon: 1
+      is_train: 1
+      norm: true
+      sampling_rate: 1
+      seq_len: 4
+      lr: 0.001
+      llm_dim: 768
+      num_epochs: 100
+      provenance: 'EasyTSAD/Methods/ASTER/upstream/scripts/ASTER.sh:2'
+evidence:
+  - 'EasyTSAD/Methods/ASTER/upstream/README.md:5-8 identifies the official script and model.'
+  - 'EasyTSAD/Methods/ASTER/upstream/scripts/ASTER.sh:1-5 gives PSM invocations.'
+  - 'EasyTSAD/Methods/ASTER/upstream/ts_benchmark/baselines/LLM/adapters_for_llm.py:205-220, :304-315, :336-381, :383-403, :432-466, :505-560 define channel inference, split, scaling, fit, device and scoring.'
+  - 'EasyTSAD/Methods/ASTER/upstream/ts_benchmark/baselines/utils_few.py:112-126 and :265-317 define split and sliding windows.'
+  - 'EasyTSAD/Methods/ASTER/upstream/ts_benchmark/baselines/LLM/model/ASTER_model.py:9-19 and EasyTSAD/Methods/ASTER/upstream/ts_benchmark/baselines/LLM/model/ASTER.py:1068-1120, :1129-1148, :1165-1214 define the input, generated targets, enabled LLM and classifier.'
+  - 'EasyTSAD/Methods/ASTER/upstream/ts_benchmark/baselines/LLM/model/ASTER.py:551-557 loads pretrained weights.'
+  - 'EasyTSAD/Methods/__init__.py:20-37, :60-71, :83-117; EasyTSAD/DataFactory/TSData.py:23-50, :94-108; EasyTSAD/DataFactory/MTSData.py:19-46, :77-87 define the target contract.'
+  - 'EasyTSAD/Methods/ASTER/paper/paper.md:231-261, paper page 6, defines multivariate past windows, endpoint scores and direction; :263-273 describes the classifier.'
+  - 'Unresolved: official detect_fit evaluates test labels every ten epochs (EasyTSAD/Methods/ASTER/upstream/ts_benchmark/baselines/LLM/adapters_for_llm.py:468-493). Omit this evaluation and retain validation-based checkpoint selection. Direct use of detect_fit unmodified violates the no-test-label requirement.'
+  - 'Unresolved: official MTS hyperparameters are established only for PSM. Boundary filling is an unevaluated compatibility policy. Checkpoint availability and finite runtime outputs remain unverified; no experiments were run.'

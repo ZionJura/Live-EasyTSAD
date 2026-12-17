@@ -93,11 +93,13 @@ class KNN(BaseMethod):
         ):
             start = batch * self._QUERY_BATCH_SIZE
             stop = min(start + self._QUERY_BATCH_SIZE, total)
+            report_progress("kneighbors_start", unit="call", completed=batch, total=n_batches, device="cpu")
             distances, _ = self.neighbors.kneighbors(
                 test_windows[start:stop],
                 n_neighbors=self.n_neighbors,
                 return_distance=True,
             )
+            report_progress("kneighbors_complete", unit="call", completed=batch + 1, total=n_batches, device="cpu")
             scores.append(distances[:, self.n_neighbors - 1])
         report_progress("score_complete", unit="call", completed=1, total=1, device="cpu")
 

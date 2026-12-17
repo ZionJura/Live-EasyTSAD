@@ -1,0 +1,104 @@
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [UTS, MTS]
+  schemas: [naive, mts]
+  reason: >-
+    The official model fits one numeric time series with arbitrary sensor count and
+    scores windows; a single sensor is a degenerate graph supported by the tensor
+    operations. It does not provide pooled or zero-shot training entrypoints.
+  compute_device: auto
+  required_modalities: [numeric]
+source:
+  entrypoints: EasyTSAD/Methods/MTGFLOW/upstream/main.py and EasyTSAD/Methods/MTGFLOW/upstream/test.py
+  callable: >-
+    models.MTGFLOW.MTGFLOW(n_blocks, input_size, hidden_size, n_hidden,
+    window_size, n_sensor, dropout=0.1, model='MAF', batch_norm=True);
+    forward(x) returns scalar mean log probability; test(x) returns shape [B].
+    Main uses input_size=1, MAF, and negative forward as training loss.
+  inputs: >-
+    Numeric windows x [B,K,W,1], float32, K sensors, W timestamps; each
+    window is taken from a [time,K] array and transposed. Train batches are
+    shuffled; test batches are ordered. Training uses Adam and clips gradient
+    values. Labels do not enter the model loss.
+  preprocessing: >-
+    Active dataset loaders standardize each channel over the entire source
+    series before splitting it into train and test, including test values.
+    SMD/SMAP/MSL reads its test pickle as the whole series. SWaT and WADI
+    additionally filter windows using timestamp continuity. Preprocessing and
+    split protocol differ from the prepared EasyTSAD train/test partitions.
+  scores: >-
+    test(x) averages flow log probabilities over all sensors and all window
+    positions, yielding [B]; the official anomaly score is its negative, so
+    larger is more anomalous. Upstream labels a window positive if any point
+    in it is positive, and computes AUROC on window labels.
+  compute_device: >-
+    main.py and test.py choose CUDA if available, otherwise CPU. The active
+    MAF model follows model.to(device).
+target:
+  class: MTGFLOW extends EasyTSAD.Methods.BaseMethod
+  schema: >-
+    Implement train_valid_phase(tsTrain), test_phase(tsData), and
+    anomaly_score() returning a one-dimensional numpy array; the optional
+    all-in-one method accepts a dictionary but is not established upstream.
+    TSData exposes train, valid, test and corresponding labels; use numeric
+    arrays and leave labels and evaluator logic untouched.
+  supported_training: >-
+    Per-series training for naive UTS or mts MTS. Preserve all MTS channels
+    and their ordering; one model has a fixed K. No official pooled or transfer
+    training protocol was established.
+align:
+  arrays: >-
+    Convert train and test [T] to [T,1], and retain MTS [T,K]. Set n_sensor=K,
+    input_size=1. Create [B,K,W,1] from contiguous W-by-K windows; do not
+    flatten or treat channels as independent examples. Require consistent K
+    and channel order across train, validation and test.
+  normalization: >-
+    Fit per-channel StandardScaler on tsTrain.train only and reuse it for
+    validation and test; avoid TSData z_score_norm because it flattens MTS.
+    This train-only scope is an explicit adaptation: active official loaders
+    fit on the whole pre-split source series, including their test interval.
+    Do not silently apply normalization twice.
+  scoring: >-
+    Use model.eval() and no gradients; negate model.test for each window. Its
+    mean is already across sensors and window positions: do not separately
+    sum or average channels again. Return scores with larger meaning anomalous.
+  timestamps_and_length: >-
+    For test length T >= W, score every complete trailing window with stride 1:
+    for t=W-1,...,T-1 evaluate test[t-W+1:t+1] and assign its scalar to
+    position t. Set positions 0,...,W-2 to the first complete window score;
+    return a length-T vector. This prefix is a noncausal boundary fill and is
+    not an upstream score for those positions. If T<W, no complete window
+    exists: report an explicit error rather than fabricate a score. This
+    stride-1 endpoint alignment and prefix fill adapt the official window-level
+    output to timepoints; upstream instead uses starts arange(0,T-W,stride),
+    excludes the window ending at T, uses window-any labels, and does not
+    define timepoint or prefix scores. No labels are shifted or rewritten.
+  evaluator: Keep thresholding and metric computation in the existing evaluator.
+evidence:
+  paths:
+    - 'EasyTSAD/Methods/MTGFLOW/upstream/main.py:17-39, 53-77, 88-133'
+    - 'EasyTSAD/Methods/MTGFLOW/upstream/test.py:36-38, 61-78'
+    - 'EasyTSAD/Methods/MTGFLOW/upstream/models/MTGFLOW.py:89-126, 129-164'
+    - 'EasyTSAD/Methods/MTGFLOW/upstream/Dataset/smd_smap_msl.py:43-95, 158-175, 181-216'
+    - 'EasyTSAD/Methods/MTGFLOW/upstream/Dataset/psm.py:9-46, 119-157'
+    - 'EasyTSAD/Methods/MTGFLOW/upstream/Dataset/swat.py:9-43, 102-139'
+    - 'EasyTSAD/Methods/MTGFLOW/upstream/Dataset/wadi.py:200-235, 237-279'
+    - 'EasyTSAD/Methods/__init__.py:20-37, 60-71, 83-117'
+    - 'EasyTSAD/DataFactory/TSData.py:23-49, 52-59, 94-110, 130-140'
+    - 'EasyTSAD/Methods/MTGFLOW/paper/paper.md:153, 186-194 (paper PDF page 3)'
+  unresolved_differences:
+    - >-
+      Official main selects checkpoints by test-label AUROC every epoch; this
+      cannot be reproduced without using evaluator labels for model selection.
+      Use a label-free training/validation selection policy; exact checkpoint
+      behavior remains different.
+    - >-
+      The official normalization includes held-out test values; train-only
+      scaling avoids leakage but changes the reported protocol.
+    - >-
+      Official temporal continuity filtering depends on raw timestamp indices;
+      generic prepared TSData does not guarantee those indices. Endpoint
+      projection and initial score fill are adapter conventions, not official
+      timepoint scoring. UTS is supported by model dimensions but is not an
+      upstream benchmark configuration.

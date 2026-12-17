@@ -1,0 +1,130 @@
+source:
+  entry_point: EasyTSAD/Methods/CutAddPaste/upstream/cutAddPaste.py
+  execution: >-
+    CLI selects a dataset config and device, loads one series at a time, creates
+    base_Model(configs, device), data_generator(train_data, test_data,
+    train_labels, test_labels, seed, configs), Adam, and Trainer(model,
+    model_optimizer, train_dl, val_dl, test_dl, device, config, idx).
+    Trainer combines fitting, inference and evaluation; adapt its model_train
+    and model_evaluate routines separately to the EasyTSAD phases.
+  inputs: >-
+    Time-major numeric arrays (T,C), including (T,1) for UTS; labels are
+    timepoint binary values. subsequences produces (N,W,C), transposed to
+    batches (B,C,W). Set input_channels=C; network projects all channels jointly
+    to two logits per window, not independent per-channel scores.
+  preprocessing: >-
+    Fit per-channel zero-mean/unit-variance normalization on training data and
+    apply the same statistics to validation and test. SWaT/WADI use sklearn
+    StandardScaler; other datasets use Merlion MeanVarNormalize. Original
+    training windows retain window labels computed from the first time_step
+    points, and CutAddPaste augmented copies receive label 1. Train with
+    cross entropy and Adam using the official network and augmentation.
+  outputs: >-
+    model_evaluate(model, test_dl, config, device, epoch) returns labels, a
+    list of N window scores, and mean loss; each score is softmax(logits)[:,1],
+    higher means more anomalous. Trainer returns these raw scores plus its
+    own metrics and thresholded predictions.
+  compute_device: auto
+  compute_device_evidence: >-
+    EasyTSAD/Methods/CutAddPaste/upstream/cutAddPaste.py:34-43 accepts cpu or
+    cuda, default cuda, and :107-118 moves the model to that device;
+    EasyTSAD/Methods/CutAddPaste/upstream/models/CutAddPaste/trainer/trainer.py:119-125
+    and :142-155 move inputs to the chosen device.
+target:
+  method_class: CutAddPaste extends EasyTSAD.Methods.BaseMethod
+  contract: >-
+    train_valid_phase(tsTrain) trains and retains model and normalization;
+    test_phase(tsData) scores tsData.test in temporal order and stores scores;
+    anomaly_score() returns a one-dimensional numpy array. TSData provides
+    train, valid, test and their corresponding label arrays. Use training labels
+    when provided, without changing any labels. Keep thresholding and metrics in
+    the existing evaluator.
+  schemas: >-
+    Per-series training supports naive UTS and mts MTS. The official script
+    builds a fresh model per series; pooled all-in-one and transfer schemas
+    are not established by the official entry point.
+  references:
+    - EasyTSAD/Methods/__init__.py:20-37
+    - EasyTSAD/Methods/__init__.py:60-71
+    - EasyTSAD/Methods/__init__.py:83-117
+    - EasyTSAD/DataFactory/TSData.py:22-49
+    - EasyTSAD/DataFactory/TSData.py:51-97
+align:
+  arrays: >-
+    Convert one-dimensional values to (T,1); preserve (T,C) and channel order
+    for multivariate input. Fit normalization on tsTrain.train alone, then
+    transform tsTrain.valid and tsData.test with the fitted parameters. Avoid
+    TSData's flattening normalizers for MTS and avoid double normalization.
+    Derive input_channels from C and ensure the configured features_len matches
+    the convolution output for the selected window_size and kernel settings.
+  window_scoring: >-
+    For test length T, window W, stride S=time_step, with T>=W and 0<S<=W,
+    N=floor((T-W)/S)+1. Window i is test[i*S:i*S+W], i=0..N-1;
+    its joint-channel score q[i] is the anomaly-class softmax probability.
+    Do not shuffle test windows. No channel aggregation is needed: the network
+    has already combined channels in its convolution and projection.
+  temporal_mapping: >-
+    Map each q[i] to test positions i*S through (i+1)*S-1, matching the
+    official visualization's repetition by time_step and the window labels'
+    first-time_step convention. Thus positions 0 through S-1 receive q[0];
+    there is no initial omitted prefix, though q[0] uses future context through
+    W-1. For positions N*S through T-1, which the official visualization
+    leaves uncovered, repeat q[N-1] to supply a length-T score array. This
+    tail extension is an adapter convention, not an upstream prediction for
+    those positions. Require T>=W; shorter series have no full official window
+    and need an explicit unsupported-input error. This is offline alignment.
+  output: >-
+    Return float numpy array of length T, indexed exactly like tsData.test,
+    higher means more anomalous. Do not threshold, use test labels for model
+    selection, change labels, or compute metrics in the adapter.
+  validation_difference: >-
+    Official data_generator uses a stratified random test-window validation
+    split for non-UCR/IOps datasets and discards those windows from testing;
+    UCR/IOps branch passes test_y_window as stratify for a train split, which
+    can fail when lengths differ. Use available training/validation data for
+    selection, retain all ordered test windows, and document that this differs
+    from the official evaluation protocol. SWaT/WADI use validation-loss early
+    stopping, while UCR/IOps train for configured epochs.
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [UTS, MTS]
+  schemas: [naive, mts]
+  reason: >-
+    The official anomaly detector trains a window classifier per series and
+    includes both univariate configurations and multivariate SWaT/WADI input.
+    The CLI provides no pooled or cross-series training/transfer workflow.
+  compute_device: auto
+evidence:
+  source_paths:
+    - EasyTSAD/Methods/CutAddPaste/upstream/cutAddPaste.py:20-43
+    - EasyTSAD/Methods/CutAddPaste/upstream/cutAddPaste.py:62-118
+    - EasyTSAD/Methods/CutAddPaste/upstream/cutAddPaste.py:155-168
+    - EasyTSAD/Methods/CutAddPaste/upstream/dataloader/data_preprocessing.py:9-14
+    - EasyTSAD/Methods/CutAddPaste/upstream/dataloader/data_preprocessing.py:74-110
+    - EasyTSAD/Methods/CutAddPaste/upstream/dataloader/data_preprocessing.py:113-139
+    - EasyTSAD/Methods/CutAddPaste/upstream/utils/ad_utils.py:16-38
+    - EasyTSAD/Methods/CutAddPaste/upstream/dataloader/dataset.py:51-140
+    - EasyTSAD/Methods/CutAddPaste/upstream/dataloader/generate_negative.py:142-169
+    - EasyTSAD/Methods/CutAddPaste/upstream/models/CutAddPaste/network/model.py:5-63
+    - EasyTSAD/Methods/CutAddPaste/upstream/models/CutAddPaste/trainer/trainer.py:13-48
+    - EasyTSAD/Methods/CutAddPaste/upstream/models/CutAddPaste/trainer/trainer.py:112-170
+    - EasyTSAD/Methods/CutAddPaste/upstream/conf/cut_add_paste/SWaT_Configs.py:4-15
+    - EasyTSAD/Methods/CutAddPaste/upstream/conf/cut_add_paste/UCR_Configs.py:4-15
+  paper:
+    - 'EasyTSAD/Methods/CutAddPaste/paper/paper.md:177: paper section 3.1, univariate and multivariate sliding windows.'
+    - 'EasyTSAD/Methods/CutAddPaste/paper/paper.md:260-264: paper section 3.2, normalization, augmentation and encoder.'
+    - 'EasyTSAD/Methods/CutAddPaste/paper/paper.md:420-436: paper section 3.4, cross-entropy and anomaly probability.'
+  unresolved:
+    - >-
+      Original upstream evaluation is window-based; extending the last score to
+      the uncovered tail and returning timepoint scores are necessary interface
+      conventions and change evaluation granularity. Scores use future context.
+    - >-
+      Merlion MeanVarNormalize and sklearn StandardScaler may differ in numerical
+      details, particularly constant or missing channels; preserve the selected
+      official dataset path where possible and record any implementation difference.
+    - >-
+      Training labels are used by the official generator; availability and
+      suitability of validation labels depend on the selected dataset and plan.
+      The controller determines the evaluation plan.

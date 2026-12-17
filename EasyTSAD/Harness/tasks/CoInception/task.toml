@@ -1,0 +1,17 @@
+method = "CoInception"
+created_at = "2026-11-26T16:33:34+00:00"
+code_url = "https://github.com/anhduy0911/CoInception"
+env_hint = "tsad_coinception_1672c497"
+family = "深度学习"
+
+[paper]
+title = ""
+authors = []
+year = "None"
+venue = ""
+arxiv_id = ""
+url = ""
+pdf_url = ""
+abstract = ""
+code_urls = ["https://github.com/anhduy0911/CoInception"]
+source = "url"

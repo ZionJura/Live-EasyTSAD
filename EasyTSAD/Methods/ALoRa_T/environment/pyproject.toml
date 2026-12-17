@@ -17,6 +17,7 @@ dependencies = [
   "tqdm>=4.60",
   "statsmodels==0.13.5",
   "setuptools<82",
+  "pyyaml>=5.4",
 ]
 
 [tool.uv.sources.torch]
@@ -27,6 +28,7 @@ index = "pytorch-cu113"
 
 [tool.uv.sources.torchaudio]
 index = "pytorch-cu113"
+
 [[tool.uv.index]]
 name = "pytorch-cu113"
 url = "https://download.pytorch.org/whl/cu113"

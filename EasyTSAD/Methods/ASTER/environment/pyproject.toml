@@ -1,0 +1,19 @@
+[project]
+name = "easytsad-aster"
+version = "0.1.0"
+requires-python = ">=3.10,<3.11"
+dependencies = [
+  "torch==2.4.1",
+  "transformers==4.44.2",
+  "peft==0.12.0",
+  "einops>=0.7,<0.9",
+  "reformer-pytorch==1.4.4",
+  "numpy>=1.23.5,<2",
+  "pandas>=1.5,<3",
+  "scipy>=1.10,<2",
+  "scikit-learn>=1.2,<2",
+  "matplotlib>=3.6.2,<4",
+  "statsmodels>=0.14,<1",
+  "tqdm>=4.64",
+  "toml>=0.10.2",
+]

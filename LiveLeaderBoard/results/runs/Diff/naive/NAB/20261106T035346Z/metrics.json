@@ -1,0 +1,297 @@
+{
+  "summary": {
+    "point_f1": {
+      "f1": 0.9979130042392471,
+      "precision": 0.9958532688552054,
+      "recall": 1.0
+    },
+    "event_f1": {
+      "f1": 0.8954036159918507,
+      "precision": 0.8353174603174602,
+      "recall": 0.9999999999999998
+    },
+    "event_f1_squeeze": {
+      "f1": 0.7555555555555544,
+      "precision": 0.7324999999999994,
+      "recall": 0.9499999999999991
+    },
+    "auprc": {
+      "value": 0.10391482938840144
+    },
+    "auroc": {
+      "value": 0.5661563519273026
+    }
+  },
+  "n_curves_scored": 10,
+  "n_curves_evaluated": 10,
+  "skipped_all_normal": [],
+  "protocols": {
+    "point_f1": "best f1 under pa",
+    "event_f1": "event-based f1 under pa with mode log",
+    "event_f1_squeeze": "event-based f1 under pa with mode squeeze",
+    "auprc": "point-based auprc",
+    "auroc": "point-based auroc"
+  },
+  "per_curve": {
+    "Twitter_volume_AAPL": {
+      "point_f1": {
+        "f1": 0.9987452948557083,
+        "precision": 0.9974937343358395,
+        "recall": 1.0,
+        "threshold": 5454.0
+      },
+      "event_f1": {
+        "f1": 0.9090909090909084,
+        "precision": 0.8333333333333333,
+        "recall": 0.9999999999999998,
+        "threshold": 5454.0
+      },
+      "event_f1_squeeze": {
+        "f1": 0.6666666666666657,
+        "precision": 0.4999999999999998,
+        "recall": 0.9999999999999989,
+        "threshold": 5454.0
+      },
+      "auprc": {
+        "value": 0.10670076450718394
+      },
+      "auroc": {
+        "value": 0.6273338425212251
+      }
+    },
+    "Twitter_volume_AMZN": {
+      "point_f1": {
+        "f1": 0.9949748743718587,
+        "precision": 0.99,
+        "recall": 1.0,
+        "threshold": 201.0
+      },
+      "event_f1": {
+        "f1": 0.7142857142857137,
+        "precision": 0.5555555555555556,
+        "recall": 0.9999999999999998,
+        "threshold": 201.0
+      },
+      "event_f1_squeeze": {
+        "f1": 0.3333333333333329,
+        "precision": 0.19999999999999996,
+        "recall": 0.9999999999999996,
+        "threshold": 201.0
+      },
+      "auprc": {
+        "value": 0.1255545851506897
+      },
+      "auroc": {
+        "value": 0.5387041739687726
+      }
+    },
+    "Twitter_volume_CRM": {
+      "point_f1": {
+        "f1": 0.990070921985815,
+        "precision": 0.9803370786516854,
+        "recall": 1.0,
+        "threshold": 23.0
+      },
+      "event_f1": {
+        "f1": 0.5882352941176464,
+        "precision": 0.41666666666666663,
+        "recall": 0.9999999999999998,
+        "threshold": 23.0
+      },
+      "event_f1_squeeze": {
+        "f1": 0.22222222222222193,
+        "precision": 0.12499999999999997,
+        "recall": 0.9999999999999989,
+        "threshold": 23.0
+      },
+      "auprc": {
+        "value": 0.10876196361165999
+      },
+      "auroc": {
+        "value": 0.6746626019845479
+      }
+    },
+    "Twitter_volume_CVS": {
+      "point_f1": {
+        "f1": 0.9969088098918079,
+        "precision": 0.9938366718027735,
+        "recall": 1.0,
+        "threshold": 8.0
+      },
+      "event_f1": {
+        "f1": 0.8333333333333327,
+        "precision": 0.7142857142857142,
+        "recall": 0.9999999999999998,
+        "threshold": 8.0
+      },
+      "event_f1_squeeze": {
+        "f1": 0.6666666666666657,
+        "precision": 0.9999999999999989,
+        "recall": 0.4999999999999998,
+        "threshold": 41.0
+      },
+      "auprc": {
+        "value": 0.09875811434013232
+      },
+      "auroc": {
+        "value": 0.5189974642795552
+      }
+    },
+    "Twitter_volume_FB": {
+      "point_f1": {
+        "f1": 0.9999999999999996,
+        "precision": 1.0,
+        "recall": 1.0,
+        "threshold": 1001.0
+      },
+      "event_f1": {
+        "f1": 0.9999999999999993,
+        "precision": 0.9999999999999999,
+        "recall": 0.9999999999999999,
+        "threshold": 1001.0
+      },
+      "event_f1_squeeze": {
+        "f1": 0.9999999999999983,
+        "precision": 0.9999999999999989,
+        "recall": 0.9999999999999989,
+        "threshold": 1001.0
+      },
+      "auprc": {
+        "value": 0.09770644178981729
+      },
+      "auroc": {
+        "value": 0.4725638844586213
+      }
+    },
+    "Twitter_volume_GOOG": {
+      "point_f1": {
+        "f1": 0.9999999999999996,
+        "precision": 1.0,
+        "recall": 1.0,
+        "threshold": 291.0
+      },
+      "event_f1": {
+        "f1": 0.9999999999999993,
+        "precision": 0.9999999999999998,
+        "recall": 0.9999999999999998,
+        "threshold": 291.0
+      },
+      "event_f1_squeeze": {
+        "f1": 0.9999999999999983,
+        "precision": 0.9999999999999989,
+        "recall": 0.9999999999999989,
+        "threshold": 291.0
+      },
+      "auprc": {
+        "value": 0.11685100333315562
+      },
+      "auroc": {
+        "value": 0.6654517436310892
+      }
+    },
+    "Twitter_volume_IBM": {
+      "point_f1": {
+        "f1": 0.9999999999999996,
+        "precision": 1.0,
+        "recall": 1.0,
+        "threshold": 123.0
+      },
+      "event_f1": {
+        "f1": 0.9999999999999993,
+        "precision": 0.9999999999999999,
+        "recall": 0.9999999999999999,
+        "threshold": 123.0
+      },
+      "event_f1_squeeze": {
+        "f1": 0.9999999999999983,
+        "precision": 0.9999999999999989,
+        "recall": 0.9999999999999989,
+        "threshold": 123.0
+      },
+      "auprc": {
+        "value": 0.13549123660673884
+      },
+      "auroc": {
+        "value": 0.5932488094225848
+      }
+    },
+    "Twitter_volume_KO": {
+      "point_f1": {
+        "f1": 0.9999999999999996,
+        "precision": 1.0,
+        "recall": 1.0,
+        "threshold": 693.0
+      },
+      "event_f1": {
+        "f1": 0.9999999999999993,
+        "precision": 0.9999999999999998,
+        "recall": 0.9999999999999998,
+        "threshold": 693.0
+      },
+      "event_f1_squeeze": {
+        "f1": 0.9999999999999991,
+        "precision": 0.9999999999999996,
+        "recall": 0.9999999999999996,
+        "threshold": 693.0
+      },
+      "auprc": {
+        "value": 0.128348117824368
+      },
+      "auroc": {
+        "value": 0.4722500535864445
+      }
+    },
+    "Twitter_volume_PFE": {
+      "point_f1": {
+        "f1": 0.9999999999999996,
+        "precision": 1.0,
+        "recall": 1.0,
+        "threshold": 22.0
+      },
+      "event_f1": {
+        "f1": 0.9999999999999993,
+        "precision": 0.9999999999999998,
+        "recall": 0.9999999999999998,
+        "threshold": 22.0
+      },
+      "event_f1_squeeze": {
+        "f1": 0.9999999999999983,
+        "precision": 0.9999999999999989,
+        "recall": 0.9999999999999989,
+        "threshold": 22.0
+      },
+      "auprc": {
+        "value": 0.0661085152037433
+      },
+      "auroc": {
+        "value": 0.5649546364140448
+      }
+    },
+    "Twitter_volume_UPS": {
+      "point_f1": {
+        "f1": 0.9984301412872836,
+        "precision": 0.9968652037617555,
+        "recall": 1.0,
+        "threshold": 180.0
+      },
+      "event_f1": {
+        "f1": 0.9090909090909084,
+        "precision": 0.8333333333333333,
+        "recall": 0.9999999999999998,
+        "threshold": 180.0
+      },
+      "event_f1_squeeze": {
+        "f1": 0.6666666666666657,
+        "precision": 0.4999999999999998,
+        "recall": 0.9999999999999989,
+        "threshold": 180.0
+      },
+      "auprc": {
+        "value": 0.054867551516525545
+      },
+      "auroc": {
+        "value": 0.5333963090061407
+      }
+    }
+  }
+}

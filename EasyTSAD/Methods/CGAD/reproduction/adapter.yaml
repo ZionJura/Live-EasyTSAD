@@ -1,0 +1,58 @@
+source:
+  entrypoint: EasyTSAD/Methods/CGAD/upstream/main.py:start(args)
+  callables:
+    - 'prepare_data(dataset, subset, batch_size, seq_in_len) -> train, validation and test loaders, edge_index, edge_weight, num_nodes, labels'
+    - 'build_causal_graph(dataset, subset) -> saved edge_index and edge_weight from training array'
+    - 'gtnet(device, num_nodes, edge_index, edge_weight, seq_in_len, gcn_true)'
+    - 'train(model, device, train_dataloader), evaluate(model, device, eval_dataloader), test(model, device, test_dataloader) -> mean loss and, for test, [predictions, observations]'
+    - 'get_error([prediction, observation]) -> standardized per-channel squared forecast errors; detect_anomaly(test_result, val_result, labels, window, metrics) computes and evaluates scores but does not return them'
+  inputs: 'Numeric time-major arrays [T,C], transposed to [C,T]. For target t, X is [C,W] from t-W through t-1 and Y is [C] at t; batches enter the network as [B,1,C,W], yielding [B,1,C,1].'
+  graph: 'Compute directed transfer entropy from training data only, sampled in up to 15 segments of at most 2000 timestamps; k=3, embedding=1, discard relations <=0.1, normalize retained edge weights. No edges means gcn_true=False and the residual convolution branch is used.'
+  train_validation: 'Upstream makes all training windows, drops their first window when window count modulo batch size equals 1, and chronologically splits windows 80/20. The model minimizing validation loss after epoch 1 is saved. No labels are required for training. Test MSE is printed every five epochs but is not used for checkpoint selection.'
+  preprocessing: 'Dataset preprocessing varies: SMD and SWAT save raw numeric arrays; SMAP/MSL min-max scale each channel on concatenated train and test; WADI separately scales train and test. These scopes are not uniform. Preserve the supplied dataset values or use per-channel training-only normalization consistently; do not silently apply TSData flattening normalization to MTS.'
+  scoring: 'For each channel and split separately, square prediction errors, minmax_scale over that split, subtract their median and divide by MAD + 1e-5; take maximum over channels; min-max normalize that split across time with denominator range + 1e-8. Larger means more anomalous. This is transductive score normalization using unlabeled test errors; upstream separately fits validation and test score normalization.'
+  device: 'main defaults to cuda:0 but accepts a device argument; model and tensors are moved to that device. The enabled causal graph calculation explicitly uses CPU transfer entropy; the neural model can run on CPU or CUDA subject to installed PyTorch/PyG dependencies.'
+target:
+  method_class: 'Implement CGAD as an EasyTSAD BaseMethod subclass.'
+  calls: 'train_valid_phase(tsTrain) fits graph, forecaster and validation checkpoint; test_phase(tsData) computes and stores scores; anomaly_score() returns a one-dimensional numpy array. TSData supplies train, valid and test arrays and corresponding labels.'
+  schema: 'Per-series naive training for UTS and per-series mts training for MTS; no upstream pooled multi-series or zero-shot training entrypoint established.'
+  validation: 'Use a chronological held-out part of the training split, as upstream does. If TSData.valid is a distinct training-derived holdout, use it; if it aliases train, split train chronologically. Graph and input scaler fit on the training portion only. No test labels enter graph construction, training, validation, normalization or scoring.'
+align:
+  arrays: 'Convert UTS [T] to [T,1], retain MTS [T,C] and infer C from train.shape[1]. Ensure validation and test have the same C and ordering. Keep all channels in each window and graph; use one graph node per channel. Transpose each window to [C,W], add the batch and model input dimensions, and reshape model output explicitly to [B,C], including C=1 or B=1.'
+  windows: 'With W=seq_in_len, upstream test forecasts begin at index W and end at T-1. It additionally removes index W if (T-W) modulo batch_size == 1, leaving W+1 initial positions without forecasts. Labels upstream are sliced to the corresponding trailing forecast count. Use ordered windows and retain every forecast, including singleton batches, by fixing tensor shape handling without changing the network; then index t>=W maps to the prediction from test[t-W:t] compared with test[t].'
+  boundary_policy: 'Return length T. For 0 <= t < min(W,T), fill with the first computed finite test anomaly score at index W; this is an explicit adapter boundary convention, not an upstream prediction. If T<=W there is no complete forecast and the adapter must fail clearly rather than invent scores. No final positions are omitted. Check finite inputs, model outputs and scores; report invalid data instead of silently manufacturing finite values.'
+  aggregation: 'At each scored timestamp compute upstream get_error independently per channel across the complete scored test sequence, take channel maximum, and apply upstream split-wise min-max. No overlap averaging: each target has exactly one forecast. Fill the prefix only after computing the upstream scores so padding does not change their normalization.'
+  scope: 'Upstream input normalization varies by dataset and can include test data; training-only per-channel input normalization is an explicit reproducibility difference if used. Upstream score normalization itself fits statistics separately to unlabeled test predictions and must be retained to preserve the algorithm. Do not use test labels. Leave thresholding, label handling and metrics to the existing evaluator.'
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [UTS, MTS]
+  schemas: [naive, mts]
+  mts_input_layout: time_channels
+  required_modalities: [numeric]
+  compute_device: auto
+  reason: 'The upstream forecaster handles an arbitrary number of nodes and uses an empty graph fallback, allowing a one-node UTS degeneration and joint MTS input. Singleton dimensions require explicit reshaping in the adapter. Multi-series pooled and transfer schemas are not established by the official entrypoint.'
+evaluation:
+  mts_hparams: {}
+evidence:
+  repository:
+    - 'EasyTSAD/Methods/CGAD/upstream/main.py:36 - training loop, checkpoint selection, and diagnostic test loss.'
+    - 'EasyTSAD/Methods/CGAD/upstream/main.py:79 - data preparation, graph-dependent model construction and inference.'
+    - 'EasyTSAD/Methods/CGAD/upstream/main.py:163 - device and sequence length arguments.'
+    - 'EasyTSAD/Methods/CGAD/upstream/src/utils.py:14 - sliding windows, singleton-batch window removal, chronological split and label trimming.'
+    - 'EasyTSAD/Methods/CGAD/upstream/src/process_adj.py:23 - transfer entropy graph on training data, CPU computation and edge thresholding.'
+    - 'EasyTSAD/Methods/CGAD/upstream/src/mtgnn.py:21 - node-dependent architecture, device placement and graph-free branch.'
+    - 'EasyTSAD/Methods/CGAD/upstream/src/trainer.py:7 - batch inference, squeezing, MSE and returned predictions.'
+    - 'EasyTSAD/Methods/CGAD/upstream/src/detect_anomaly.py:16 - score min-max and MAD; lines 44-74 aggregate channels; lines 204-214 compute channel errors.'
+    - 'EasyTSAD/Methods/CGAD/upstream/preprocess_data.py:82 - dataset-specific input preprocessing; lines 149-167 use combined SMAP/MSL train and test.'
+    - 'EasyTSAD/Methods/__init__.py:20 - BaseMethod adapter contract.'
+    - 'EasyTSAD/DataFactory/TSData.py:23 - data attributes; lines 94-106 validation split; lines 112-140 flattening normalizers.'
+  paper:
+    - 'EasyTSAD/Methods/CGAD/paper/paper.md:3 - page 1: multivariate causal graph and MAD scoring.'
+    - 'EasyTSAD/Methods/CGAD/paper/paper.md:39 - page 3: forecast deviation and graph generation.'
+    - 'EasyTSAD/Methods/CGAD/paper/paper.md:64 - page 4: next timestamp forecasting.'
+  unresolved:
+    - 'The original code has no full-length boundary convention; prefix replication and retaining the dropped singleton forecast are adapter decisions.'
+    - 'One-node mode uses the official graph-free network branch, but upstream experiments and paper target multivariate datasets; no UTS experiment is established.'
+    - 'No per-dataset MTS overrides were established in this interface investigation; evaluation.mts_hparams remains empty pending controller selection.'
+    - 'The training-only input normalization option differs from dataset-specific upstream preprocessing, especially SMAP/MSL; reproduce exact datasets only when that scope is explicitly selected.'

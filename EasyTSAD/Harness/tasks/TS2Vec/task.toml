@@ -1,0 +1,17 @@
+method = "TS2Vec"
+created_at = "2026-11-25T03:49:21+00:00"
+code_url = "https://github.com/yuezhihan/TS2Vec"
+env_hint = "tsad_ts2vec_beab04cd"
+family = "深度学习"
+
+[paper]
+title = ""
+authors = []
+year = "None"
+venue = ""
+arxiv_id = ""
+url = "https://doi.org/10.1609/aaai.v36i8.20881"
+pdf_url = ""
+abstract = ""
+code_urls = []
+source = "url"

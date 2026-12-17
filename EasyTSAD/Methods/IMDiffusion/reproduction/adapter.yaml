@@ -1,0 +1,54 @@
+source:
+  task: Unsupervised multivariate time-series anomaly detection using diffusion-based imputation and intermediate denoising signals.
+  entrypoints:
+    train: 'EasyTSAD/Methods/IMDiffusion/upstream/exe_machine.py:12-23,72-139: constructs CSDI_Physio(config, device, target_dim, ratio), calls get_dataloader(train_path, test_path, label_path, batch_size, split) and utils.train(model, config["train"], train_loader, valid_loader=..., foldername=..., test_loader1=..., test_loader2=...).'
+    test: 'EasyTSAD/Methods/IMDiffusion/upstream/evaluate_machine_window_middle.py:85-92,100-116,133-136: loads checkpoint and calls window_trick_evaluate_middle(model, loader0, loader1, nsample=1, scaler=1, split=4).'
+    score: 'EasyTSAD/Methods/IMDiffusion/upstream/ensemble_proper.py:78-123,160-178,182-250: flatten reconstructed intermediate outputs, compute per-step per-time channel residuals and threshold/vote; the latter uses labels to select a best vote threshold.'
+  inputs_and_shapes: 'Train and test pickle arrays are [time, channels]; channel count sets target_dim. Batches have observed_data, observed_mask, gt_mask [B,100,K], timepoints [B,100], strategy_type [B]. CSDI_Physio.process_data transposes to [B,K,100]; get_middle_evaluate(batch, n_samples) returns samples [B,n_samples,K,100], targets and masks [B,K,100], timepoints, and intermediate samples [B,steps,K,100].'
+  preprocessing: 'Loader converts to float tensor and multiplies train and test values by 20. It concatenates the other split temporarily then slices back, so no fitted scaler or cross-split values enter the model. No normalization fit is present in this loader; upstream dataset files may already be preprocessed, which is unspecified. Training windows start at range(0,Ntrain-100), followed by random 95/5 window split; masks alternate blocks across all channels, with training split=10 and inference split=4.'
+  output: 'Inference saves a 25-point head and 50-point middle from each window, including intermediate denoising reconstructions [windows, steps, 50, K]. Downstream residuals are [covered time] per diffusion step, larger means more anomalous. Default channel residual is sum absolute error; PSM/SMD/GCP use maximum absolute error.'
+  compute_device: auto
+  device_evidence: 'EasyTSAD/Methods/IMDiffusion/upstream/exe_machine.py:14,129 and EasyTSAD/Methods/IMDiffusion/upstream/evaluate_machine_window_middle.py:14,113-116 expose a device argument defaulting to CUDA; EasyTSAD/Methods/IMDiffusion/upstream/main_model.py:9-11,49-55,440-445 uses that device, and EasyTSAD/Methods/IMDiffusion/upstream/diff_models.py:7-11 uses standard PyTorch operations. CPU is selectable; no CUDA requirement established.'
+target:
+  method_class: 'Implement IMDiffusion as an EasyTSAD BaseMethod subclass, registered by class definition.'
+  calls: 'train_valid_phase(tsTrain) fits one series, test_phase(tsData) calculates and stores scores, anomaly_score() returns a one-dimensional numpy array. BaseMethod also exposes train_valid_phase_all_in_one(dict), but official scripts train separate models per series and do not establish pooled or transfer support.'
+  data: 'TSData or MTSData provides train, valid, test arrays and labels. Preserve feature order; MTS arrays are [T,K], UTS arrays may be [T] and need a singleton channel dimension. Do not use test labels for fitting, scoring, or threshold selection.'
+  schemas: 'naive for individual univariate series and mts for an individual multivariate series. Pooled and zero-shot schemas are not evidenced by official execution.'
+  evaluation: 'Return continuous timepoint anomaly scores; leave thresholding, label alignment and metrics to the existing evaluator.'
+align:
+  training: 'Map train to [Ttrain,K] float values, preserving all K channels; set target_dim=K and use official 100-point windows and random 95/5 split of training windows for checkpoint selection. The official split can leak overlapping samples between train and validation; tsData.valid is not the official validation source. Labels are unnecessary in the array-backed test loader; upstream requires a label file but does not use it in model input.'
+  preprocessing: 'Apply exactly the official factor 20 to both splits; no scaler is fitted by this source. Do not flatten channels or independently normalize test. Any preprocessing of original released pickle data is unknown, and framework-side preprocessing would be an additional difference.'
+  masking_and_windows: 'For inference use length 100, stride 50, starts s=0,50,... with s < Ttest-100, as the source hard-codes range(0,Ttest-100,50), excluding a window exactly ending at Ttest. Use two complementary length-25 alternating grating masks across every channel, merge masked imputed positions, and retain the first window head [0,25) followed by each window middle [s+25,s+75). Timepoints are relative 0..99 within each window, not absolute timestamps. This is noncausal and uses future observations inside each window.'
+  positions: 'For Ttest>100 let n=ceil((Ttest-100)/50). For t in [0,25), use first-window local t; for 25<=t<25+50*n use window j=floor((t-25)/50), local t-50*j. Thus the native output covers exactly indices 0..(24+50*n), length 25+50*n; there are no omitted initial positions. Indices 25+50*n..Ttest-1, between 26 and 75 points, are omitted by upstream. For a full-length EasyTSAD vector, fill this trailing suffix by repeating the last computed score and explicitly treat it as an adapter boundary convention, not an official prediction. For Ttest<=100 there is no upstream window or score; report the unsupported short input instead of inventing scores. Keep labels intact.'
+  channel_and_steps: 'For each covered timestamp, compute absolute reconstruction errors against its scaled observed channels for the selected intermediate denoising steps; reduce channels by the upstream dataset-specific sum or max rule. The official ensemble converts each step residual to a test-distribution-dependent binary top-k vote and selects the vote threshold using labels, so it does not define a unique label-free continuous scalar combining steps. For an implementable continuous interface, use the final denoising-step residual as the score, documenting this departure from the published multi-step ensemble; confirm exact intermediate-step order in main_model.py before choosing the index. Preserve any configured official dataset-specific residual reduction.'
+  output: 'Return float numpy array [Ttest], same temporal order as test, larger score means stronger anomaly. The tail-repeat convention introduces estimated rather than independently reconstructed values for unscored positions.'
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [UTS, MTS]
+  schemas: [naive, mts]
+  reason: 'The architecture accepts arbitrary target_dim and learns joint features; K=1 is conceptually valid with a singleton channel. Official entrypoints train one model per series, with no established pooled or transfer training. Upstream squeeze operations can collapse batch or channel axes for K=1 or a singleton batch; an adapter must preserve dimensions without changing computations.'
+  compute_device: auto
+runtime_adjustment:
+  attention: PyTorch math SDPA for training, validation and inference.
+  evidence: 'On EasyTSAD NAB Twitter_volume_AMZN, the default CUDA attention produced non-finite gradients at epoch 1 batch 79. The math backend passed the same input and produced 7,916 finite scores in the diagnostic run.'
+  failure_handling: Stop on non-finite loss or gradients. Restore an earlier trained validation checkpoint when available. If training has not produced one, fail the curve.
+evidence:
+  source_paths:
+    - 'EasyTSAD/Methods/IMDiffusion/upstream/README.md:3,14-38'
+    - 'EasyTSAD/Methods/IMDiffusion/upstream/dataset.py:16-33,37-83,85-113,120-178,200-224'
+    - 'EasyTSAD/Methods/IMDiffusion/upstream/exe_machine.py:14,58-62,72-139'
+    - 'EasyTSAD/Methods/IMDiffusion/upstream/evaluate_machine_window_middle.py:14,85-92,100-116,133-136'
+    - 'EasyTSAD/Methods/IMDiffusion/upstream/main_model.py:9-33,336-385,436-445'
+    - 'EasyTSAD/Methods/IMDiffusion/upstream/utils.py:8-18,31-73,494-586,613-640'
+    - 'EasyTSAD/Methods/IMDiffusion/upstream/ensemble_proper.py:78-123,141-150,160-178,182-250,259-281'
+    - 'EasyTSAD/Methods/__init__.py:14-17,20-37,60-71,83-117'
+    - 'EasyTSAD/DataFactory/TSData.py:22-49,69-97'
+    - 'EasyTSAD/DataFactory/MTSData.py:18-45,65-83'
+  paper: 'EasyTSAD/Methods/IMDiffusion/paper/paper.md:459-461, page 5: complementary grating masks; pages 6-7 describe inference and intermediate diffusion signals.'
+  unresolved:
+    - 'The official thresholded multi-step ensemble has no specified equivalent continuous label-free scalar; final-step residual is a concrete adapter convention and does not reproduce that ensemble. Intermediate ordering must be checked during implementation.'
+    - 'Preprocessing before creation of official pickles is unspecified; source scaling is known.'
+    - 'The stock script relies on dataset-specific hard-coded feature counts and contains args.datset typo in exe_machine.py:118; infer K from input instead. Standard squeeze can break K=1 and final batch size 1.'
+    - 'Native inference excludes a tail and requires more than 100 test points. Tail repetition is an explicit adapter choice and changes boundary behavior.'
+    - 'The source training loop uses up to 500 epochs with early stopping regardless of configured epochs, though scheduler milestones use configured epochs (utils.py:20-23,31-33,59-73).'

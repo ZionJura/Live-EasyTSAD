@@ -1,0 +1,116 @@
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [UTS, MTS]
+  schemas: [naive, mts]
+  mts_input_layout: time_channels
+  compute_device: cuda
+  required_modalities: [numeric]
+  reason: >-
+    Official VQRAE reconstructs numerical single- or multi-feature time series jointly
+    and produces pointwise reconstruction-error anomaly scores. Its QRNN forces
+    tensors to cuda:0, so the actual entrypoint requires CUDA despite the separate
+    CPU implementation of ForgetMult. The official runner trains one series at a
+    time; pooled and transfer schemas are not established by the source.
+source:
+  entrypoint: 'EasyTSAD/Methods/Bi_VQRAE/upstream/(bi)-vqrnn_ae.py:972 (RunModel(file_name, config)); command line at :1185'
+  model: 'VQRAE(file_name, config) at EasyTSAD/Methods/Bi_VQRAE/upstream/(bi)-vqrnn_ae.py:230; forward(self, x, y, hidden=None) at :493; fit(self, train_input, train_label, test_input, test_label, abnormal_data, abnormal_label, original_x_dim) at :621'
+  input: >-
+    Numeric arrays are [time, channels]; UTS has one channel. Rolling windows are
+    [number_of_windows, window_length, channels], batches are permuted to
+    [window_length, batch, channels] for forward, and decoder means are
+    [batch, window_length, channels]. config.x_dim is inferred from the final
+    channel dimension. The autoencoder uses the input itself as its target.
+  preprocessing: >-
+    Default preprocessing uses stride-one complete overlapping windows. Several
+    MTS readers fit per-feature MinMaxScaler on train and transform train/test;
+    S5 instead fits on the available abnormal series. Final default score code
+    independently fits StandardScaler to test decoder means and test inputs.
+    The per-epoch diagnostic uses a different scaling and inspects test labels.
+  output: >-
+    RunModel extracts decoder means at the final position of each complete
+    overlapping window, independently standardizes reconstructed and observed
+    test values per channel, then sums squared residuals across channels. Higher
+    error means more anomalous. The default output covers N-W+1 timestamps,
+    starting at test index W-1. Thresholding and metrics occur after this score.
+  execution: >-
+    The CLI defaults use_bidirection=false; enable use_bidirection=true to implement
+    the assigned Bi-VQRAE. The selected free device may differ from cuda:0, but
+    QRNNLayer hard-codes cuda:0. ForgetMult offers a CPU branch, yet that branch
+    does not make the execution entrypoint CPU-capable.
+target:
+  method_class: 'Implement Bi_VQRAE as an EasyTSAD BaseMethod subclass.'
+  calls: >-
+    train_valid_phase(tsTrain: TSData) fits on tsTrain.train and validates on
+    tsTrain.valid; test_phase(tsData: TSData) scores tsData.test; anomaly_score()
+    returns the stored one-dimensional numpy array. BaseMethod has an optional
+    dictionary-based train_valid_phase_all_in_one, which upstream does not provide.
+  data: >-
+    TSData exposes train, valid, test and corresponding labels. Its builder obtains
+    validation from the training series; valid can alias train when no validation
+    proportion is configured. Never use test labels for model fitting, validation,
+    scaler fitting, or scoring. Preserve labels and leave thresholds and metrics to
+    the existing evaluator.
+align:
+  input_and_training: >-
+    Convert each split to float32 [T,C], adding a singleton channel for a 1-D
+    UTS. Infer C from train, require the same C in validation and test, and keep
+    all MTS channels together in each window and in a single model. Fit one
+    per-channel MinMaxScaler on training values only; transform train, validation,
+    and test with that scaler. Avoid TSData.min_max_norm for MTS because it flattens
+    the channels. Train with stride-one length-W windows and self-reconstruction;
+    evaluate validation loss on validation windows without gradients. Validation is
+    drawn from the training split, not from test. Keep the official robust loss,
+    architecture and training hyperparameters; do not run the upstream fit's
+    test-label-based diagnostic during training.
+  score_and_positions: >-
+    For N >= W, construct windows X[i:i+W] for i=0..N-W. Obtain decoder means
+    D[i,j,c]. For timestamps t >= W-1 use D[t-W+1,W-1,c], matching the official
+    last-point rule. For t < W-1 use D[0,t,c] from the first complete test window.
+    This first-window boundary extension is an adapter policy: upstream omits
+    these early positions. For 0 < N < W, right-pad the test sequence by repeating
+    its last observation to W, run one window, and use D[0,t,c] for each real
+    timestamp t; discard padded timestamps. For empty test return an empty array.
+    The boundary is offline and uses future context; the bidirectional model also
+    uses future context within each window. For training or validation shorter
+    than W, right-pad by the last observation for one complete window and exclude
+    padded entries from validation reporting where feasible; this is an adapter
+    boundary policy, not an upstream windowing behavior.
+  scaling_and_aggregation: >-
+    For ordinary complete-window positions, reproduce the official final scoring
+    rule: independently fit per-channel StandardScaler on the observed test
+    endpoints and on their corresponding decoder means, transform each, then sum
+    squared differences across all C channels. Apply those same two fitted scalers
+    to early-position observations and reconstructions, including the padded-short
+    case using its real positions for fitting. This score-stage test-value scaling
+    is transductive and follows the official final scoring rule; it uses no labels.
+    Guard constant scales as StandardScaler does and check finite inputs and outputs;
+    fail explicitly on nonfinite data or predictions rather than fabricate scores.
+    Return N finite scores in test timestamp order for finite inputs and predictions.
+  alternative_modes: >-
+    The upstream non-last-point path averages reconstructions along overlapping
+    diagonals and reverses the result; it has different normalization. The
+    nonoverlap helper drops the final block even if complete and is unsuitable for
+    full test coverage without additional boundary handling. Neither is the chosen
+    default mapping.
+  normalization_difference: >-
+    Training-only input min-max fitting generalizes upstream MTS readers to prepared
+    splits; it differs from UTS readers that fit on the entire abnormal series.
+    Standardizing score components on test values is retained specifically because
+    it is part of upstream's final default score, not supervised model fitting.
+evaluation:
+  mts_hparams: {}
+evidence:
+  paths:
+    - 'EasyTSAD/Methods/Bi_VQRAE/upstream/README.md:3 — paper title and unsupervised robust anomaly detection; no paper PDF is present locally, so paper pages are unavailable.'
+    - 'EasyTSAD/Methods/Bi_VQRAE/upstream/(bi)-vqrnn_ae.py:183 — QRNN hard-codes cuda:0; :296 and :493 — bidirectional model; :621, :635, :785, :925 — fit, loaders, self-reconstruction and inference.'
+    - 'EasyTSAD/Methods/Bi_VQRAE/upstream/(bi)-vqrnn_ae.py:1001 — windows, inferred x_dim and fit inputs; :1035 — final score normalization and last point; :1076 — channel sum of squared residuals; :1195 and :1213 — window and bidirection defaults.'
+    - 'EasyTSAD/Methods/Bi_VQRAE/upstream/utils/data_provider.py:15 — rolling and cutting windows; :43 — diagonal unroll; :243 — loader; :299 — UTS scaling; :506, :541, :560 — training-fitted MTS scaling.'
+    - 'EasyTSAD/Methods/Bi_VQRAE/upstream/units/forget_mult.py:72 — CPU implementation; :178 — device selection within ForgetMult; EasyTSAD/Methods/Bi_VQRAE/upstream/utils/device.py:6 — CLI device selection.'
+    - 'EasyTSAD/Methods/__init__.py:20 — BaseMethod; :83, :96, :106 — method signatures; EasyTSAD/DataFactory/TSData.py:23 and :94 — splits and validation; :112 — flattening min-max normalization.'
+  unresolved:
+    - 'No paper PDF is available to verify page-level claims or dataset-specific published MTS hyperparameters; evaluation.mts_hparams is intentionally empty.'
+    - 'The upstream script has no validation split and its periodic test-label diagnostics must be removed from the adapter; validation loss is an integration choice.'
+    - 'The first-window and short-series padding policies extend official output coverage and require implementation verification, especially when training uses a loss that cannot mask padded elements.'
+    - 'Final test-score StandardScaler uses test feature statistics by design; using training statistics instead would change official scores. Stochastic latent sampling may make repeated scores differ.'
+    - 'The official CLI defaults to unidirectional mode even though this assignment is Bi-VQRAE; ensure the bidirectional flag is enabled. Device selection and hard-coded cuda:0 must agree.'

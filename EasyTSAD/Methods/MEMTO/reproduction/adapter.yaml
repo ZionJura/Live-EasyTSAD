@@ -1,0 +1,47 @@
+source:
+  entrypoint: "EasyTSAD/Methods/MEMTO/upstream/main.py:19 main(config) dispatches Solver(vars(config)).train(training_type='first_train'), get_memory_initial_embedding(training_type='second_train'), or test(). The command sequence is in EasyTSAD/Methods/MEMTO/upstream/test.sh:1."
+  callable_and_training: "Solver(config) constructs data loaders and TransformerVar; train(training_type) optimizes reconstruction MSE plus lambda times attention entropy, validates and checkpoints; get_memory_initial_embedding(training_type='second_train') loads the first checkpoint, collects encoder queries, runs K-means and trains a new model; test() loads the second checkpoint and memory items. See EasyTSAD/Methods/MEMTO/upstream/solver.py:101, :156, :176, :249, :408 and model/ours_memory_module.py:21."
+  inputs: "Numeric series X of shape [time, channels]; windows [batch, win_size, channels] float32. Set enc_in=input_c=c_out=output_c=channels. TransformerVar.forward(x) returns reconstruction [B,W,C], queries [B,W,d_model], memory [n_memory,d_model], attention [B,W,n_memory]. EasyTSAD/Methods/MEMTO/upstream/model/Transformer.py:94, :128; data_factory/data_loader.py:211."
+  preprocessing: "Per-channel sklearn StandardScaler fitted on the complete official training series before the window-level validation split; transform training and test with the same fitted scaler. SWaT and PSM first use nan_to_num, unlike SMD/MSL/SMAP. Training windows start every 100 points by default; a randomly located contiguous 20% of window indices is validation, and the K-means loader takes the first int(0.1*int(0.8*N)) window indices. See EasyTSAD/Methods/MEMTO/upstream/data_factory/data_loader.py:15, :73, :122, :194, :231."
+  scoring: "For each [B,W] position, reconstruction error is mean squared error over channels. GatheringLoss selects the memory item with greatest query dot product (softmax preserves ordering), sums squared query-item differences across latent dimensions, then a softmax over W of gathering/temperature weights the reconstruction error. Higher product means more anomalous. Solver.test internally flattens [windows,W] in order but returns only classification metrics; adapter must expose the pre-threshold test energy. See EasyTSAD/Methods/MEMTO/upstream/solver.py:257, :304 and model/loss_functions.py:60."
+  device: "CUDA required by unconditional .cuda() in memory read/update and cuda:0 K-means, despite the solver's apparent CPU fallback. See EasyTSAD/Methods/MEMTO/upstream/model/ours_memory_module.py:59 and EasyTSAD/Methods/MEMTO/upstream/utils/utils.py:20."
+target:
+  method: "Implement MEMTO as a BaseMethod subclass, registered through the base metaclass; train_valid_phase(tsTrain), test_phase(tsData), anomaly_score() -> numpy ndarray. The all-in-one method is optional and accepts a dictionary of TSDatas. See EasyTSAD/Methods/__init__.py:14, :20, :60, :83, :96, :106."
+  data: "TSData has train, valid, test arrays and labels; buildfrom supports UTS/MTS and can split off valid, otherwise valid aliases train. See EasyTSAD/DataFactory/TSData.py:23, :43, :53, :94. Numeric arrays only are needed."
+  schema: "Per-series fitting supports naive for UTS and mts for multivariate data; no official multi-series joint training or cross-series transfer workflow is established."
+align:
+  array_mapping: "Use raw tsTrain.train as [T,C], adding a singleton channel for a 1-D UTS; preserve every MTS channel and require same C in test. Fit per-channel scaler on all supplied training observations before constructing the upstream internal window split. Apply that scaler to tsData.test. Avoid TSData.z_score_norm for MTS because it flattens channels. Labels are not model inputs."
+  validation: "Reproduce the upstream random held-out contiguous block of window indices from tsTrain.train; do not append an already overlapping tsTrain.valid. If the framework supplies a disjoint validation split, using it instead changes the upstream split and scaler scope; record this difference rather than silently fitting test data."
+  windowing_and_positions: "For upstream default W=step=100, start full windows at 0, W, 2W, ...; each output element at offset j maps directly to test index start+j, including indices 0 through W-2 (no initial positions are omitted). Flatten full windows in increasing start order. Upstream drops the last T mod W positions, and produces no complete window for T<W. To provide one score for every EasyTSAD test point, score one extra final window starting at floor(T/W)*W, padding its right edge by repeating its last observed value to W, and retain only scores at real positions. For 0<T<W this same rule pads the whole sequence. Return exactly T scores in original time order; empty test input should raise a clear error. Padding affects softmax across the final window and is an explicit adapter extension, not an official upstream result."
+  nondefault_window: "Upstream step is hard-coded to 100 independently of win_size, causing overlaps if W>100 and gaps if W<100; simple flattened output then cannot represent one score per timestamp. The documented exact alignment applies to W=100; reject other window sizes unless an explicit aggregation and missing-position policy is agreed, because upstream specifies neither."
+  score_direction: "Keep positive reconstruction-times-latent score; larger is more anomalous. Average reconstruction error over channels, not over time; softmax is over time within each window. Do not apply threshold, point adjustment, or metric computation in the adapter."
+  training_execution: "Preserve both training phases, memory initialization and phase_type=test freezing; ensure retained second-phase checkpoint and memory state are the ones used for scoring. The official training code forwards input_data rather than its device-converted input in some paths and builds the model before resetting self.device; resolve device plumbing without changing the model or loss."
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [UTS, MTS]
+  schemas: [naive, mts]
+  compute_device: cuda
+  required_modalities: [numeric]
+  reason: "MEMTO reconstructs numeric multichannel windows and produces one anomaly score per time point; configurable input/output channels include C=1. Official workflow fits one dataset/series, and does not establish pooled or zero-shot workflows. CUDA is required by the enabled memory module and K-means."
+evidence:
+  source_paths:
+    - "EasyTSAD/Methods/MEMTO/upstream/main.py:19"
+    - "EasyTSAD/Methods/MEMTO/upstream/solver.py:101"
+    - "EasyTSAD/Methods/MEMTO/upstream/data_factory/data_loader.py:194"
+    - "EasyTSAD/Methods/MEMTO/upstream/data_factory/data_loader.py:231"
+    - "EasyTSAD/Methods/MEMTO/upstream/model/Transformer.py:128"
+    - "EasyTSAD/Methods/MEMTO/upstream/model/ours_memory_module.py:59"
+    - "EasyTSAD/Methods/MEMTO/upstream/model/loss_functions.py:60"
+    - "EasyTSAD/Methods/MEMTO/upstream/utils/utils.py:20"
+    - "EasyTSAD/Methods/__init__.py:20"
+    - "EasyTSAD/DataFactory/TSData.py:23"
+  paper:
+    - "EasyTSAD/Methods/MEMTO/paper/paper.md:318, page 5: two-phase training with K-means."
+    - "EasyTSAD/Methods/MEMTO/paper/paper.md:389, page 6: per-timepoint input-space and latent-space score."
+    - "EasyTSAD/Methods/MEMTO/paper/paper.md:653, page 7: non-overlapping windows of length 100 and 80/20 split."
+  unresolved:
+    - "Upstream has no defined score for incomplete test windows; edge padding is a documented integration policy and changes the final window context."
+    - "Official dataset loaders use dataset-specific missing-value handling; the appropriate policy for other prepared numeric datasets is not established."
+    - "The paper calls K-means input a random 10% sample, whereas the implementation uses the first subset of window indices before loader shuffling. Follow code for source fidelity."
+    - "The solver's second phase reconstructs a new model after clustering and its checkpoint and separately saved memory need consistent handling; source behavior should be retained."

@@ -1,0 +1,17 @@
+method = "AxonAD"
+created_at = "2026-11-25T17:24:29+00:00"
+code_url = "https://github.com/iis-esslingen/AxonAD"
+env_hint = "tsad_axonad_0486aba8"
+family = "深度学习"
+
+[paper]
+title = ""
+authors = []
+year = "None"
+venue = ""
+arxiv_id = ""
+url = "https://doi.org/10.1007/978-3-032-37685-5_13"
+pdf_url = ""
+abstract = ""
+code_urls = []
+source = "url"

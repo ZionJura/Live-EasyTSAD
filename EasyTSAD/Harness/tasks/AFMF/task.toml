@@ -1,0 +1,17 @@
+method = "AFMF"
+created_at = "2026-11-26T14:54:00+00:00"
+code_url = "https://github.com/OrigamiSL/AFMF"
+env_hint = "tsad_afmf_e082bcb7"
+family = "深度学习"
+
+[paper]
+title = ""
+authors = []
+year = "None"
+venue = ""
+arxiv_id = ""
+url = "https://doi.org/10.1016/j.knosys.2024.111912"
+pdf_url = ""
+abstract = ""
+code_urls = []
+source = "url"

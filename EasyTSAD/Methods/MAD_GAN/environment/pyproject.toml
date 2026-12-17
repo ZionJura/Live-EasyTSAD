@@ -1,6 +1,6 @@
 [project]
 name = "easytsad-mad-gan"
-version = "0.1.4"
+version = "0.1.5"
 description = "CUDA research environment proposal for the EasyTSAD MAD-GAN method"
 requires-python = ">=3.11,<3.12"
 dependencies = [
@@ -15,6 +15,7 @@ dependencies = [
   "protobuf<5",
   "setuptools<82",
   "toml==0.10.2",
+  "pyyaml==6.0.2",
   "statsmodels==0.14.1",
   "torch==2.6.0+cu124",
 ]

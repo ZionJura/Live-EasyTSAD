@@ -1,0 +1,17 @@
+method = "ContrastAD"
+created_at = "2026-11-26T22:49:04+00:00"
+code_url = "https://github.com/KDD-OpenSource/ContrastAD"
+env_hint = "tsad_contrastad_9e72ada5"
+family = "深度学习"
+
+[paper]
+title = ""
+authors = []
+year = "None"
+venue = ""
+arxiv_id = ""
+url = "https://doi.org/10.1109/ijcnn54540.2023.10191358"
+pdf_url = ""
+abstract = ""
+code_urls = []
+source = "url"

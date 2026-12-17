@@ -1,0 +1,17 @@
+method = "Time_CAD"
+created_at = "2026-11-28T21:44:29+00:00"
+code_url = "https://github.com/kaist-dmlab/Time-CAD"
+env_hint = "tsad_time_cad_7e44cbd1"
+family = "深度学习"
+
+[paper]
+title = ""
+authors = []
+year = "None"
+venue = ""
+arxiv_id = ""
+url = "https://doi.org/10.1007/978-3-031-43427-3_20"
+pdf_url = ""
+abstract = ""
+code_urls = []
+source = "url"

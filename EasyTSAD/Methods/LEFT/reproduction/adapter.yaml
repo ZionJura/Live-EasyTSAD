@@ -1,0 +1,41 @@
+source:
+  entrypoint: "EasyTSAD/Methods/LEFT/upstream/run.py:10-71 selects Exp_Anomaly_Detection, defaults to Left, and invokes train() then test()."
+  callables: "Exp_Anomaly_Detection(args, id=None), train(), vali(vali_loader), test(); Left(configs), forward(x_enc, x_mark_enc, x_dec, x_mark_dec), infer(x_enc, x_mark_enc, x_dec, x_mark_dec). The last three arguments are None in the experiment."
+  inputs: "Numeric float32 windows (batch,W,C), W=configs.seq_len and C=configs.enc_in; training ignores loader labels."
+  preprocessing: "DADA and UCR fit StandardScaler per channel on the entire original pre-test training segment, including its last 20% validation portion, then transform all splits. DADA removes predefined discrete channels for MSL, SMAP and SWAT. Training windows use stride 1; validation and test use stride W, without dropping incomplete batches, but only full windows."
+  output: "infer returns (score,None), score shaped (batch,W,C). Test flattens non-overlapping windows in time order and averages channels to produce 1-D anomaly energy; larger is more anomalous."
+  compute_device: auto
+  required_modalities: [numeric]
+target:
+  method_class: "Implement LEFT as an EasyTSAD BaseMethod subclass."
+  interface: "train_valid_phase(tsTrain) fits on train and valid; test_phase(tsData) scores test; anomaly_score() returns the stored 1-D numpy array. The optional all-in-one hook takes a dictionary, but upstream provides no joint or transfer training entrypoint."
+  data: "TSData and MTSData expose train, valid, test arrays and labels. Retain MTS channels; convert UTS vectors to (T,1). Labels are not model inputs. Validation may alias train or be a separate split."
+  training_schemas: "naive for independent UTS curves, mts for a multivariate series."
+align:
+  arrays: "Convert UTS (T,) to (T,1), retain MTS (T,C), and set both LEFT model and loader W and C consistently. Pass contiguous windows (B,W,C), preserving channel order. Apply source dataset-specific channel deletion only when original channel identities are known and match."
+  normalization: "Fit one StandardScaler per channel on the full original available pre-test training segment, then split chronologically 80/20 for train and validation as upstream. For disjoint EasyTSAD train and valid originating from that segment, fit on their chronological concatenation and use the supplied split. If valid aliases train, split train 80/20. A supplied split can differ from the official 80/20. Disable duplicate framework normalization and never fit on test."
+  training: "Use full windows stride 1 for training and W for validation, training shuffled and validation ordered; optimize the official forward loss, early-stop on validation and restore the best checkpoint. Do not use labels."
+  score: "Use model.eval() and infer under no_grad; average output over C at each window offset. LEFT sums interpolated multiscale smooth-L1 residuals and combines them with smoothed time/frequency reconstruction and prototype-gate discrepancy using official weights. Higher is more anomalous. Leave thresholding and metrics to EasyTSAD."
+  timestamps: "For N test points and W window length, upstream scores windows starting 0,W,2W,... and produces K=floor(N/W)*W scores: t in [0,K) maps to window floor(t/W), offset t mod W. No initial positions are omitted: t=0 is offset 0 of the first window. Upstream drops trailing indices K..N-1. To return a full-length aligned array without changing labels, if N>=W and N mod W != 0, additionally infer test[N-W:N] and take only its last N-K scores for indices K..N-1. This adapter extension covers the omitted tail with overlapping context and differs from the official non-overlap protocol. If N<W, fail explicitly because no official complete-window score exists. Output length N for N>=W."
+  no_timestamp_shift: "Reconstruction produces scores at each window offset, not forecasts or end-only scores. Preserve original sample order; no leading padding or shift."
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [UTS, MTS]
+  schemas: [naive, mts]
+  reason: "LEFT learns from numeric windows and emits timepoint and channel anomaly energies. Model and loader support one or multiple channels; the official experiment trains on one series with chronological validation. Joint multi-series and zero-shot protocols are not established."
+  compute_device: auto
+  required_modalities: [numeric]
+evidence:
+  - "EasyTSAD/Methods/LEFT/upstream/run.py:18-53,65-71: Left entrypoint and CPU/CUDA selection."
+  - "EasyTSAD/Methods/LEFT/upstream/exp/exp_anomaly_detection.py:19-45,63-71,84-115,145-163,181-198,206-229,232-264: construction, loaders, training, checkpoint and score aggregation. _acquire_device uses the requested GPU directly."
+  - "EasyTSAD/Methods/LEFT/upstream/data_provider/data_provider.py:11-26,29-96: data loading, channel deletion, scaler scope, split and window indices."
+  - "EasyTSAD/Methods/LEFT/upstream/data_provider/data_provider_UCR.py:21-76: UCR scaling and windowing."
+  - "EasyTSAD/Methods/LEFT/upstream/models/Left/LEFT.py:27-37,93-94,149-150,340-362,391-443: dimensions, loss and pointwise score."
+  - "EasyTSAD/Methods/LEFT/upstream/configs/GECCO/model_configs_Left.json:1-7 and EasyTSAD/Methods/LEFT/upstream/configs/GECCO/model_configs_0.json:1-3: W and C occur in both model and loader configuration."
+  - "EasyTSAD/Methods/__init__.py:20-37,60-71,83-117: BaseMethod contract. EasyTSAD/DataFactory/TSData.py:23-50,86-108 and EasyTSAD/DataFactory/MTSData.py:19-45,66-88: arrays and validation defaults."
+  - "EasyTSAD/Methods/LEFT/paper/paper.md:139 (page 3) defines multivariate windows and timestamp scoring; lines 699-700 (page 6) describe the score; lines 813-823 (page 7) describe channel selection, non-overlapping inference and retaining test batches."
+  - "Unresolved: upstream drops an incomplete trailing window; full-length alignment is an explicit adapter extension and the tail uses overlapping context. Series shorter than W have no upstream complete-window score."
+  - "Unresolved: MTSData defaults valid to train and does not apply buildfrom's validation split; if equal arrays are copies, detect that case or configure the split rather than blindly concatenating."
+  - "Unresolved: dataset-specific channel removal requires original channel identities; prepared data may already have removed channels."
+  - "Unresolved: the UCR branch expects model_configs_Left.json under the per-series data path; availability of these configs is not established. Do not substitute CrossAD."

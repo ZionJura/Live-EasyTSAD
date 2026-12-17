@@ -1,0 +1,17 @@
+method = "PAD"
+created_at = "2026-11-23T16:30:37+00:00"
+code_url = "https://github.com/sheoyon-jhin/PAD"
+env_hint = "tsad_pad_875e9ea8"
+family = "深度学习"
+
+[paper]
+title = ""
+authors = []
+year = "None"
+venue = ""
+arxiv_id = ""
+url = "https://doi.org/10.1145/3580305.3599469"
+pdf_url = ""
+abstract = ""
+code_urls = []
+source = "url"

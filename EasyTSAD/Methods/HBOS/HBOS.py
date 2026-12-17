@@ -32,7 +32,7 @@ class HBOS(BaseMethod):
         train = _rows(tsTrain.train)
         self._score = None
         self._n_features = None
-        # PyOD fit is a single call with no progress callback.
+        # PyOD fit is a single call with no progress callback or epoch loop.
         report_progress("hbos_fit", unit="call", completed=0, total=1, device="cpu")
         self.model.fit(train)
         self._n_features = train.shape[1]
@@ -47,8 +47,11 @@ class HBOS(BaseMethod):
             raise ValueError("HBOS train and test feature counts must match")
         # PyOD decision_function is a single call with no progress callback.
         report_progress("hbos_decision_function", unit="call", completed=0, total=1, device="cpu")
-        self._score = np.asarray(self.model.decision_function(test)).reshape(-1)
+        scores = np.asarray(self.model.decision_function(test)).reshape(-1)
         report_progress("hbos_decision_function", unit="call", completed=1, total=1, device="cpu")
+        if scores.shape != (len(test),):
+            raise ValueError("HBOS must return one score per input row")
+        self._score = scores
 
     def anomaly_score(self) -> np.ndarray:
         return self._score

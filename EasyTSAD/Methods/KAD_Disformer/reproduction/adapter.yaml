@@ -1,0 +1,115 @@
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [UTS]
+  schemas: [naive, zero_shot, zero_shot_cross_ds]
+  reason: >-
+    The official scripts fit and score a single numeric value series; pretraining on
+    one series followed by checkpoint inference on another supports transfer without
+    target fitting, including cross-dataset transfer when a suitable checkpoint is
+    supplied. Joint multivariate input and multi-series joint pretraining are not
+    implemented by the inspected entrypoints. Zero-shot capability depends on a
+    compatible pretrained checkpoint; its availability is not established here.
+  compute_device: auto
+  required_modalities: [numeric]
+source:
+  entrypoints:
+    pretrain: 'EasyTSAD/Methods/KAD_Disformer/upstream/src/train.py:16 main(args)'
+    finetune: 'EasyTSAD/Methods/KAD_Disformer/upstream/src/finetune.py:104 main(args)'
+    test: 'EasyTSAD/Methods/KAD_Disformer/upstream/src/test.py:15 main(args)'
+    model: 'EasyTSAD/Methods/KAD_Disformer/upstream/src/models/KAD_Disformer.py:138 forward(self, seq_context, seq_history)'
+  inputs: >-
+    Scripts read a one-dimensional numeric CSV value column. For length N, win_len W
+    and seq_len L, dataset constructs N-W-L+2 samples of context and history,
+    each [L,W], batched as [B,L,W]. W must match model patch_size and N >= W+L-1.
+    Context sample i contains patches x[i+j:i+j+W] for j=0..L-1. History
+    uses the official strided backward patch selection and left zero-padding.
+  preprocessing: >-
+    No external scaling is performed in train or test scripts. Training constructs
+    a denoised target by db4 wavelet decomposition of the complete training series,
+    zeroing the last two coefficient arrays and reconstructing, truncating the
+    extra value for odd lengths. The model has learned series adapters and layer
+    normalization. Training minimizes MSE to denoised context, without labels.
+  output: >-
+    Model returns [B,L,W] reconstruction; test averages overlapping reconstructed
+    patches per timepoint, then takes absolute error against the input. The per-batch
+    MSE in test.py is calculated but not used as the anomaly score. Higher is more
+    anomalous; the score is length N including NaN for uncovered positions.
+  devices: >-
+    Train, fine-tune and test accept a device string, default cpu, and move model
+    and tensors to that device; CUDA is also supported. Wavelet preprocessing runs
+    on CPU and does not make the entire method CPU-only.
+target:
+  method_class: 'Implement KAD_Disformer as an EasyTSAD BaseMethod subclass.'
+  contract: >-
+    train_valid_phase(self, tsTrain) consumes TSData.train; test_phase(self, tsData)
+    consumes TSData.test and stores scores; anomaly_score(self) returns a numpy
+    array. TSData also provides valid and labels, but the official fitting and
+    scoring paths do not require labels or a validation split. Optional
+    train_valid_phase_all_in_one receives a dictionary of TSDatas; the upstream
+    single-series training script does not establish joint training support.
+  schemas: >-
+    Naive training maps the training series to the pretraining loop. Zero-shot
+    and cross-dataset zero-shot require an externally supplied compatible pretrained
+    checkpoint and must not fit on the target. Official fine-tuning is separately
+    available with a pretrained checkpoint and target training data; it freezes
+    names lacking adapter and personal before optimizing.
+align:
+  arrays: >-
+    Use the one-dimensional train and test numeric arrays directly as the official
+    value column, preserving sample order. Convert dataset patches to float32.
+    Do not flatten multiple independent channels or interpret patch width as channels.
+    Set W equal to the model patch_size. No fitted scaler is used; if EasyTSAD
+    preprocessing is configured separately, its scope must be explicit and avoid
+    fitting on test data.
+  timestamps_and_aggregation: >-
+    For the official default test seq_stride=1, dataset sample i starts at input
+    position i, patch j starts at i+j, and output[i,j,k] reconstructs test position
+    t=i+j+k. For every t in 0..N-1, average all output[i,j,k] satisfying that
+    equation, then score[t]=abs(mean_prediction[t]-test[t]). For N >= W+L-1,
+    all positions, including the first W+L-2, are covered by overlapping complete
+    sequences; no initial score is omitted. Return a length-N 1D array in test
+    order, with the first score aligned to test index zero. The method uses future
+    positions within each sequence and is therefore offline, not causal.
+  stride_difference: >-
+    Dataset sample starts advance by one regardless of seq_stride; seq_stride
+    controls history sampling. The official test reconstruction nevertheless places
+    sample i at i*seq_stride+j. With test stride above one this misaligns predictions
+    and may leave uncovered positions as NaN; plotting also multiplies score indices
+    by stride despite producing length-N scores. Use the official default test stride
+    of one for the exact full-coverage mapping; do not silently claim equivalence for
+    other strides. Training default stride is 10 and only affects history sampling.
+  short_series: >-
+    N < W+L-1 fails the official dataset assertion; no official score or padding
+    rule is defined for such inputs. Report the incompatibility rather than fabricate
+    anomaly scores.
+  evaluation: >-
+    Return continuous absolute reconstruction errors, without thresholding, point
+    adjustment, label modification or metric computation; the existing evaluator
+    owns those operations.
+evidence:
+  repository:
+    - 'EasyTSAD/Methods/KAD_Disformer/upstream/README.md:17'
+    - 'EasyTSAD/Methods/KAD_Disformer/upstream/src/train.py:23'
+    - 'EasyTSAD/Methods/KAD_Disformer/upstream/src/train.py:51'
+    - 'EasyTSAD/Methods/KAD_Disformer/upstream/src/train.py:88'
+    - 'EasyTSAD/Methods/KAD_Disformer/upstream/src/test.py:26'
+    - 'EasyTSAD/Methods/KAD_Disformer/upstream/src/test.py:48'
+    - 'EasyTSAD/Methods/KAD_Disformer/upstream/src/test.py:61'
+    - 'EasyTSAD/Methods/KAD_Disformer/upstream/src/test.py:102'
+    - 'EasyTSAD/Methods/KAD_Disformer/upstream/src/finetune.py:104'
+    - 'EasyTSAD/Methods/KAD_Disformer/upstream/src/finetune.py:123'
+    - 'EasyTSAD/Methods/KAD_Disformer/upstream/src/utils/dataset.py:45'
+    - 'EasyTSAD/Methods/KAD_Disformer/upstream/src/utils/dataset.py:79'
+    - 'EasyTSAD/Methods/KAD_Disformer/upstream/src/utils/dataset.py:98'
+    - 'EasyTSAD/Methods/KAD_Disformer/upstream/src/utils/dataset.py:126'
+    - 'EasyTSAD/Methods/KAD_Disformer/upstream/src/models/KAD_Disformer.py:65'
+    - 'EasyTSAD/Methods/KAD_Disformer/upstream/src/models/KAD_Disformer.py:138'
+    - 'EasyTSAD/Methods/KAD_Disformer/upstream/src/models/Adapter.py:33'
+    - 'EasyTSAD/Methods/__init__.py:20'
+    - 'EasyTSAD/DataFactory/TSData.py:23'
+  paper: 'No paper PDF was available in EasyTSAD/Methods/KAD_Disformer/paper; page evidence is unresolved.'
+  unresolved:
+    - 'Availability and provenance of a compatible pretrained checkpoint for transfer are not established.'
+    - 'Non-unit test stride has an upstream reconstruction indexing inconsistency; the intended correction is not established.'
+    - 'The inspected official scripts do not establish multi-series joint pretraining or native MTS support.'

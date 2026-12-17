@@ -138,7 +138,7 @@ class CAD(BaseMethod):
             raise ValueError("preprocessing must be prepared or train_minmax")
         self.model = None
         self._score = None
-        self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        self.device = torch.device("cuda" if pl.accelerators.CUDAAccelerator.is_available() else "cpu")
         self._min = self._scale = None
 
     def train_valid_phase(self, tsTrain):
@@ -164,7 +164,7 @@ class CAD(BaseMethod):
         trainer = pl.Trainer(max_epochs=self.hp.max_epochs,
                              callbacks=[EarlyStopping(monitor="val_loss", patience=self.hp.patience, mode="min"), _Progress()],
                              logger=False, enable_checkpointing=False,
-                             accelerator="gpu" if self.device.type == "cuda" else "cpu", devices=1)
+                             accelerator="cuda" if self.device.type == "cuda" else "cpu", devices=1)
         trainer.fit(self.model, train_dataloaders=train_loader, val_dataloaders=valid_loader)
         self.model.to(self.device)
 

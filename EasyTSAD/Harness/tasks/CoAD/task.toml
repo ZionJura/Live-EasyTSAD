@@ -1,0 +1,17 @@
+method = "CoAD"
+created_at = "2026-11-20T03:34:04+00:00"
+code_url = "https://github.com/richard-tang199/CoAD"
+env_hint = "tsad_coad_305ca051"
+family = "深度学习"
+
+[paper]
+title = "Bridging Classification and Reconstruction: Cooperative Time Series Anomaly Detection"
+authors = ["Qideng Tang", "Dai Chaofan", "Wubin Ma", "Yahui Wu", "Haohao Zhou", "Tao Zhang", "Huan Li", "Dalin Zhang"]
+year = 2026
+venue = "arXiv"
+arxiv_id = "2605.26193"
+url = "https://arxiv.org/abs/2605.26193"
+pdf_url = "https://arxiv.org/pdf/2605.26193v2"
+abstract = "Time series anomaly detection (TSAD) has long been a hot research topic in data mining due to its various applications. Recent studies challenge the effectiveness of popular deep learning methods for TSAD, suggesting their failure in detecting subtle and prolonged anomalies. Outlier Exposure (OE) and Masked Autoencoder (MAE) emerge as two promising paradigms (classification and reconstruction) for solving the above problems. However, OE-based methods are constrained by poor generalization, while MAE-based methods are limited by masking misalignment issues. To address these limitations, this paper proposes a novel framework, CoAD, which unifies the two paradigms to leverage their complementary strengths while mitigating their respective weaknesses. In this framework, the classification module generates probability-informed soft masks for the reconstruction module, which in turn alleviates the generalization problem of the classification module. This cooperative design enables CoAD to effectively detect subtle and complex anomalies that are often overlooked by existing methods. Additionally, the classification module is carefully designed to resolve issues related to improper classification granularity and the neglect of frequency information. Extensive experiments on high-quality benchmark datasets, conducted under rigorous evaluation protocols, demonstrate that CoAD significantly outperforms both state-of-the-art deep learning and traditional data mining methods, highlighting the potential of deep learning in TSAD. Moreover, CoAD is lightweight and substantially faster than existing SOTA methods, demonstrating its practical value for large-scale, real-time applications."
+code_urls = []
+source = "arxiv"

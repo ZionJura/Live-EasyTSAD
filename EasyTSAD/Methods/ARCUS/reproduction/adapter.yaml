@@ -1,0 +1,54 @@
+source:
+  entrypoint: 'EasyTSAD/Methods/ARCUS/upstream/main.py:7'
+  calls:
+    - 'load_dataset(args) -> (args, loader): read numeric CSV, remove final label column, infer input_dim, build ordered TensorFlow dataset of feature and label pairs.'
+    - 'ARCUS(args).simulator(loader) -> (success, auc_hist, all_scores): initialize on first batch, score batches, then update the pool.'
+    - '_train_model(model, x_inp, epochs) trains on shuffled minibatches and stores score statistics; model.inference_step(x_inp) produces one score per row.'
+  input_shape: '[time, channels] numeric observations, batched to [B, C]; no temporal sliding windows. Labels are used only for simulator ROC AUC.'
+  preprocessing: 'CSV values and TensorFlow floatx are float64. The loader performs no input normalization. ADP standardizes model scores within each batch and weights by reliability.'
+  output: 'Ordered list of N scalar anomaly scores; larger means more anomalous. ADP sums reliability-weighted standardized scores; INC returns the initial model score.'
+  compute_device: auto
+  required_modalities: [numeric]
+target:
+  method_class: 'Implement ARCUS as an EasyTSAD BaseMethod subclass.'
+  calls: 'train_valid_phase(tsTrain) fits and maintains stream state; test_phase(tsData) scores tsData.test and stores results; anomaly_score() returns a one-dimensional numpy array. The optional all-in-one hook takes a dictionary of TSData.'
+  schemas: 'Single-stream naive and mts; upstream does not establish all-in-one or zero-shot transfer protocols.'
+  validation: 'Fit on tsTrain.train. If needed, validate on tsTrain.valid, a training split, using a separate state copy so validation updates do not contaminate test state. Upstream has no validation selection or early stopping.'
+  evaluation: 'Leave thresholds and metrics to the existing evaluator. Exclude test labels from fitting, scoring, drift detection and adaptation.'
+align:
+  arrays: 'Map UTS [T] to [T, 1]; preserve MTS [T, C] with channels together. Infer args.input_dim = C from training and require the same channel count and order in validation and test. Each model internally combines features into one scalar row score.'
+  normalization: 'Use raw float64 inputs as upstream unless a separately specified framework stage already transforms them. If scaling is required, fit per-channel statistics on training only and reuse on validation/test; this deviates from upstream. TSData scalar normalization helpers flatten MTS.'
+  stream: 'Process training in chronological batches with official first-batch initialization, then inference, reliability, drift detection, model creation/merge and updates in source order. Retain pool state for test. Adapt the loop across the split because simulator always initializes a new pool and consumes labels for metrics. Do not initialize anew on the first test batch.'
+  timestamps: 'No temporal windowing: test row i maps to score i including i=0, so output length is len(test), without omitted warm-up positions. Split batches at the train/test boundary; this changes grouping versus one continuous simulator if train length is not divisible by batch_size.'
+  incomplete_batch: 'Upstream Dataset.batch keeps a final short batch. Score every row without padding or dropping. ADP and RAPP can be undefined for a singleton or constant-score batch. Detect and report nonfinite or failed inference rather than silently inventing scores; resolve a defensible boundary and numerical policy before claiming a verified MTS adapter.'
+  direction: 'Higher means more anomalous. Preserve ADP standardization and reliability-weighted summation; do not invert or aggregate over time.'
+  leakage: 'Online adaptation uses test observations after their batch is scored, as upstream, without test labels. Standardization and RAPP NAP use the entire current batch, so scores are not strictly causal within a batch.'
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [UTS, MTS]
+  schemas: [naive, mts]
+  mts_input_layout: time_channels
+  compute_device: auto
+  required_modalities: [numeric]
+  reason: 'Unsupervised online anomaly detection on numeric vector streams maps each timestamp to one row with channels as features. This is source-level compatibility; an executable adapter and finite scores on degenerate or short batches remain unverified.'
+evaluation:
+  mts_hparams: {}
+evidence:
+  references:
+    - 'EasyTSAD/Methods/ARCUS/upstream/main.py:9: model and inference choices, parameters; lines 32-38 load and run.'
+    - 'EasyTSAD/Methods/ARCUS/upstream/datasets/data_utils.py:5: CSV label removal and input dimension.'
+    - 'EasyTSAD/Methods/ARCUS/upstream/ARCUS.py:27: standardization; lines 103-117 training and score statistics; lines 119-199 online scoring, metrics and updates.'
+    - 'EasyTSAD/Methods/ARCUS/upstream/model/model_utils.py:9: layer dimensions derived from input_dim and model construction.'
+    - 'EasyTSAD/Methods/ARCUS/upstream/model/model_RAPP.py:29: batch SVD NAP; lines 144-154 score and numpy return.'
+    - 'EasyTSAD/Methods/ARCUS/upstream/model/model_RSRAE.py:146: negative cosine score; EasyTSAD/Methods/ARCUS/upstream/model/model_DAGMM.py:170: sample energy.'
+    - 'EasyTSAD/Methods/ARCUS/upstream/utils.py:6: CUDA build check and CPU fallback; lines 16-20 float64 and seeds. No CUDA-only requirement.'
+    - 'EasyTSAD/Methods/__init__.py:20: BaseMethod; lines 83-117 training and testing signatures.'
+    - 'EasyTSAD/DataFactory/TSData.py:23: arrays and labels; lines 53-108 loading and validation split; lines 112-140 flattening normalization.'
+    - 'EasyTSAD/Methods/ARCUS/paper/paper.md:33: paper page 1 describes online adaptive model pooling on high-dimensional streams.'
+  unresolved:
+    - 'RAPP and RSRAE return numpy scores, but simulator calls final_scores.numpy() in INC mode; ADP converts the weighted list to a TensorFlow tensor. Normalize return types without changing scores.'
+    - 'ADP divides by batch score standard deviation and reliability by squared score range without zero guards. A singleton has zero standard deviation; RAPP NAP and DAGMM can have additional singularities or zero denominators. Finite scores at every timestamp are not guaranteed by source.'
+    - 'RSRAE ModelGenerator expects args.intrinsic_size but main.py does not define it.'
+    - '_reduce_models_last recursively supplies an extra argument when multiple models remain after a merge; the path can fail.'
+    - 'Dataset-specific EasyTSAD MTS hyperparameters are not supplied by the upstream entrypoint; no evaluation plan or values have been inferred.'

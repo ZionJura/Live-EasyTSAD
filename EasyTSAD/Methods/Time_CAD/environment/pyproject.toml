@@ -1,0 +1,19 @@
+[project]
+name = "easytsad-time-cad"
+version = "0.1.0"
+requires-python = ">=3.10,<3.11"
+dependencies = [
+  "tensorflow==2.15.1",
+  "numpy>=1.23.5,<2",
+  "pandas>=1.3,<2",
+  "scipy>=1.9,<2",
+  "scikit-learn>=0.23,<2",
+  "statsmodels>=0.13,<1",
+  "matplotlib>=3.5,<4",
+  "seaborn>=0.12,<1",
+  "tqdm>=4.60",
+  "toml>=0.10.2",
+  "pysimdjson>=5,<8",
+  "PyWavelets>=1.4,<2",
+  "holidays>=0.20,<1",
+]

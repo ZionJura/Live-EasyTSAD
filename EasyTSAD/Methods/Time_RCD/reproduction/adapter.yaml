@@ -1,0 +1,49 @@
+source:
+  entrypoint: EasyTSAD/Methods/Time_RCD/upstream/time_rcd/detector.py
+  callables:
+    - 'TimeRCDDetector.from_pretrained(repo_id="thu-sail-lab/Time-RCD", variant="uni", cache_dir=None, local_files_only=False, **kwargs)'
+    - 'TimeRCDDetector.from_local(checkpoint_path, variant="uni", **kwargs)'
+    - 'TimeRCDDetector(checkpoint_path, variant="uni", win_size=5000, batch_size=None, device=None)'
+    - 'predict(data, return_logits=False) -> scores or (scores, logits)'
+  fit: 'Public inference loads pretrained weights and provides no target-data fitting; train, valid and labels are unused.'
+  input: 'Numeric (T,) or (T,C), T > 0; uni requires C=1 and multi C>1. API casts to float64; model windows are float32.'
+  preprocessing: 'Per-channel mean and population std are computed over the entire input series; zero std is replaced by 1e-8. Split into non-overlapping windows of size min(T, win_size), edge-pad the last window and supply a validity mask.'
+  output: 'A length-T array of anomaly-class probabilities; optional logits are class-1 minus class-0 logits. Higher means more anomalous.'
+  compute_device: auto
+  required_modalities: [numeric]
+  checkpoint: 'Separate official uni and multi checkpoints must be downloaded or supplied locally.'
+target:
+  method_class: 'Implement Time_RCD as an EasyTSAD BaseMethod subclass.'
+  training_schema: 'Zero-shot: train_valid_phase may initialize or defer checkpoint loading; do not fit target training or validation data.'
+  methods: 'test_phase(tsData) scores tsData.test and stores the result; anomaly_score() returns the one-dimensional numpy array. BaseMethod also declares train_valid_phase_all_in_one for pooled training, which the public inference API does not expose.'
+  data_contract: 'TSData and MTSData expose train, valid, test and corresponding labels; prepared numeric test arrays are loaded as stored.'
+  evaluator: 'Keep thresholding and metric computation in the existing evaluator; do not alter labels.'
+align:
+  arrays: 'Pass tsData.test directly as (T,) or (T,1) for UTS, (T,C) for MTS; preserve time-first ordering and all channels. Select the uni or multi checkpoint according to actual channel count.'
+  normalization: 'Allow the official predictor to standardize the entire test array independently per channel; do not substitute train-fitted or windowwise scaling. This uses future test values.'
+  windows: 'For W=min(T, win_size), time t is in window floor(t/W) at offset t mod W. Windows do not overlap; the final window is edge-padded to W and padded output is discarded. No overlap averaging is needed.'
+  aggregation: 'The anomaly head produces (batch,W,C,2) logits. Average logits over C first, then softmax over classes and select class 1; do not average per-channel probabilities or use reconstruction error.'
+  temporal_positions: 'Returned score[t] corresponds to tsData.test[t] and its test label at the same index for all 0 <= t < T. Initial positions are scored. Ordered window output is flattened and truncated to T.'
+  output: 'Return exactly T anomaly scores, higher indicating more anomalous. Non-causal attention and whole-series normalization make this offline scoring.'
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [UTS, MTS]
+  schemas: [zero_shot, zero_shot_cross_ds]
+  reason: 'Pretrained inference scores univariate and multivariate numeric target sequences without target-domain training. Cross-dataset zero-shot follows from unseen-target inference; the API does not provide dataset-specific or pooled fitting.'
+  compute_device: auto
+  required_modalities: [numeric]
+evidence:
+  references:
+    - 'EasyTSAD/Methods/Time_RCD/upstream/README.md:27-29,70-85: zero-shot task, UTS/MTS and timepoint output.'
+    - 'EasyTSAD/Methods/Time_RCD/upstream/time_rcd/detector.py:11-17,20-41,44-85,87-118,120-172: checkpoints, device override, signatures, shapes and truncation.'
+    - 'EasyTSAD/Methods/Time_RCD/upstream/time_rcd/_inference.py:17-46,59-69,71-117: normalization, padding, automatic device, inference ordering and probability scoring.'
+    - 'EasyTSAD/Methods/Time_RCD/upstream/time_rcd/_core/TimeRCD_pretrain_multi.py:66-77,101-107: anomaly-head dimensions and channel mean.'
+    - 'EasyTSAD/Methods/Time_RCD/upstream/time_rcd/_core/ts_encoder_bi_bias.py:58-59,151-159: non-causal attention.'
+    - 'EasyTSAD/Methods/__init__.py:20-37,60-71,83-117: BaseMethod interface.'
+    - 'EasyTSAD/DataFactory/TSData.py:23-50,70-79 and EasyTSAD/DataFactory/MTSData.py:19-46,66-75: data fields and loading.'
+    - 'EasyTSAD/Methods/Time_RCD/paper/paper.md:3-13,59-71: paper pages 1 and 3 describe zero-shot TSAD on multivariate sequences.'
+  unresolved:
+    - 'Checkpoint availability, runtime configuration and evaluation schema selection belong to the controller; weights and inference were not verified here.'
+    - 'Empty input fails the window-size calculation; practical minimum sequence length and nonfinite-value behavior were not established.'
+    - 'The checked-out public README reports newer checkpoints; exact correspondence with the assigned paper version is not established.'

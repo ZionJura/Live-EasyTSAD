@@ -26,6 +26,7 @@ index = "pytorch-cu113"
 
 [tool.uv.sources.torchaudio]
 index = "pytorch-cu113"
+
 [[tool.uv.index]]
 name = "pytorch-cu113"
 url = "https://download.pytorch.org/whl/cu113"

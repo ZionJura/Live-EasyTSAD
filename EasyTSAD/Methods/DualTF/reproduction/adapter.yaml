@@ -1,0 +1,35 @@
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [UTS, MTS]
+  schemas: [naive, mts]
+  reason: 'Official runs train per series or multivariate entity, with configurable input and output channel counts. Joint multi-series and transfer training are not established by the official entrypoints.'
+  compute_device: cuda
+source:
+  entrypoints: 'EasyTSAD/Methods/DualTF/upstream/main.py:8 main(opts) creates TimeReconstructor(vars(opts)).progress(); EasyTSAD/Methods/DualTF/upstream/main_freq.py:12 main(opts) creates FreqReconstructor(vars(opts)).progress(); EasyTSAD/Methods/DualTF/upstream/evaluation.py:44 total_evaluation() fuses their saved pointwise arrays.'
+  calls: 'TimeReconstructor(opts), FreqReconstructor(opts), each with progress() and vali(vali_loader), are dataset-bound workflows rather than array fit/predict APIs. Adapt the underlying model, optimizer, losses and alignment into EasyTSAD phases; retain both branches.'
+  inputs: 'Train and test are time-major arrays [T,C]; UTS uses C=1; MTS retains all C channels with input_c=output_c=C. Time model receives [batch,L,C]. Train each branch with the reconstruction plus association-discrepancy minimax objective.'
+  preprocessing: 'For the TODS and ECG loaders, per-channel MinMaxScaler is fit on the training series only and transforms test without clipping. Some other official dataset loaders may differ. Sliding outer windows start at 0 through T-L inclusive. For each outer window, inner windows of length K receive FFT along time divided by K; retain the first floor(K/2) magnitude bins, flatten inner-window and frequency dimensions to [batch,(L-K+1)*floor(K/2),C] for unit stride.'
+  outputs: 'Both models reconstruct their input; per-token energy is channel-mean squared reconstruction error times softmax of negative bidirectional association KL, with temperature 50. Time energy is [number of outer windows,L], frequency energy is [number of outer windows,(L-K+1)*floor(K/2)]. Official fusion produces one higher-is-more-anomalous score per test point.'
+  device: 'Although both reconstructors choose CUDA if available and otherwise CPU, both transformer attention implementations unconditionally call .cuda() for distance tensors and priors. The complete official implementation requires CUDA.'
+target:
+  class: 'Implement DualTF as a BaseMethod subclass in EasyTSAD/Methods/DualTF; train_valid_phase(tsTrain), test_phase(tsData), anomaly_score() -> numpy.ndarray.'
+  inputs: 'Use tsTrain.train and tsTrain.valid for fit and validation; tsData.test for inference. TSData/MTSData expose train, valid, test and corresponding labels. Neither branch needs anomaly labels to compute scores.'
+  training_schemas: 'Per-series naive and per-entity mts. BaseMethod optionally offers train_valid_phase_all_in_one(dict), but no official joint-training or cross-dataset transfer workflow was established.'
+  output: 'Cache a one-dimensional numpy array of length len(tsData.test) in test_phase and return it from anomaly_score. Leave thresholding and all metrics to the existing evaluator.'
+align:
+  input_mapping: 'Expand one-dimensional arrays to [T,1]; retain [T,C] arrays. Use the same channel ordering and training-fitted per-channel scaler for validation and test; avoid a second EasyTSAD normalization. Make separate outer windows for each split, with no crossing split boundaries.'
+  stride: 'Use step=1 for both outer and inner windows: source frequency reshape and its overlap-add use L-K+1 and index windows by their ordinal, implicitly assuming unit stride. General stride requires correcting those indices and coverage rather than silently applying source formulas.'
+  time_alignment: 'For each outer start s and offset j, add time energy[s,j] to position s+j; divide by the number of outer windows covering that position. At test position 0 the first window contributes its offset 0; at T-1 the last window contributes its offset L-1. No initial timestamps are omitted when T>=L and stride=1.'
+  frequency_alignment: 'Reshape each frequency energy vector to [L-K+1,floor(K/2)]. For each inner start r compute exp(2*L2_norm(energy[r,:])). Add that value to each of the K positions r through r+K-1 within its outer window, dividing by the count of inner windows covering that position. Then overlap-add these aligned length-L outer vectors to test positions s through s+L-1 and divide by the outer coverage count.'
+  fusion: 'Independently min-max normalize the complete test-point time and frequency aligned score vectors, then sum them. The RobustScaler output in evaluation.py is overwritten before fusion. This is test-series-wide score normalization, distinct from train-fitted input scaling; larger scores indicate more anomalous points.'
+  edge_cases: 'For a split shorter than L there are no complete windows and the official stack fails; report unsupported input rather than inventing scores. Source overlap-count shortcuts can be wrong for short series or unusual L/K ratios; exact actual coverage counts are required. Constant aligned branch scores make official min-max normalization divide by zero; handling remains unresolved. Official attention and flattened frequency length also assume valid L and K.'
+evidence:
+  - 'EasyTSAD/Methods/DualTF/upstream/README.md:5 and :10: task and UTS/MTS dataset dimensions; :34: channel arguments.'
+  - 'EasyTSAD/Methods/DualTF/upstream/utils/data_loader.py:34, :41, :61, :118, :144, :190: score normalization, FFT, windows, nested reshape, train-fitted scalers.'
+  - 'EasyTSAD/Methods/DualTF/upstream/dualTF.py:67, :133, :192, :251, :296, :436, :494, :548, :612: two models, training, scoring and temporal overlap aggregation.'
+  - 'EasyTSAD/Methods/DualTF/upstream/evaluation.py:67: independently normalized branch arrays are summed; preceding robust scaling is overwritten.'
+  - 'EasyTSAD/Methods/DualTF/upstream/model/TimeTransformer.py:78 and :100; EasyTSAD/Methods/DualTF/upstream/model/FrequencyTransformer.py:79 and :101: unconditional CUDA calls.'
+  - 'EasyTSAD/Methods/__init__.py:20 and :83; EasyTSAD/DataFactory/TSData.py:22; EasyTSAD/DataFactory/MTSData.py:18: target interface and data fields.'
+  - 'EasyTSAD/Methods/DualTF/paper/paper.md:48 and :163: paper pages 1-2 describe nested windows and timepoint frequency alignment.'
+  - 'Unresolved: official progress() performs early stopping on test_loader (dualTF.py:176 and :538), whereas the target has a validation split. Using valid avoids test-dependent checkpoint selection but differs from the released workflow. Dataset-specific preprocessing differs; selected evaluation inputs require explicit confirmation. Upstream does not establish all-in-one or zero-shot schemas.'

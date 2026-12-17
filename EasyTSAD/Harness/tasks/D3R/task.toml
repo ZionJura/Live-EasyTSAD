@@ -1,0 +1,17 @@
+method = "D3R"
+created_at = "2026-11-23T13:38:50+00:00"
+code_url = "https://github.com/ForestsKing/D3R"
+env_hint = "tsad_d3r_a83ac711"
+family = "深度学习"
+
+[paper]
+title = ""
+authors = []
+year = "None"
+venue = ""
+arxiv_id = ""
+url = "https://doi.org/10.52202/075280-0473"
+pdf_url = ""
+abstract = ""
+code_urls = []
+source = "url"

@@ -1,0 +1,42 @@
+source:
+  entrypoint: EasyTSAD/Methods/MC_Dropout/upstream/main.py
+  callable_signatures:
+    windows: 'create_sliding_window(data, sequence_length, stride=1) -> (X, y)'
+    model: 'BayesianLSTM(n_features, output_length, batch_size); forward(x); predict(X)'
+    fit: 'Top-level per-signal Adam optimization of MSE(model(X_train), y_train); no reusable fit function.'
+    test: 'predict(X_test) repeatedly with dropout active; calculate mean and sample standard deviation across predictions.'
+  inputs: 'A numeric telemetry signal per run. build_df takes only data[:, 0], and constructs synthetic index and daily timestamps; inputs are [index, hour_of_day, value]. X has shape (N-W, W, 3), y has shape (N-W,), with W=10 in main.py. Model produces one scalar next-value forecast per window.'
+  preprocessing: 'Synthetic timestamps start at epoch 1022819200 with 86400-second increments; test index starts at len(train). The script fits a feature MinMaxScaler to training features and then refits it on test features, and fits a separate target scaler to training target. The second fit leaks test statistics and makes feature and target inverse scaling inconsistent. The executable does not implement the adaptive raw-input smoothing described in the paper.'
+  score: 'The script computes repeated stochastic forecast mean and sample standard deviation, smooths the forecast mean forward over three positions, constructs mean +/- 15 standard deviations, and classifies values outside the interval. It does not expose a continuous score.'
+  compute_device: cpu
+  required_modalities: [numeric]
+target:
+  method_class: 'Implement MC_Dropout as an EasyTSAD.Methods.BaseMethod subclass.'
+  entrypoints: 'train_valid_phase(tsTrain: TSData) fits from tsTrain.train and uses tsTrain.valid for validation; test_phase(tsData: TSData) stores scores from tsData.test; anomaly_score() returns a one-dimensional NumPy array. BaseMethod registers subclasses by class name.'
+  training_schema: 'naive: one fitted model per univariate curve. No official joint multi-curve or transfer training entrypoint is established.'
+  data_contract: 'TSData supplies train, valid, test, corresponding labels and info; valid can alias train if no validation split is requested. Never use test labels for fitting, preprocessing, score generation, or score selection.'
+align:
+  input_mapping: 'Treat train, valid, test as ordered numeric vectors; convert to (time, 1) and construct the official three features. Use training index starting at 0, validation index immediately following train when it is a held-out suffix, and test index following the full original training split. Use the original synthetic daily timestamp formula for hour_of_day, which is constant at a daily cadence.'
+  scaler_scope: 'Fit feature and target MinMaxScaler on training split only; apply the feature scaler unchanged to validation and test, and inverse-transform MC predictions with the training target scaler. This corrects the upstream second fit on test, which otherwise violates training-only preprocessing and mismatches the target scaler. Avoid separate EasyTSAD normalization on top unless explicitly configured.'
+  training_validation: 'Create full windows independently on train and held-out valid, with next point as target; train only on train windows and perform validation on training-derived valid windows without test labels. If valid aliases train, it is not independent validation. Require at least W+1 usable training points.'
+  temporal_mapping: 'For test length T, upstream creates test-only windows X[j]=features[j:j+W], y[j]=value[j+W], for j=0..T-W-1; prediction j maps to test timestamp t=j+W. Do not use train/test concatenation to invent earlier forecasts. The first W test positions have no official forecast; fill them with the first finite scored test position as an explicit adapter boundary convention. If T <= W, no forecast exists; fail clearly rather than inventing scores.'
+  score_mapping: 'Compute K stochastic forecasts for each complete window, inverse-transform to signal units, and compute per-position mean mu and sample standard deviation sigma (K >= 2). For positions with two subsequent forecasts, use upstream smoothed mean m[j]=(mu[j]+0.1*mu[j+1]+0.1*mu[j+2])/1.2 and sigma[j] unsmoothed. For the last two forecasts, use their unsmoothed mean as a finite boundary convention; upstream creates missing means there. Score timestamp j+W as abs(test[j+W]-m[j])-15*sigma[j]. Higher scores are more anomalous; positive values are outside the official interval. Keep signed continuous scores and leave thresholding and metrics to the evaluator. Use positional arrays to avoid upstream pandas index alignment ambiguities.'
+  output: 'Return finite float NumPy array of shape (T,), one score per test timestamp; no channel aggregation applies. Fail clearly if inputs or stochastic results are nonfinite.'
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [UTS]
+  schemas: [naive]
+  reason: 'The official executable trains a separate next-value model for each telemetry signal and build_df selects only column zero. It does not establish joint multivariate forecasting or all-in-one/transfer training. The adapter requires explicit boundary and training-only scaler corrections documented above.'
+  compute_device: cpu
+  required_modalities: [numeric]
+evidence:
+  - 'EasyTSAD/Methods/MC_Dropout/upstream/README.md:6-8 identifies main.py as the proposed Bayesian LSTM implementation.'
+  - 'EasyTSAD/Methods/MC_Dropout/upstream/main.py:55-69 defines synthetic time and complete next-step windows; lines 74-125 define LSTM, always-on dropout and flattened predictions; lines 111-118 and 124-125 create CPU tensors and return NumPy without device selection, so this actual entrypoint runs on CPU despite README GPU recommendations.'
+  - 'EasyTSAD/Methods/MC_Dropout/upstream/main.py:154-155,189-200 processes each SMAP signal separately and build_df at line 60 selects channel zero; lines 202-270 define features, scaler fits, windows and dimensions; lines 277-298 train.'
+  - 'EasyTSAD/Methods/MC_Dropout/upstream/main.py:302-333 offsets forecast and truth by window length; lines 348-390 compute MC sample mean, sample standard deviation, three-step forward mean and bounds; lines 437-450 use interval membership; lines 452-511 perform post-processing and evaluation.'
+  - 'EasyTSAD/Methods/__init__.py:14-17,27-37,60-71,83-117 specifies class registration and train/test/score methods. EasyTSAD/DataFactory/TSData.py:23-50,70-109 specifies arrays, labels and validation split.'
+  - 'EasyTSAD/Methods/MC_Dropout/paper/paper.md:13,27-31 (page 1), 59-61 (page 2), 73-77 (page 3) describe MC uncertainty, preprocessing and post-processing.'
+  - 'Unresolved: upstream refits feature normalization on test and inverses outputs with a train-fitted target scaler; the adapter corrects this discrepancy, so results differ.'
+  - 'Unresolved: official interval classification is binary; signed interval distance and edge filling are explicit integration choices, not source outputs. Forward smoothing uses future forecast positions and drops two trailing smoothed means. Pandas index alignment can introduce additional NaNs; use positional mapping.'
+  - 'Unresolved: paper page 3 describes adaptive smoothing of raw data, but main.py only smooths forecast means. Preserve actual entrypoint behavior. The script has a debugger breakpoint and imports data.load_signal although unused in the inspected path; isolate the model and loop rather than importing the top-level script as a library.'

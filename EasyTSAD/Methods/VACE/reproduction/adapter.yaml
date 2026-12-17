@@ -1,0 +1,53 @@
+source:
+  entry_point: EasyTSAD/Methods/VACE/upstream/main.py::VACE.run
+  input: 'Numeric CSV columns except final label; split at filename tr index. Each series is (T,) or (T,C), float32; channels are jointly modeled.'
+  callables:
+    patching: 'PatchCreator(L, s, random_seed).create_dataloaders(train_data, test_data, test_labels, batch_size); preprocess_to_patches(data, patch_size, stride)'
+    training: 'train_model(model, train_loader, train_patches, device, num_iter, pretext_step, lr, file_name, pretext_fraction)'
+    scoring: 'fit_mahalanobis(model, train_loader, device, reg=1e-6, mode="full"); calculate_anomaly_scores_mahalanobis(model, test_loader, mahal_params, device); collect_ordered_embeddings; build_velocity_bank; calculate_anomaly_scores_velocity; distribute_patch_scores_to_points'
+  preprocessing: 'Default full model uses per-patch per-channel RevIN over the temporal axis, separately on every training and test patch. When use_revin=false, per-channel mean and standard deviation are fitted on training data and applied to test, replacing zero standard deviation with 1e-8. Patches have stride 1 and shape (N,C,L).'
+  output: 'One positional and directional score per complete test patch, combined and averaged over covering patches to yield one score per test timepoint. Higher is more anomalous.'
+  compute_device: auto
+  required_modalities: [numeric]
+  validation: 'Upstream has no validation or early stopping on a separate validation split; best training loss checkpoint is selected. Any validation must use training-derived data only.'
+target:
+  method_class: 'Implement VACE as an EasyTSAD BaseMethod subclass.'
+  schema: 'Per-series train_valid_phase(tsTrain), test_phase(tsData), anomaly_score() returning numpy ndarray. MTS schema supplies one multichannel series; naive supplies one univariate series.'
+  data: 'TSData exposes train, valid, test and labels. Use training numeric values for fitting, optional training-derived valid only for validation, and test numeric values for scoring. Never use test labels for fitting, scoring, or deciding whether to score.'
+  evaluation: 'Leave thresholding and metrics to the existing evaluator.'
+align:
+  input_layout: 'UTS (T,) becomes (T,1) conceptually; MTS remains (T,C), time first. Infer C from training data or the first patch batch; require the same C at test. Never flatten or train channels independently. Patches transpose to (batch,C,L); the channel-aware network first applies depthwise convolutions and then mixes channels, producing one shared embedding and one score per patch.'
+  training_scope: 'Train on tsTrain.train only; use tsTrain.valid only if it derives from the training split and validation is needed. Original training selects by training loss and does not use validation. Fit covariance and normal velocity bank from training embeddings only; use train labels neither for filtering nor supervision. Do not use generic TSData normalization that flattens MTS.'
+  normalization: 'For default RevIN compute temporal patch statistics independently per channel at both train and test. With RevIN off fit channel-wise mean/std on training and reuse on valid/test. After scoring, upstream min-max normalizes positional and velocity scores separately over the entire test patch sequence, then multiplies positional_norm * (1 + velocity_weight * velocity_norm); this is unsupervised test-sequence normalization, not a train-fitted scaler, and is noncausal.'
+  temporal_mapping: 'Let test length T >= L and N=T-L+1. Patch i covers test indices i through i+L-1 for i=0..N-1; its combined scalar q[i] contributes equally to every covered point. For each t=0..T-1 return mean(q[i] for max(0,t-L+1) <= i <= min(t,N-1)). Thus initial and final positions are covered with fewer complete patches; no initial L-1 scores are omitted or padded. The score is noncausal: each point may use later observations within overlapping patches.'
+  velocity_boundary: 'Patch velocity uses embeddings i and i+delta. The final delta patch velocity scores are filled with the mean of available earlier velocity scores before test-sequence min-max and overlap averaging.'
+  incomplete_windows: 'Upstream accepts only complete patches and raises if T<L; for T>=L every timestamp is covered by complete stride-1 patches including both boundaries. Do not fabricate a score for T<L: report unsupported length explicitly. The enabled velocity scorer also requires N_test>delta, and training requires enough velocity vectors for nonzero KMeans clusters; reject insufficient lengths clearly rather than silently changing the algorithm.'
+  return: 'Return finite 1-D float32 scores of length T in test timestamp order. Upstream distribution replaces nonfinite patch and point scores with zero. Preserve order of test patches, including when sorting collected embeddings. No per-channel aggregation is needed after the joint encoder.'
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [UTS, MTS]
+  schemas: [naive, mts]
+  mts_input_layout: time_channels
+  compute_device: auto
+  required_modalities: [numeric]
+  reason: 'Official preprocessing supports one or multiple numeric channels, and the encoder scores each series jointly. Official entry point trains and fits a separate normality model per series; multi-series pooling and zero-shot transfer are not established. Support is conditional on sufficient complete training and test patches for the enabled velocity scorer.'
+evaluation:
+  mts_hparams: {}
+evidence:
+  source:
+    - 'EasyTSAD/Methods/VACE/upstream/main.py:29-46: signature and automatic CPU/CUDA selection.'
+    - 'EasyTSAD/Methods/VACE/upstream/main.py:91-169: per-series fit, train-only standardization, model channel inference, scoring, and test-score normalization.'
+    - 'EasyTSAD/Methods/VACE/upstream/utils/data_preprocess.py:13-53: CSV data and split; 62-75 and 100-133: patch shapes, complete-window restriction and loader ordering.'
+    - 'EasyTSAD/Methods/VACE/upstream/model.py:7-23, 39-80: channel-aware convolutions and joint embedding.'
+    - 'EasyTSAD/Methods/VACE/upstream/utils/utils.py:61-90: per-patch RevIN.'
+    - 'EasyTSAD/Methods/VACE/upstream/train.py:8-18, 39-108: self-supervised training and training-loss checkpoint.'
+    - 'EasyTSAD/Methods/VACE/upstream/utils/evaluation.py:37-52, 55-121, 124-226: patch overlap averaging, Mahalanobis fit, velocity bank and boundary handling.'
+    - 'EasyTSAD/Methods/VACE/upstream/configs/full_model.yaml:1-15: full model settings.'
+    - 'EasyTSAD/Methods/__init__.py:20-37, 60-71, 83-117: BaseMethod contract.'
+    - 'EasyTSAD/DataFactory/TSData.py:23-50, 94-108, 121-140: split fields, training-derived validation, and flattening normalization.'
+    - 'EasyTSAD/Methods/VACE/paper/paper.md:28-47: paper page 2, overlapping multivariate patches; :55-63: page 3, channel-aware embedding and positional/directional score.'
+  unresolved:
+    - 'No per-dataset MTS hyperparameters are specified in the inspected full-model configuration; evaluation.mts_hparams is intentionally empty.'
+    - 'Very short training or test sequences are not supported by the upstream complete-window and velocity implementation; there is no official short-series fallback. KMeans rounds 0.1 times the number of training velocities and can produce zero clusters. Training batches of size one can also fail because batch indices are squeezed to a scalar.'
+    - 'The upstream code has no separate validation loop; TSData.valid defaults to the training array unless a training-derived holdout is configured.'

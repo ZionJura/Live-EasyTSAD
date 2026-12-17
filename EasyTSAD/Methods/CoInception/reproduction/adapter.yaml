@@ -1,0 +1,50 @@
+source:
+  entrypoint: 'EasyTSAD/Methods/CoInception/upstream/train.py:70'
+  callables:
+    model: 'CoInception(input_len, input_dims, output_dims=320, hidden_dims=64, depth=3, device="cuda", lr=0.001, batch_size=16, max_train_length=None, temporal_unit=0, after_iter_callback=None, after_epoch_callback=None)'
+    fit: 'fit(train_data, n_epochs=None, n_iters=None, verbose=False): array [instances,time,features] to training loss list'
+    encode: 'encode(data, mask=None, encoding_window=None, casual=False, sliding_length=None, sliding_padding=0, batch_size=None): array [instances,time,features] to per-time representation'
+    anomaly: 'eval_anomaly_detection(model, all_train_data, all_train_labels, all_train_timestamps, all_test_data, all_test_labels, all_test_timestamps, delay): binary predictions and metrics; extract continuous score before threshold'
+  fit: 'The anomaly loader pads independent univariate training series with NaN to equal lengths and stacks them as [N,T,1]. Cold-start trains instead on UCR FordA. The model forms a db4 wavelet smoothed training view, applies random crops and contrastive training.'
+  preprocessing: 'Yahoo preprocessing applies ADF-based differencing then standardizes using each training series mean and standard deviation. The anomaly loader itself does not normalize.'
+  scores: 'Normal anomaly scoring sums the absolute difference between unmasked and masked representations across representation dimensions and adjusts by a preceding 21-point moving average. Higher scores are more anomalous. The active normal path does not use its computed smoothed test view.'
+  compute_device: auto
+  required_modalities: [numeric]
+  device_detail: 'CLI defaults to integer CUDA device 0; init_dl_program accepts a cpu string and the model accepts a supplied CPU or CUDA device. The CLI does not automatically fall back.'
+target:
+  class: 'CoInception extends EasyTSAD.Methods.BaseMethod'
+  methods: 'train_valid_phase(tsTrain) fits using TSData.train; test_phase(tsData) stores scores; anomaly_score() returns a one-dimensional numpy array. For shared training implement train_valid_phase_all_in_one(dict[str, TSData]).'
+  data: 'TSData supplies train, valid, test and corresponding labels; valid can be a held-out suffix of training or alias training. Exclude test labels from fitting and scoring. Use validation only from the training split.'
+align:
+  input: 'Convert each univariate [T] series to [1,T,1]; infer input_len from training length and input_dims=1. For shared fitting right-pad training series with NaN and stack [N,Tmax,1]. Do not flatten multiple channels into time.'
+  normalization: 'Yahoo source fits mean and standard deviation on each training series only. Reproduce ADF differencing only when raw source and matching timestamp mapping are available; prepared datasets may already be transformed. Otherwise use per-series training-fitted standardization, handle zero variance, and record the difference. Never fit statistics on validation or test.'
+  validation: 'Fit only on train. If validation or model selection is used, use the held-out training-derived valid split without test labels; upstream fit has no validation interface.'
+  temporal_mapping: 'Concatenate normalized training history and test; encode twice with casual=True, sliding_length=1, sliding_padding=200, batch_size=256, once with mask=mask_last and once without mask. For combined index j, e[j] is the sum of absolute differences of the two representations. For test index i set j=len(history)+i and m[j]=mean(e[j-21:j]); output (e[j]-m[j])/m[j]. The causal moving average may contain earlier test errors. Padding supplies left context; no test window is omitted. Output one score per test timestamp, shape [len(test)]. There is no channel aggregation in the official UTS anomaly path.'
+  boundary_policy: 'Upstream rolling means are undefined for combined j<21 and can divide by zero. Return finite neutral 0 where the preceding 21 errors are unavailable or the denominator is zero or nonfinite; keep all other finite adjusted scores. This is an adapter policy, not an upstream calculation. Empty test gives an empty score array.'
+  evaluator: 'Return continuous adjusted scores; leave thresholding, delay treatment, labels and metrics to the existing evaluator.'
+  coldstart: 'The official cold-start path uses a third wavelet-smoothed view and e=sum(abs(unmasked+smoothed-2*masked)); its evaluator omits the first len(combined)//10 points and applies a moving threshold. A zero-shot implementation requires a separately source-trained model and this score definition; use the finite boundary policy to align all test timestamps, and use target training only as causal context.'
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types: [UTS]
+  schemas: [naive, all_in_one, zero_shot, zero_shot_cross_ds]
+  reason: 'Official anomaly code supports numeric univariate series, shared pretraining across series, and cold-start pretraining on FordA before target inference. Zero-shot requires a compatible source model and the cold-start score. The generic encoder accepts multiple features, but the official anomaly evaluator reshapes to one feature, so multivariate anomaly scoring is unverified.'
+  compute_device: auto
+  required_modalities: [numeric]
+evidence:
+  paths:
+    - 'EasyTSAD/Methods/CoInception/upstream/train.py:18,35,70-78,92-114,123-131'
+    - 'EasyTSAD/Methods/CoInception/upstream/datautils.py:218-232'
+    - 'EasyTSAD/Methods/CoInception/upstream/preprocessing/preprocess_yahoo.py:63-88'
+    - 'EasyTSAD/Methods/CoInception/upstream/modules/coinception.py:13-26,61-104,132-162,229-245,260-273,296-324'
+    - 'EasyTSAD/Methods/CoInception/upstream/modules/encoder.py:12-35'
+    - 'EasyTSAD/Methods/CoInception/upstream/tasks/anomaly_detection.py:84-129,141-178,181-247'
+    - 'EasyTSAD/Methods/CoInception/upstream/utils.py:78-128'
+    - 'EasyTSAD/Methods/__init__.py:20-37,60-71,83-117'
+    - 'EasyTSAD/DataFactory/TSData.py:23-50,86-108'
+    - 'EasyTSAD/Methods/CoInception/paper/paper.md:919-940'
+  unresolved:
+    - 'The paper describes a three-view anomaly score; active ordinary anomaly code uses only masked and unmasked views. The mapping follows executable source. Paper page number is not established from extracted text.'
+    - 'Raw-data differencing and fitted statistics depend on dataset preparation and may not match arbitrary prepared datasets.'
+    - 'MTS anomaly support and dataset-specific MTS parameters are unverified despite the multivariate generic encoder.'
+    - 'Cold-start source-model availability must be established by the controller. No training or evaluation was run.'

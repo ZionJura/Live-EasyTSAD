@@ -1,0 +1,17 @@
+method = "Bi_VQRAE"
+created_at = "2026-11-29T14:37:09+00:00"
+code_url = "https://github.com/tungk/Bi-VQRAE"
+env_hint = "tsad_bi_vqrae_260da8cd"
+family = "深度学习"
+
+[paper]
+title = ""
+authors = []
+year = "None"
+venue = ""
+arxiv_id = ""
+url = "https://doi.org/10.1109/icde53745.2022.00105"
+pdf_url = ""
+abstract = ""
+code_urls = []
+source = "url"

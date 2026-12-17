@@ -1,0 +1,50 @@
+source:
+  algorithm: TranADModel, temporal windows and second-stage reconstruction from the
+    official training routine.
+  evidence:
+  - https://github.com/imperial-qore/TranAD/blob/main/main.py#L251
+target:
+  entrypoints: train_valid_phase, test_phase, anomaly_score
+  input: Read [time, channels] arrays and infer channel count from the training split.
+    Preserve each channel jointly.
+align:
+  layout: '[time]'
+  score_direction: larger is more anomalous
+  rule: Use causal windows with the current point at the endpoint, padding the start
+    with the first sample. Mean squared error across channels gives one anomaly score
+    for each endpoint.
+compatibility:
+  task_type: time_series_anomaly_detection
+  supported: true
+  dataset_types:
+  - UTS
+  - MTS
+  schemas:
+  - all_in_one
+  - zero_shot
+  - mts
+  mts_input_layout: time_channels
+  required_modalities:
+  - numeric
+  compute_device: auto
+  reason: Causal windows include the current point. Reconstruction errors are averaged
+    across channels for EasyTSAD point labels. Use the authors’ five epochs and dataset
+    learning rates where provided. For PSM (absent in the official TranAD scripts),
+    use the benchmark adapter default of 0.0001.
+evaluation:
+  mts_hparams:
+    MSL:
+      lr: 0.002
+      mts_adapter: true
+    PSM:
+      lr: 0.0001
+      mts_adapter: true
+    SMAP:
+      lr: 0.001
+      mts_adapter: true
+    SMD:
+      lr: 0.0001
+      mts_adapter: true
+    SWaT:
+      lr: 0.008
+      mts_adapter: true
