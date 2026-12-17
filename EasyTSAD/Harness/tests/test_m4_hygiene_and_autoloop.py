@@ -547,3 +547,109 @@ def test_gate_source_fingerprint_invalidates_on_change(tmp_path):
     assert fp1 == fp2
     rep.write_text('y=2')
     assert ctrl.gate_source_fingerprint(None, opts) != fp1
+
+
+def test_verify_static_importlib_transitive_and_sibling_scoping(tmp_path):
+    from tsad_harness.verify_static import verify_static
+
+    up = tmp_path / 'upstream'
+    (up / 'models').mkdir(parents=True)
+    (up / 'exp').mkdir(parents=True)
+    (up / 'affiliation').mkdir(parents=True)
+    (up / 'models/layers.py').write_text('class CustomBlock:\n    def forward(self, x): return Conv1d(x)\n')
+    (up / 'models/target.py').write_text(
+        'from .layers import CustomBlock\n'
+        'class TargetNet:\n'
+        '    def __init__(self): self.b = CustomBlock()\n'
+    )
+    (up / 'models/other_baseline.py').write_text('class UnrelatedBaseline:\n    def f(self): return WeirdLayer()\n')
+    (up / 'exp/exp_target.py').write_text(
+        'from models.target import TargetNet\n'
+        'def train():\n    m = TargetNet()\n    optimizer.step()\n    return mse_loss(m)\n'
+    )
+    (up / 'exp/exp_other.py').write_text('class OtherExp:\n    def train_other(self): return WeirdOther()\n')
+    (up / 'affiliation/metrics.py').write_text('def RangeAUC_volume_opt(): return 1\n')
+
+    rep_dir = tmp_path / 'reproduced'
+    rep_dir.mkdir()
+    (rep_dir / 'Target.py').write_text(
+        'import importlib\n'
+        'def load(): return importlib.import_module("upstream.models.target")\n'
+        'def train():\n    m = load().TargetNet()\n    optimizer.step()\n    return mse_loss(m)\n'
+    )
+    res = verify_static(up, rep_dir)
+    assert res['score_valid'] is True
+    assert res['formal_static_score'] == 100.0
+    assert any(d['symbol'] == 'TargetNet' for d in res['delegation_evidence'])
+    assert 'class:UnrelatedBaseline' not in res['rubric_tree']['model_structure']['official_features']
+
+    stub_dir = tmp_path / 'stub'
+    stub_dir.mkdir()
+    (stub_dir / 'FakeTarget.py').write_text('class FakeTarget:\n    def anomaly_score(self): return [0.0]\n')
+    fake = verify_static(up, stub_dir)
+    assert fake['formal_static_score'] < 20.0
+
+
+def test_verify_dynamic_relative_import_train_key_and_upstream_dir(tmp_path):
+    from tsad_harness.verify import run_dual_gate_audit
+
+    up = tmp_path / 'upstream'
+    (up / 'src/utils').mkdir(parents=True)
+    (up / 'src/model').mkdir(parents=True)
+    (up / 'src/utils/helper.py').write_text('def scale_vec(xs): return [float(x) * 2.0 for x in xs]\n')
+    (up / 'src/model/demo.py').write_text(
+        'from ..utils.helper import scale_vec\n'
+        'class DemoNet:\n'
+        '    def train(self): optimizer.step()\n'
+        '    def loss(self, x): return mse_loss(x)\n'
+        '    def run(self, train, values): return scale_vec(values)\n'
+    )
+    bridge = tmp_path / 'official_probe.py'
+    bridge.write_text(
+        'from pathlib import Path\n'
+        'def score(module, probe):\n'
+        '    root = next(p for p in Path(module.__file__).parents if p.name == "upstream")\n'
+        '    assert root.is_dir() and len(probe["train"]) == len(probe["values"])\n'
+        '    return module.DemoNet().run(probe["train"], probe["values"])\n'
+    )
+    rep = tmp_path / 'Demo.py'
+    rep.write_text(
+        'class DemoNet:\n'
+        '    def train(self): optimizer.step()\n'
+        '    def loss(self, x): return mse_loss(x)\n'
+        'def score(values): return [float(x) * 2.0 for x in values]\n'
+    )
+    out = tmp_path / 'gate-out'
+    res = run_dual_gate_audit(
+        up, rep, out,
+        official_probe='src/model/demo.py',
+        official_adapter_path=bridge,
+        min_static=80.0, min_dynamic=90.0,
+    )
+    assert res['dynamic'] == 100.0
+    assert res['passed'] is True
+
+
+def test_guard_ignores_sibling_method_reproduction_artifacts(tmp_path, monkeypatch):
+    from tsad_harness import guard
+    monkeypatch.setattr(guard, 'ROOT', tmp_path)
+    sibling = tmp_path / 'EasyTSAD/Methods/EncDecAD'
+    log_file = sibling / 'reproduction/agents/diagnoser/abc.json'
+    code_file = sibling / 'EncDecAD.py'
+    log_file.parent.mkdir(parents=True)
+    log_file.write_text('{}')
+    code_file.write_text('class EncDecAD: pass\n')
+    task = SimpleNamespace(method='ALoRa_T', method_dir=tmp_path / 'EasyTSAD/Methods/ALoRa_T', dir=tmp_path / 'task')
+    baseline = task.dir / 'guard/baseline.json'
+    baseline.parent.mkdir(parents=True)
+    baseline.write_text(json.dumps({'files': {
+        'EasyTSAD/Methods/EncDecAD/EncDecAD.py': guard._entry(code_file),
+    }}))
+    monkeypatch.setattr(guard, 'load_registry', lambda: ({}, None))
+    monkeypatch.setattr(guard, 'writable', lambda *args: [])
+    monkeypatch.setattr(guard, 'roots', lambda *args, **kwargs: [sibling])
+    assert guard.check(task) == []
+    # Modifying actual sibling code must still be caught!
+    code_file.write_text('class EncDecAD: tampered = True\n')
+    issues = guard.check(task)
+    assert any('EncDecAD.py' in item for item in issues)

@@ -147,11 +147,13 @@ def run_dual_gate_audit(official_source, reproduced_source, output_dir, official
                 raise ValueError(f'{role} source directory requires an entry inside that directory')
             if entry not in files:
                 raise ValueError(f'{role} probe entry is not a retained source file')
+            prefix = f'inputs/{role}/upstream' if (role == 'official' and source.is_dir() and source.name == 'upstream') else f'inputs/{role}'
             rel = entry.relative_to(source) if source.is_dir() else Path(entry.name)
-            entries[role] = f'inputs/{role}/{rel.as_posix()}'
+            entries[role] = f'{prefix}/{rel.as_posix()}'
+        prefix = f'inputs/{role}/upstream' if (role == 'official' and source.is_dir() and source.name == 'upstream') else f'inputs/{role}'
         for f in files:
             rel = f.relative_to(source) if source.is_dir() else Path(f.name)
-            paths[f'inputs/{role}/{rel.as_posix()}'] = f
+            paths[f'{prefix}/{rel.as_posix()}'] = f
     if any(callable(p) for p in probes.values()) and not all(callable(p) for p in probes.values()):
         raise ValueError('both probes must use the same execution mode')
     for role, path in [('config', config), ('infra_patches', infra_patches)]:

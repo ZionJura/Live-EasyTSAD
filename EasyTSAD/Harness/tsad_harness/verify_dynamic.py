@@ -40,10 +40,12 @@ def probe_input(seed=42, length=256):
     if length < 32:
         raise ValueError('probe length must be at least 32')
     rng = np.random.default_rng(seed)
-    values = np.sin(np.arange(length) * .12) + rng.normal(0, .05, length)
+    base = np.sin(np.arange(length) * .12)
+    train = base + rng.normal(0, .05, length)
+    values = base + rng.normal(0, .05, length)
     positions = [length // 3, 2 * length // 3]
     values[positions] += [4., -4.]
-    return {'seed': seed, 'values': values.tolist(), 'anomaly_positions': positions}
+    return {'seed': seed, 'train': train.tolist(), 'values': values.tolist(), 'anomaly_positions': positions}
 
 
 def _ranks(a):
@@ -96,16 +98,56 @@ if hashlib.sha256(raw).hexdigest() != expected:
 module = types.ModuleType("bound_probe")
 module.__file__ = path
 sys.modules[module.__name__] = module
-sys.path.insert(0, __import__("os").path.dirname(path))
+src_dir = os.path.dirname(os.path.abspath(path))
+sys.path.insert(0, src_dir)
 if mode == 'base_method':
     import EasyTSAD.DataFactory
     import EasyTSAD.Methods
     package_name = 'EasyTSAD.Methods.' + method_name
     package = types.ModuleType(package_name)
-    package.__path__ = [os.path.dirname(path)]
+    package.__path__ = [src_dir]
     package.__package__ = package_name
     sys.modules[package_name] = package
     module.__package__ = package_name
+else:
+    # Reconstruct parent package chain inside inputs/official so upstream relative imports work.
+    cur = src_dir
+    parts = []
+    root_dir = src_dir
+    while True:
+        name = os.path.basename(cur)
+        parent = os.path.dirname(cur)
+        if name in ('official', 'upstream', '') or parent == cur:
+            root_dir = cur
+            break
+        parts.append((name, cur))
+        if os.path.basename(parent) in ('official', 'upstream'):
+            root_dir = parent
+            break
+        cur = parent
+    if root_dir not in sys.path:
+        sys.path.insert(0, root_dir)
+    # Also add first non-identifier repo wrapper (e.g. TSB-AD/) to sys.path.
+    parts.reverse()
+    valid_chain = []
+    for seg_name, seg_path in parts:
+        if seg_name.isidentifier():
+            valid_chain.append((seg_name, seg_path))
+        else:
+            if seg_path not in sys.path:
+                sys.path.insert(0, seg_path)
+            valid_chain = []
+    if valid_chain:
+        chain_names = []
+        for seg_name, seg_path in valid_chain:
+            chain_names.append(seg_name)
+            pkg_full = '.'.join(chain_names)
+            if pkg_full not in sys.modules:
+                pkg_mod = types.ModuleType(pkg_full)
+                pkg_mod.__path__ = [seg_path]
+                pkg_mod.__package__ = pkg_full
+                sys.modules[pkg_full] = pkg_mod
+        module.__package__ = '.'.join(chain_names)
 with contextlib.redirect_stdout(sys.stderr):
     exec(compile(raw, path, "exec"), module.__dict__)
     probe = json.load(sys.stdin)

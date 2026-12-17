@@ -286,8 +286,11 @@ class Scheduler:
                 outcome = run_dual_gate_audit(**audit_options)
         except Exception as error:
             detail = f'{type(error).__name__}: {error}'
-            category = ('environment' if isinstance(error, (OSError, TimeoutError, subprocess.TimeoutExpired))
-                        or any(s in detail.lower() for s in ('modulenotfounderror', 'importerror', 'no such file', 'timed out'))
+            low_detail = detail.lower()
+            is_relative_import = 'attempted relative import' in low_detail
+            category = ('environment' if (not is_relative_import and (
+                            isinstance(error, (OSError, TimeoutError, subprocess.TimeoutExpired))
+                            or any(s in low_detail for s in ('modulenotfounderror', 'no such file', 'timed out'))))
                         else 'code_error')
             findings = [{'category': category, 'message': 'Reproduce gate execution failed',
                          'evidence': [{'file': str(output), 'error': detail}]}]
