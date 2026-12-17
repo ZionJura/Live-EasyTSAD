@@ -231,6 +231,17 @@ class Scheduler:
                 options.update(official_python=interpreter, reproduced_python=interpreter)
         return options
 
+    @staticmethod
+    def _verifier_hash() -> str:
+        h = hashlib.sha256()
+        base = Path(__file__).resolve().parent
+        for name in ('verify.py', 'verify_static.py', 'verify_dynamic.py'):
+            p = base / name
+            if p.is_file():
+                h.update(name.encode() + b':')
+                h.update(p.read_bytes())
+        return h.hexdigest()[:16]
+
     def gate_source_fingerprint(self, task, options):
         """Hash bound official/reproduced sources, bridge, config and thresholds for gate reuse."""
         import hashlib
@@ -315,6 +326,7 @@ class Scheduler:
                 'static': outcome.get('static'), 'dynamic': outcome.get('dynamic'),
                 'reason': outcome.get('reason'), 'sourceFingerprint': source_fingerprint,
                 'outputDir': workers.relative(output),
+                'verifierHash': self._verifier_hash(),
             }
             self.change(job['id'], stage='DIAGNOSE', status='queued', authorized=True,
                         diagnosticFindings=findings, diagnosticPacket=packet, reproduceGate=gate_record,
@@ -327,6 +339,7 @@ class Scheduler:
                 'static': outcome.get('static'), 'dynamic': outcome.get('dynamic'),
                 'total': outcome.get('total'), 'sourceFingerprint': source_fingerprint,
                 'outputDir': workers.relative(output),
+                'verifierHash': self._verifier_hash(),
             }
             self.change(job['id'], reproduceGate=gate_record)
             self.memory_distill(job, task, 'audit_pass', outcome, 'AUDIT')
@@ -1484,24 +1497,37 @@ class Scheduler:
         if not blob.strip():
             return False
         is_legacy_venv = bool(re.search(r"Method \.venv must not be a symlink outside its configured storage path", blob, re.I))
-        is_compaction = bool(re.search(r"MODEL_SWITCH_COMPACTION_FAILED|context compaction failed|cannot switch to [^\n]{0,100}compaction|context[_ -]window[_ -]exceeded", blob, re.I))
+        is_compaction = bool(re.search(r"MODEL_SWITCH_COMPACTION_FAILED|context compaction failed|cannot switch to [^\n]{0,100}compaction|context[_ -](?:window|length)[_ -]exceeded", blob, re.I))
         is_transport = agent.is_shared_transport_failure(blob) or bool(re.search(r"Environment installation cancelled", blob, re.I))
-        if not (is_legacy_venv or is_compaction or is_transport):
+        cur_vhash = self._verifier_hash()
+        prev_gate = job.get("reproduceGate") or {}
+        is_stale_gate = (
+            prev_gate.get("verifierHash") != cur_vhash
+            and bool(re.search(r"Reproduce gate (?:execution failed|rejected)|attempted relative import with no known parent package|KeyError: 'train'|StopIteration", blob, re.I))
+        )
+        if not (is_legacy_venv or is_compaction or is_transport or is_stale_gate):
             return False
-        target = "RESEARCH" if is_legacy_venv else (job.get("repairTarget") or "RESEARCH")
-        if target not in ("FETCH", "RESEARCH", "IMPLEMENT", "EVALUATE"):
-            target = "RESEARCH"
+        if is_stale_gate:
+            target = "FAST_PROBE"
+        else:
+            target = "RESEARCH" if is_legacy_venv else (job.get("repairTarget") or "RESEARCH")
+            if target not in ("FETCH", "RESEARCH", "IMPLEMENT", "EVALUATE"):
+                target = "RESEARCH"
         if is_compaction:
             for role_dir in (task.method_dir / "reproduction" / "agents").glob("*/session.json"):
                 with contextlib.suppress(OSError):
                     role_dir.unlink()
-        reason = ("Re-running RESEARCH with automatic legacy .venv migration" if is_legacy_venv
+        reason = ("Re-running FAST_PROBE under upgraded reproduce-gate verifier" if is_stale_gate
+                  else "Re-running RESEARCH with automatic legacy .venv migration" if is_legacy_venv
                   else "Re-running stage with cleared stale worker session" if is_compaction
                   else "Re-running stage after transient transport/installation interruption")
-        self.change(job["id"], stage=target, status="queued", authorized=True,
-                    diagnosticFindings=[], diagnosticPacket=None, evaluationFailed=False,
-                    repairTarget=None, recoveryCircuit=None,
-                    infraRecoveryAttempts=attempts + 1, reason=reason)
+        updates = dict(stage=target, status="queued", authorized=True,
+                       diagnosticFindings=[], diagnosticPacket=None, evaluationFailed=False,
+                       repairTarget=None, recoveryCircuit=None,
+                       infraRecoveryAttempts=attempts + 1, reason=reason)
+        if is_stale_gate:
+            updates["reproduceGate"] = None
+        self.change(job["id"], **updates)
         task.set(phase=Phase(target), status=Status.READY, evaluation_findings=[], diagnostic_packet=None)
         self.store.event("job.stale_infra_recovery", jobId=job["id"], target=target, attempt=attempts + 1, reason=reason)
         return True
@@ -1546,6 +1572,7 @@ class Scheduler:
                   for item in findings]
         fingerprint = hashlib.sha256(json.dumps(stable, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
         digest = hashlib.sha256(runner.source_hash(task.method_dir).encode())
+        digest.update(self._verifier_hash().encode())
         environment = task.method_dir / "environment"
         if environment.is_dir():
             for path in sorted(environment.rglob("*")):

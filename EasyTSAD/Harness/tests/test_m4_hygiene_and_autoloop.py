@@ -653,3 +653,29 @@ def test_guard_ignores_sibling_method_reproduction_artifacts(tmp_path, monkeypat
     code_file.write_text('class EncDecAD: tampered = True\n')
     issues = guard.check(task)
     assert any('EncDecAD.py' in item for item in issues)
+
+
+def test_stale_infra_recovery_rewinds_old_verifier_gate_failures_to_fast_probe(tmp_path):
+    from unittest.mock import Mock
+    from tsad_harness import scheduler
+    from tsad_harness.store import Store
+
+    store = Store(tmp_path / 'state.sqlite')
+    try:
+        job = store.put('jobs', {
+            'id': 'CANDI', 'stage': 'DIAGNOSE', 'status': 'queued',
+            'reproduceGate': {'status': 'failed', 'verifierHash': 'old_hash_000'},
+            'recoveryCircuit': {'jobId': 'CANDI', 'errorFingerprint': 'x', 'codeHash': 'old'},
+        })
+        task = SimpleNamespace(method='CANDI', method_dir=tmp_path / 'CANDI', set=Mock())
+        ctrl = scheduler.Scheduler(store, None)
+        ctrl.change = Mock()
+        findings = [{'category': 'code_error', 'message': 'Reproduce gate execution failed',
+                     'evidence': [{'error': 'ImportError: attempted relative import with no known parent package'}]}]
+        assert ctrl.stale_infra_recovery(job, task, findings) is True
+        kwargs = ctrl.change.call_args.kwargs
+        assert kwargs['stage'] == 'FAST_PROBE'
+        assert kwargs['recoveryCircuit'] is None
+        assert kwargs['reproduceGate'] is None
+    finally:
+        store.close()
